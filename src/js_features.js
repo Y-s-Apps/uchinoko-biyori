@@ -475,6 +475,19 @@ function applyRoom(){
   stage.dataset.walldark = W.id === 'starry' ? '1' : '';
   renderSeason();
 }
+/* 季節の 置きものを ゆかに おく（2026-12-01、N-3）：絵の 下の よはく（viewBox の 下から 絵の いちばん 下まで。線の はば 半分も）を はかって、
+   その ぶん 下げる（--gap。.evitem の 高さに たいする %）。かげ（::before）も 絵の 下に。はかれない ときは 0 */
+function floorItem(it){
+  const svg = it && it.querySelector('svg');
+  if (!svg) return;
+  try {
+    const vb = svg.viewBox && svg.viewBox.baseVal, bb = svg.getBBox();
+    if (vb && vb.height && bb && bb.height){
+      const gap = (vb.height - (bb.y + bb.height) - 1.1) / vb.height * 100;
+      it.style.setProperty('--gap', Math.max(-3, Math.min(12, gap)).toFixed(2) + '%');
+    }
+  } catch(e){}
+}
 function renderSeason(){
   const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather');
   const ev = S && S.room.season ? activeEvent() : null;
@@ -482,6 +495,7 @@ function renderSeason(){
   box.innerHTML = sd ? `${sd.g ? `<div class="gl">${garland(sd.g[0], sd.g[1])}</div>` : ''}<div class="evitem">${sd.item}</div>` : '';
   hang.innerHTML = sd && sd.hang ? sd.hang : (ev && ev.decor === 'tsuyu' ? SEASON_DECOR.tsuyu.item : '');
   if (ev && ev.decor === 'tsuyu'){ box.querySelector('.evitem') && box.querySelector('.evitem').remove(); }
+  floorItem(box.querySelector('.evitem'));
   const w = S && S.room.season ? weatherOf() : null;
   weather.className = 'weather' + (w ? ' w-' + w : '');
   stage.dataset.event = ev ? ev.id : '';

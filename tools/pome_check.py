@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """ポメと風の帰り道（2026-12-01）：ゲームの ファイルと、うちのこ日和の 中で 動くかの 確かめ。
 
-ゲームは よそで 作られた キットの dist/ を そのまま 置いた games/pome/（手で 直さない）。キットの 仕様書・ためし・SHA256SUMS・入力の 記録は _ref/pome-kit/。
+ゲームは よそで 作られた キットの dist/ を もとに した games/pome/（2026-12-01 から うちのこ日和で 直している：直した ファイルと 中身は
+tools/pome/CHANGES.md、いまの 中身の ハッシュは tools/pome/SHA256SUMS）。キットの 原本の 仕様書・ためし・SHA256SUMS・入力の 記録は _ref/pome-kit/。
 
-  python3 tools/pome_check.py           # 1) games/pome/ を _ref/pome-kit/SHA256SUMS と 照合（ファイルの 数も）
-                                        # 2) キットの Node の ためし（ice・terrain・recovery・falling・guardians・variety）を games/pome/ で
-  python3 tools/pome_check.py --touch   # 3) キットの touch_campaign.py（同梱の routes.json で 32面を 2本の 指で 再生。数分）も games/pome/ で
+  python3 tools/pome_check.py           # 1) games/pome/ を tools/pome/SHA256SUMS と 照合（ファイルの 数も）。キットと ちがう ファイルが CHANGES.md の ものだけか
+                                        # 2) キットの Node の ためし（ice・terrain・recovery・falling・guardians・variety）を games/pome/ で、
+                                        #    tools/pome/ice_design.mjs（W6 は 走りっぱなしでは とおれず、氷で 止まれば とおれる）・make_routes.mjs（32面の 入力の 再生）
+  python3 tools/pome_check.py --touch   # 3) キットの touch_campaign.py（tools/pome/routes.json で 32面を 2本の 指で 再生。数分）も games/pome/ で
   python3 tools/pome_check.py --app     # 4) うちのこ日和の 中で（ホーム画面版。ビルド済みの index.html を 手元で 出す）：
                                         #    「あそぶ」→「ぼうけん」・たてむきの 帯・よこむきの iframe・匿名で はじめから・移動中の 連続ジャンプ・
                                         #    6-1 の 氷（指を 離した 停止・逆入力の 反転・通常床に もどると すぐ 減速）・2-2 の 風の 再上昇・
@@ -26,6 +28,9 @@ import argparse, asyncio, hashlib, json, os, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, 'games', 'pome')
 KIT = os.path.join(ROOT, '_ref', 'pome-kit')
+OURS = os.path.join(ROOT, 'tools', 'pome')   # うちのこ日和で 直した ぶんの 記録・ハッシュ・入力・ためし
+# キットと ちがって よい ファイル（くわしくは tools/pome/CHANGES.md）
+CHANGED = {'campaign.js': 'W6 の 氷の しかけ（2026-12-01）', 'render.js': 'W6 の 低い 天井の 絵（2026-12-01）', 'style.css': '左右・ジャンプの ボタンを 大きく（2026-12-01）'}
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 NODE_CHECKS = ['ice', 'terrain', 'recovery', 'falling', 'guardians', 'variety']
@@ -43,27 +48,44 @@ CLOCK_JS = r'''(() => { if (window.top === window || !location.pathname.includes
 })()'''
 
 
-def sums():
-    """1) games/pome/ の 中身が キットの dist/ と 1バイトも ちがわないか（ファイルの 数も）"""
-    want = {}
-    for line in open(os.path.join(KIT, 'SHA256SUMS'), encoding='utf-8'):
+def _hashes(path, strip=''):
+    out = {}
+    for line in open(path, encoding='utf-8'):
         h, name = line.strip().split(None, 1)
         name = name.lstrip('*')
-        if name.startswith('dist/'):
-            want[name[5:]] = h
+        if name.startswith(strip):
+            out[name[len(strip):]] = h
+    return out
+
+
+def sums(write=False):
+    """1) games/pome/ が tools/pome/SHA256SUMS と 1バイトも ちがわないか（ファイルの 数も）。キットの dist/ と ちがう ファイルは CHANGED の ものだけか"""
     have = {}
     for d, _, fs in os.walk(GAME):
         for f in fs:
             p = os.path.join(d, f)
             have[os.path.relpath(p, GAME).replace(os.sep, '/')] = hashlib.sha256(open(p, 'rb').read()).hexdigest()
+    if write:
+        with open(os.path.join(OURS, 'SHA256SUMS'), 'w', encoding='utf-8') as f:
+            for n in sorted(have):
+                f.write('%s  %s\n' % (have[n], n))
+        print('tools/pome/SHA256SUMS を 書いた（%d ファイル）' % len(have))
+    want = _hashes(os.path.join(OURS, 'SHA256SUMS'))
+    kit = _hashes(os.path.join(KIT, 'SHA256SUMS'), 'dist/')
     bad = sorted(n for n in want if have.get(n) != want[n])
     extra = sorted(set(have) - set(want))
-    print('SHA256SUMS：games/pome/ %d ファイル（キットの dist/ は %d）' % (len(have), len(want)))
+    fork = sorted(n for n in kit if have.get(n) != kit[n])
+    print('SHA256SUMS：games/pome/ %d ファイル（tools/pome/SHA256SUMS は %d・キットの dist/ は %d）' % (len(have), len(want), len(kit)))
+    good = True
     if bad or extra:
-        print('  ちがう・ない：', bad, ' キットに ない：', extra)
-        return False
-    print('  PASS ぜんぶ 同じ')
-    return True
+        print('  ちがう・ない：', bad, ' 記録に ない：', extra, '（直したら python3 tools/pome_check.py --write-sums）')
+        good = False
+    if set(fork) - set(CHANGED) or set(kit) != set(have):
+        print('  キットと ちがうのに CHANGED に ない：', sorted(set(fork) - set(CHANGED)), ' ファイルの 顔ぶれ：', sorted(set(kit) ^ set(have)))
+        good = False
+    if good:
+        print('  PASS ぜんぶ 記録どおり。キットと ちがうのは %s' % '・'.join('%s（%s）' % (n, CHANGED[n]) for n in fork))
+    return good
 
 
 def kit_copy():
@@ -71,16 +93,21 @@ def kit_copy():
     tmp = tempfile.mkdtemp(prefix='pome-check-')
     shutil.copytree(os.path.join(KIT, 'checks'), os.path.join(tmp, 'checks'))
     shutil.copytree(GAME, os.path.join(tmp, 'dist'))
-    shutil.copy(os.path.join(KIT, 'routes.json'), tmp)
+    shutil.copy(os.path.join(OURS, 'routes.json'), tmp)   # W6 を 直した あとの 入力（make_routes.mjs）
     return tmp
 
 
 def node_checks(tmp):
     ok = True
-    for name in NODE_CHECKS:
-        r = subprocess.run(['node', os.path.join(tmp, 'checks', name + '.mjs')], cwd=tmp, capture_output=True, text=True, timeout=900)
-        last = (r.stdout.strip().splitlines() or [''])[-1]
-        print('node checks/%s.mjs：%s %s' % (name, 'PASS' if r.returncode == 0 else 'FAIL', last[:160]))
+    runs = [('checks/%s.mjs' % n, [os.path.join(tmp, 'checks', n + '.mjs')], tmp) for n in NODE_CHECKS]
+    runs += [('tools/pome/ice_design.mjs', [os.path.join(OURS, 'ice_design.mjs')], ROOT), ('tools/pome/make_routes.mjs', [os.path.join(OURS, 'make_routes.mjs')], ROOT)]
+    for label, cmd, cwd in runs:
+        r = subprocess.run(['node'] + cmd, cwd=cwd, capture_output=True, text=True, timeout=1800)
+        lines = r.stdout.strip().splitlines() or ['']
+        print('node %s：%s %s' % (label, 'PASS' if r.returncode == 0 else 'FAIL', lines[-1][:160]))
+        if label.endswith('ice_design.mjs'):
+            for l in lines[:-1]:
+                print('    ' + l)
         if r.returncode:
             print(r.stdout[-2000:], r.stderr[-2000:])
             ok = False
@@ -103,7 +130,7 @@ async def app_checks(args):
     else:
         httpd, port = serve(ROOT)
         base = 'http://127.0.0.1:%d/' % port
-    routes = json.load(open(os.path.join(KIT, 'routes.json'), encoding='utf-8'))
+    routes = json.load(open(os.path.join(OURS, 'routes.json'), encoding='utf-8'))
     results, errors, other_hosts, served = [], [], set(), {}
     if args.shots:
         os.makedirs(args.shots, exist_ok=True)
@@ -372,6 +399,48 @@ async def app_checks(args):
         ok(a['vx'] == 177 and b['vx'] == 0 and 416 < b['x'] < 416 + 13 and b['x'] - a['x'] < dist['氷'] and not any(on_snow),
            '6-1：氷の はし（x %d）で 指を 離す → 通常床に もどると すぐ 減速（x %.1f で とまる・ふんばりが きえる）' % (a['x'], b['x']), seen)
 
+        # ---- D2. 6-1 の 荷台（2026-12-01 に 足した 氷の しかけ）：氷の 端で 逆を おして 止まる → 荷台が 来たら 乗る → 向こう岸へ ----
+        await open_course('6-1')
+        await touch(1, '#right')
+        while (await state())['x'] < 790:
+            await elapse(6)
+        await touch(1, None); await touch(1, '#left')
+        while (await state())['vx'] > 0:
+            await elapse(6)
+        await touch(1, None); await elapse(6)
+        stop = await state()
+        import math
+        left_end = lambda t: 915 + 64 * math.sin(2 * math.pi * t / 3.6)
+        moving_right = lambda t: math.cos(2 * math.pi * t / 3.6) > 0
+        for _ in range(200):
+            s_ = await state()
+            if left_end(s_['t']) < 856 and moving_right(s_['t']):
+                break
+            await elapse(6)
+        await touch(1, '#right')
+        for _ in range(40):
+            await elapse(6)
+            s_ = await state()
+            if s_['foot'] == 'lift' and s_['x'] > left_end(s_['t']) + 20:
+                break
+        await touch(1, None)
+        rode = await state()
+        for _ in range(200):
+            s_ = await state()
+            if left_end(s_['t']) + 60 > 1032:
+                break
+            await elapse(6)
+        await touch(1, '#right')
+        for _ in range(40):
+            await elapse(6)
+            if (await state())['x'] > 1060:
+                break
+        await touch(1, None)
+        across = await state()
+        await shot(page, 'g2_lift_6-1')
+        ok(830 < stop['x'] < 864 and stop['grounded'] and stop['returns'] == 0 and rode['foot'] == 'lift' and across['x'] > 1060 and across['returns'] == 0,
+           '6-1：荷台の 前の 氷の 端で 逆を おして 止まる（x %.0f）→ 荷台に 乗って 向こう岸へ（もどる 0回）' % stop['x'], [stop, rode, across])
+
         # ---- E. 2-2：綿毛の 風の 中で ジャンプを 離して また おすと 上がる ----
         await open_course('2-2')
         await touch(1, '#right'); await elapse(174)
@@ -478,12 +547,13 @@ async def app_checks(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--touch', action='store_true', help='キットの touch_campaign.py（32面の 再生）も')
+    ap.add_argument('--write-sums', action='store_true', help='games/pome/ を 直した あと tools/pome/SHA256SUMS を 書きなおす')
     ap.add_argument('--app', action='store_true', help='うちのこ日和の 中での ためし（タッチの エミュレーション）')
     ap.add_argument('--url', help='--app を この 公開 URL で（例：https://y-s-apps.github.io/uchinoko-biyori/）')
     ap.add_argument('--mirror', action='store_true', help='--url の オリジン・パスの まま 手元の ファイルを 配る（公開 URL に とどかない 環境）')
     ap.add_argument('--shots', help='--app の スクリーンショットの 保存先')
     args = ap.parse_args()
-    good = sums()
+    good = sums(args.write_sums)
     if not args.url:
         tmp = kit_copy()
         try:

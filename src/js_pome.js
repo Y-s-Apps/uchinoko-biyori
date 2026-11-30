@@ -124,19 +124,28 @@ const PomeUI = {
     for (const el of [home, end]) this.obs.observe(el, { attributes:true, attributeFilter:['hidden'] });
     upd();
   },
-  /* ゲームだけを ホーム画面に：ゲームの 独立した URL を ひらく・コピーする（うちのこ日和の アプリの 中には 共有メニューが ない） */
+  /* ホーム画面の アプリとして ひらいているか（iPhone の navigator.standalone・Android の display-mode）。アプリの 中では 新しい タブが ひらけず、
+     「ひとりで ひらく」は 同じ 画面で ゲームに うつって もどれなく なる（2026-12-01 オーナーの 実機）ので 出さない。ためしで 上書きできる */
+  inApp(){
+    try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch(e){ return false; }
+  },
+  /* ゲームだけを ホーム画面に：ゲームの 独立した URL を ひらく・コピーする（うちのこ日和の アプリの 中には 共有メニューが ない）。
+     アプリの 中では URL を コピーして Safari に はりつける 手順だけ、ブラウザ（Safari の タブ）では「ひとりで ひらく」＝新しい タブも */
   add(){
     const page = this.page;
     if (!page || page.querySelector('.pome-over')) return;
-    const url = new URL(POME_DIR, location.href).href;
+    const url = new URL(POME_DIR, location.href).href, app = this.inApp();
+    const steps = app
+      ? '<li>下の「URLを コピー」を おす</li><li>Safari を ひらいて、上の アドレスの 欄に はりつけて ひらく</li><li>共有ボタン →「ホーム画面に追加」（Android は Chrome の ︙ →「ホーム画面に追加」）</li>'
+      : '<li>「ひとりで ひらく」で ゲームの ページを ひらく</li><li>iPhone は Safari の 共有ボタン →「ホーム画面に追加」</li><li>Android は Chrome の ︙ →「ホーム画面に追加」</li>';
     page.insertAdjacentHTML('beforeend', `<div class="pome-over" role="dialog" aria-modal="true" aria-labelledby="pomeAddH"><div class="pome-card">
         <div class="pome-card-head"><img class="pome-icon" src="${POME_DIR}art/icons/pome-180.png" alt="" width="60" height="60"><h2 id="pomeAddH">ゲームだけを<br>ホーム画面に</h2></div>
         <p>夕焼けの ポメの アイコンから、ゲームを すぐ ひらけるよ。</p>
-        <ol class="pome-steps"><li>「ひとりで ひらく」で ゲームの ページを ひらく</li><li>iPhone は Safari の 共有ボタン →「ホーム画面に追加」</li><li>Android は Chrome の ︙ →「ホーム画面に追加」</li></ol>
+        <ol class="pome-steps">${steps}</ol>
         <input class="pome-url" type="text" readonly value="${esc(url)}" aria-label="ゲームの URL">
-        <p class="pome-small">ひらけない ときは、URLを コピーして Safari に はりつけてね。</p>
-        <div class="pome-btns"><a class="btn primary" href="${POME_DIR}" target="_blank" rel="noopener">ひとりで ひらく</a>
-          <button class="btn" type="button" data-a="copy">URLを コピー</button><button class="btn" type="button" data-a="ok">とじる</button></div>
+        <p class="pome-small">${app ? 'うちのこ日和の アプリの 中からは Safari を ひらけないので、コピーして はりつけてね。' : 'ひらけない ときは、URLを コピーして Safari に はりつけてね。'}</p>
+        <div class="pome-btns">${app ? '' : `<a class="btn primary" href="${POME_DIR}" target="_blank" rel="noopener">ひとりで ひらく</a>`}
+          <button class="btn${app ? ' primary' : ''}" type="button" data-a="copy">URLを コピー</button><button class="btn" type="button" data-a="ok">とじる</button></div>
       </div></div>`);
     const over = page.querySelector('.pome-over'), inp = over.querySelector('.pome-url'), cb = over.querySelector('[data-a="copy"]');
     inp.addEventListener('focus', () => inp.select());

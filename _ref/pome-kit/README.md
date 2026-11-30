@@ -5,7 +5,7 @@
 
 | 場所 | 中身 |
 | --- | --- |
-| ルートの `games/pome/` | キットの `dist/`（ゲームの 実ファイル 41こ）を **そのまま**。公開 URL は https://y-s-apps.github.io/uchinoko-biyori/games/pome/ 。**手で 直さない**（`build.sh` も 作らない・さわらない） |
+| ルートの `games/pome/` | キットの `dist/`（ゲームの 実ファイル 41こ）が もと。公開 URL は https://y-s-apps.github.io/uchinoko-biyori/games/pome/ 。**2026-12-01 から うちのこ日和で 直している**（`tools/pome/CHANGES.md`・`tools/pome/SHA256SUMS`・`tools/pome/routes.json`）。`build.sh` は 作らない・さわらない |
 | `handoff/01-spec.md`〜`05-verification.md` | キットの 仕様書（01 操作・保存・物理・組みこみ方〈8節〉、02 全32面の データ、03 全ソース、04 画像の 一覧、05 検証）。`handoff/assets/`（画像の Base64、約3.3MB）は `games/pome/art/` と 同じ 中身なので 入れていない |
 | `checks/`・`routes.json` | キットの ためし（Node・Playwright）と 32面の 入力の 記録 |
 | `SHA256SUMS` | キットの 中身の ハッシュ（`dist/…` の 行は `games/pome/…` と 同じ） |
@@ -27,7 +27,7 @@ python3 tools/pome_check.py --app --url https://y-s-apps.github.io/uchinoko-biyo
 ## 新しい キットが 来たら
 
 1. ZIP を あたらしい 空の フォルダに 展開して、`sha256sum -c SHA256SUMS` で 照合する。
-2. `games/pome/` を 新しい `dist/` で まるごと 置きかえる（ファイルが へる ことも あるので 先に 消してから コピー）。この フォルダ（`_ref/pome-kit/`）の `handoff/0*.md`・`checks/`・`routes.json`・`SHA256SUMS`・`CLAUDE-PROMPT.md` も 置きかえる。
+2. `games/pome/` を 新しい `dist/` で まるごと 置きかえる（ファイルが へる ことも あるので 先に 消してから コピー）。この フォルダ（`_ref/pome-kit/`）の `handoff/0*.md`・`checks/`・`routes.json`・`SHA256SUMS`・`CLAUDE-PROMPT.md` も 置きかえる。**そのあと `tools/pome/CHANGES.md` の 直しを 入れなおす**（キットの 新しい 版で 同じ 直しが いるかを 見て。W6 の しかけを 入れなおしたら `node tools/pome/ice_design.mjs` と `node tools/pome/make_routes.mjs 6-1 6-2 6-3 6-4`）→ `python3 tools/pome_check.py --write-sums`。
 3. **保存の キー（`pome.courses`・`pome.clear.<id>`）が かわっていないか** 仕様書 01 の 4節で 見る（かわっていたら 古い 記録の 移行が キットに あるか）。うちのこ日和は この キーを 読むだけ（入口の「クリア ◯ / 32」）。
 4. `#home`・`#ending`（よこむきの「×」を 出す ため 親が 見る）と、manifest・アイコンの 場所が かわっていないか。
 5. `python3 tools/pome_check.py --touch --app` → `sh src/build.sh` → `python3 tools/smoke.py`。

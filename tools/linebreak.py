@@ -235,6 +235,7 @@ def scenes(line, run=False, home=False):
         add('play_pick_pome', "localStorage.setItem('pome.courses', JSON.stringify(['1-1','1-2','1-3'])); openPlay()", '#sheet')
         add('pome_page', 'PomeUI.open()', '#pomePage .pome-bar', 500)
         add('pome_add', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.add()', '#pomePage .pome-over', 500)
+        add('pome_add_app', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); const f = PomeUI.inApp; PomeUI.inApp = () => true; PomeUI.add(); PomeUI.inApp = f', '#pomePage .pome-over', 500)
     add('puzzle', 'PuzzleUI.open()', '#pzPage', 600)
     add('puzzle_seen', "S.firsts.puzzle=true; PuzzleUI.open()", '#pzPage', 600)
     add('puzzle_help', "PuzzleUI.open(); await new Promise(r => setTimeout(r, 300)); PuzzleUI.help()", '.levelup', 600)

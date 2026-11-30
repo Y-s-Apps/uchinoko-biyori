@@ -791,6 +791,14 @@ async def pome_checks(page, snap, errors, args):
     if not (card and card['href'] == 'games/pome/' and card['url'].endswith('/games/pome/') and card['fit']):
         errors.append(f'ぼうけんの「ホーム画面に 追加」の カードが ちがいます：{card}')
     await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
+    # ホーム画面の アプリとして ひらいている とき（iPhone の standalone）：「ひとりで ひらく」は 出さない（同じ 画面で ゲームに うつって もどれなく なる。2026-12-01 オーナーの 実機）
+    app = await page.evaluate('''() => { const f = PomeUI.inApp; PomeUI.inApp = () => true; PomeUI.add(); PomeUI.inApp = f; const o = document.querySelector('.pome-over');
+        const r = { link: !!o.querySelector('a.btn'), primary: (o.querySelector('.btn.primary') || {}).dataset ? o.querySelector('.btn.primary').dataset.a : null, text: o.textContent.replace(/\\s+/g, ' ') }; return r; }''')
+    await page.wait_for_timeout(200)
+    await snap('pome_add_app')
+    if app['link'] or app['primary'] != 'copy' or 'Safari を ひらいて' not in app['text']:
+        errors.append(f'ぼうけんの「ホーム画面に 追加」（アプリの 中）が ちがいます：{app}')
+    await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
     await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
     gone = await page.evaluate("""() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert,
         open: document.documentElement.classList.contains('pome-open'), focus: document.activeElement && document.activeElement.id })""")

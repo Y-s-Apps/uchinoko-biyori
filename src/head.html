@@ -98,7 +98,9 @@ button{font:inherit;color:inherit}
 .evdeco{position:absolute;inset:0;pointer-events:none;z-index:1}
 .evdeco .gl{position:absolute;left:1%;right:1%;top:1.5%;height:7%}
 .evdeco .garland{width:100%;height:100%;display:block;overflow:visible}
-.evdeco .evitem{position:absolute;left:63%;top:61.5%;width:16%;transform:translateY(-100%)}
+.evdeco .evitem{position:absolute;left:63%;top:64.5%;width:16%;transform:translateY(calc(-100% + var(--gap,0%)));isolation:isolate}
+/* 2026-12-01 N-3：置きものは ゆかの 上（はばきより 手前）に・ゆかに のこる かげ（うちのこの .pet-floor と 同じ 色）。--gap は 絵の 下の よはく（floorItem） */
+.evdeco .evitem::before{content:"";position:absolute;z-index:-1;left:10%;right:10%;bottom:calc(var(--gap,0%) - 3.5%);height:8%;border-radius:50%;background:rgba(58,40,60,.16)}
 .evdeco .evitem svg,.evhang svg{display:block;width:100%;height:auto}
 .evhang{position:absolute;left:30%;top:8%;width:7%;z-index:2;pointer-events:none;animation:sway 3s ease-in-out infinite;transform-origin:50% 0}
 @keyframes sway{50%{transform:rotate(6deg)}}
@@ -127,11 +129,11 @@ button{font:inherit;color:inherit}
 .frame{position:absolute;right:8%;top:9%;width:22%;aspect-ratio:1;box-sizing:border-box;padding:5px;background:#FFFFFF;border-radius:6px;transform:rotate(4deg);box-shadow:0 4px 0 rgba(0,0,0,.07)}
 .frame img{display:block;width:100%;height:100%;object-fit:cover;border-radius:3px}
 .frame::before{content:"";position:absolute;left:50%;top:-12px;width:2px;height:12px;background:#B9A79A;transform:translateX(-50%)}
-.plant{position:absolute;left:2%;top:60%;width:15%;transform:translateY(-92%);z-index:2}
-.lamp{position:absolute;right:3%;top:60%;width:12%;transform:translateY(-94%);z-index:2}
+.plant{position:absolute;left:2%;top:63.2%;width:15%;transform:translateY(-92%);z-index:2;overflow:visible}
+.lamp{position:absolute;right:3%;top:63.3%;width:12%;transform:translateY(-94%);z-index:2;overflow:visible}
 .lamp .glow{opacity:0;transition:opacity 1s}
 .stage[data-tod="night"] .lamp .glow{opacity:1}
-.shade{position:absolute;inset:0;z-index:300;pointer-events:none;opacity:0;transition:opacity 1.2s;background:radial-gradient(circle at 92% 46%,rgba(255,206,130,.32),transparent 38%),rgba(22,24,64,.26)}
+.shade{position:absolute;inset:0;z-index:300;pointer-events:none;opacity:0;transition:opacity 1.2s;background:radial-gradient(circle at 92% 49%,rgba(255,206,130,.32),transparent 38%),rgba(22,24,64,.26)}
 .stage[data-tod="night"] .shade{opacity:1}
 .bowl{position:absolute;left:24%;top:93%;width:21%;transform:translate(-50%,-100%);z-index:200}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}

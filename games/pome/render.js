@@ -82,6 +82,50 @@ function shelf(g,s){
  }
 }
 function branch(g,b,art){
+ // うちのこ日和（2026-12-01）：W6 の 低い 天井を、雪の つもった もみの 枝（snow）・石の はり（fortress）で。当たりは キットと 同じ b.bottom
+ if(art==='snow'){
+   const width=b.end-b.x,y=b.bottom;
+   // 左右の はしは 段ごとに すこし ずらして、四角い 板に 見えない ように（中の 当たりは キットと 同じ）
+   g.fillStyle='#21393a';g.fillRect(b.x+6,0,width-12,y-4);
+   for(let j=y-4,row=0;j>0;j-=14,row++){
+     const top=Math.max(0,j-14),l=hash(row*3+b.x)*6|0,r=hash(row*5+b.end)*6|0;
+     g.fillRect(b.x+l,top,6-l,j-top);g.fillRect(b.end-6,top,6-r,j-top);
+   }
+   for(let i=0;i<width*(y/40);i+=1){
+     const x=b.x+(hash(i+11)*(width-4)|0),py=hash(i+57)*(y-8)|0;
+     g.fillStyle=i%3===0?'#3a6458':i%3===1?'#2c4f48':'#335b51';g.fillRect(x,py,3+(i%3),2);
+   }
+   for(let row=0,j=y-6;j>4;j-=14,row++){
+     for(let k=-4+(row%2)*7;k<width;k+=14){
+       const x=Math.max(b.x,b.x+k),w=Math.min(b.x+k+12,b.end)-x,bump=Math.round(2*Math.sin((k+row*5)*.4));
+       if(w<=0)continue;
+       g.fillStyle='#a9c9d0';g.fillRect(x,j-3+bump,w,3);
+       g.fillStyle='#eef7f7';g.fillRect(x,j-5+bump,w,3);
+       g.fillStyle='#ffffff';g.fillRect(x+2,j-6+bump,Math.max(1,w-5),1);
+     }
+   }
+   for(let k=0;k<width;k+=6){
+     const x=b.x+k,w=Math.min(6,b.end-x),tip=2+(hash(k+3)*2|0);
+     g.fillStyle='#21393a';g.fillRect(x,y-4,w,tip);g.fillStyle='#3a6458';g.fillRect(x+1,y-4,Math.max(1,w-3),tip-1);
+   }
+   g.fillStyle='#eef7f7';g.fillRect(b.x,y-8,width,3);g.fillStyle='#a9c9d0';g.fillRect(b.x,y-5,width,1);
+   return;
+ }
+ if(art==='fortress'){
+   const width=b.end-b.x,y=b.bottom;
+   g.fillStyle='#3b3d46';g.fillRect(b.x,0,width,y-3);
+   for(let row=0,j=y-12;j>-12;j-=9,row++){
+     for(let k=(row%2)*9-9;k<width;k+=18){
+       const x=Math.max(b.x,b.x+k),w=Math.min(b.x+k+16,b.end)-x;
+       if(w<=0)continue;
+       g.fillStyle=hash(k+row*7)>.5?'#5d6170':'#545866';g.fillRect(x,Math.max(0,j),w,Math.min(7,j+7));
+       g.fillStyle='#757a89';g.fillRect(x+1,Math.max(0,j),Math.max(1,w-3),1);
+     }
+   }
+   g.fillStyle='#8c919c';g.fillRect(b.x,y-6,width,3);g.fillStyle='#4c4f58';g.fillRect(b.x,y-3,width,3);
+   for(let k=6;k<width-4;k+=16){g.fillStyle='#c6cad1';g.fillRect(b.x+k,y-6,2,2)}
+   return;
+ }
  if(art==='cavern'){
    const width=b.end-b.x;
    g.fillStyle='#51584c';g.fillRect(b.x,0,width,b.bottom-3);
