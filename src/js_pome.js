@@ -8,13 +8,16 @@
  *   （games/pome/。同じ オリジン。仕様書 8節 手順B）。親と ゲームで CSS・DOM・タイマーを 分けあわない。
  *   たてむき：上に「×」・題・「ホーム画面に 追加」、下は iframe（ゲームが「スマホを横向きにしてね」と 出して とまる）。
  *   よこむき：iframe だけ（セーフエリアの 内がわ）。ゲームの タイトル画面・エンディングの ときだけ 左上に「×」（ゲームの 形が わからない ときは いつも）。
+ * - iPhone で iframe の 中の タップが ずれない ように（2026-12-01 オーナーの 実機で 下に ずれた）：ひらいている あいだ うしろの ページを
+ *   いちばん上で 固定（html.pome-open の body を fixed）・回転の あとに スクロールを 0 に もどして iframe を はかりなおさせる・
+ *   iframe の 親に transform を つけない（入ってくる アニメは うすさだけ）。
  * - うちのこ日和の セーブ S には なにも 書かない・ほうびも ない。とじると iframe ごと 取りはずす（とちゅうの コースは おわる。クリアは のこる）。
  *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。 */
 const POME_DIR = 'games/pome/';
 const POME_IDS = Array.from({ length:32 }, (_, i) => `${(i >> 2) + 1}-${(i & 3) + 1}`);   /* 1-1 〜 8-4（ゲームの コースID） */
 const POME_ICON = '<path d="M2.5 21h19" stroke="#7CC28F" stroke-width="2" stroke-linecap="round"/><path d="M5.5 11.5L12 6l6.5 5.5V20h-13z" fill="#F6E3BE"/><path d="M2.6 11.6L12 3.6l9.4 8-1.5 1.7L12 6.6l-7.9 6.7z" fill="#3E7CC9"/><rect x="10.1" y="14.4" width="3.8" height="5.6" rx="1.2" fill="#B97A3C"/><path d="M19.6 2.2c2.2.1 2.6 2.4 1.2 4.2-1.2 1.4-3.2 1.5-4 .5.3-2.2 1-4.8 2.8-4.7z" fill="#F0A04B"/>';
 const PomeUI = {
-  page:null, back:null, onKey:null, obs:null, before:0,
+  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null,
   /* クリアした コースの 数（ゲームの 読み方と 同じ：一覧の 配列と 面ごとの しるしを あわせる。知らない ID・こわれた 値は 数えない） */
   clears(){
     const read = k => { try { return JSON.parse(localStorage.getItem('pome.' + k)); } catch(e){ return null; } };
@@ -41,6 +44,10 @@ const PomeUI = {
     closeSheet();
     this.back = document.activeElement;
     this.before = this.clears();
+    /* うしろの ページを いちばん上で とめる（iPhone で 親の ページが ずれていると、iframe の 中の タップの 位置が ずれる。2026-12-01 オーナーの 実機。
+       とじたら もとの 場所へ） */
+    this.y = window.scrollY || 0;
+    this.still0();
     const page = document.createElement('div');
     page.className = 'pome-page at-title'; page.id = 'pomePage'; page.tabIndex = -1;
     page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'ポメと風の帰り道');
@@ -76,7 +83,32 @@ const PomeUI = {
       if (!this.addClose()) this.close();
     };
     document.addEventListener('keydown', this.onKey, true);
+    /* 回転・画面の 大きさが かわったら：うしろを いちばん上に もどし、おちついてから iframe を 1度 はかりなおさせる（iPhone の タップの ずれの 予防） */
+    this.onSize = () => {
+      this.still0();
+      clearTimeout(this.sizeT);
+      this.sizeT = setTimeout(() => this.refit(), 350);
+    };
+    addEventListener('resize', this.onSize);
+    addEventListener('orientationchange', this.onSize);
+    if (window.visualViewport) visualViewport.addEventListener('resize', this.onSize);
     try { page.focus({ preventScroll:true }); } catch(e){}
+  },
+  /* うしろの ページ（と ゲームの ページ）の スクロールを 0 に */
+  still0(){
+    try { window.scrollTo(0, 0); } catch(e){}
+    const se = document.scrollingElement || document.documentElement;
+    if (se) se.scrollTop = 0;
+    const f = this.page && this.page.querySelector('iframe');
+    try { if (f && f.contentWindow && (f.contentWindow.scrollY || f.contentWindow.scrollX)) f.contentWindow.scrollTo(0, 0); } catch(e){}
+  },
+  /* iframe の 大きさを 1こま だけ かえて もどす（iPhone が 回転の 前の 位置で タップを 受けつづけない ように。ゲームは resize で 描きなおすだけ） */
+  refit(){
+    const f = this.page && this.page.querySelector('iframe');
+    if (!f) return;
+    this.still0();
+    f.style.height = 'calc(100% - 1px)';
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.height = ''; this.still0(); }));
   },
   /* よこむきの「×」は ゲームの タイトル画面・エンディングの ときだけ（同じ オリジンなので 中の #home・#ending の hidden を 見るだけ。さわらない） */
   watch(frame){
@@ -131,8 +163,13 @@ const PomeUI = {
     this.page = null;
     if (this.obs){ this.obs.disconnect(); this.obs = null; }
     document.removeEventListener('keydown', this.onKey, true);
+    clearTimeout(this.sizeT);
+    removeEventListener('resize', this.onSize);
+    removeEventListener('orientationchange', this.onSize);
+    if (window.visualViewport) visualViewport.removeEventListener('resize', this.onSize);
     page.remove();   /* iframe ごと（ゲームは pagehide で とまる。クリアした コースは ゲームが もう 書いている） */
     document.documentElement.classList.remove('pome-open');
+    try { window.scrollTo(0, this.y); } catch(e){}
     appInert(false);
     const back = this.back && this.back.isConnected ? this.back : $('#actPlay');
     if (back && back.focus) try { back.focus({ preventScroll:true }); } catch(e){}

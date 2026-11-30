@@ -4,9 +4,13 @@
    - iframe の 中では セーフエリアが 0 に なるので、iframe を セーフエリアの 内がわに 置く（ノッチ・ホームバーに ボタンが かからない）。
    - たてむき：上の 帯（「×」・題・「ホーム画面に 追加」）＋ iframe。よこむき：帯を けして iframe だけ、ゲームの タイトル画面の ときだけ 左上に「×」（.at-title）。 */
 .playpick.play4{grid-template-columns:repeat(2,minmax(0,1fr))}
-html.pome-open,html.pome-open body{overflow:hidden;overscroll-behavior:none}
+/* ひらいている あいだ うしろの ページを いちばん上で 固定（iPhone で 親が スクロールして いると iframe の 中の タップが ずれる。2026-12-01） */
+html.pome-open{height:100%;overflow:hidden;overscroll-behavior:none}
+html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden;overscroll-behavior:none}
+/* 入ってくる アニメは うすさだけ（iframe の 親に transform を つけない＝iPhone の タップの 位置が ずれない ように） */
 .pome-page{position:fixed;inset:0;z-index:45;background:#152832;color:#F3EEDD;overflow:hidden;overscroll-behavior:none;touch-action:none;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;outline:none;animation:pzIn .22s ease}
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;outline:none;animation:pomeIn .2s ease}
+@keyframes pomeIn{from{opacity:0}}
 .pome-bar{position:absolute;left:0;right:0;top:0;box-sizing:border-box;height:calc(64px + env(safe-area-inset-top,0px));
   padding:calc(10px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:10px}
 .pome-title{flex:1;min-width:0;margin:0;font-family:var(--f-display);font-size:16px;font-weight:400;line-height:1.3;color:#F3EEDD;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

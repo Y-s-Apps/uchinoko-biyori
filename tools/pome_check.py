@@ -256,9 +256,11 @@ async def app_checks(args):
         await page.set_viewport_size({'width': 844, 'height': 390}); await page.wait_for_timeout(500)
         land = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), r = pg.querySelector('iframe').getBoundingClientRect(), d = pg.querySelector('iframe').contentDocument;
             return { bar: getComputedStyle(pg.querySelector('.pome-bar')).display, x2: getComputedStyle(pg.querySelector('.pome-x2')).display, rect: [r.left, r.top, r.width, r.height],
+                     lock: [getComputedStyle(document.body).position, scrollY, getComputedStyle(pg).transform, getComputedStyle(pg.querySelector('.pome-stage')).transform],
                      rotate: getComputedStyle(d.querySelector('#rotate')).display, home: !d.querySelector('#home').hidden, begin: d.querySelector('#begin').textContent.trim() }; }''')
         ok(land['bar'] == 'none' and land['x2'] == 'grid' and land['rect'] == [0, 0, 844, 390] and land['rotate'] == 'none' and land['home'] and land['begin'] == 'はじめから',
            'よこむき：iframe だけ（画面いっぱい）・タイトルと「はじめから」・左上に ×', land)
+        ok(land['lock'] == ['fixed', 0, 'none', 'none'], 'よこむき：うしろの ページは いちばん上で 固定・iframe の 親に transform なし（iPhone の タップの ずれ 予防）', land['lock'])
         await shot(page, 'e_landscape_title')
 
         cdp = await ctx.new_cdp_session(page)
@@ -440,7 +442,8 @@ async def app_checks(args):
         await page.click('#pomePage .pome-x2'); await page.wait_for_timeout(500)
         par = await page.evaluate('''() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert, open: document.documentElement.classList.contains('pome-open'),
             focus: document.activeElement && document.activeElement.id, say: document.querySelector('#bubble').textContent })''')
-        ok(not par['page'] and not par['inert'] and not par['open'] and par['focus'] == 'actPlay' and 'おかえり' in par['say'],
+        par['body'] = await page.evaluate("getComputedStyle(document.body).position")
+        ok(not par['page'] and not par['inert'] and not par['open'] and par['focus'] == 'actPlay' and 'おかえり' in par['say'] and par['body'] != 'fixed',
            '親へ もどる：よこむきの × で おへやへ（うちのこが「おかえり！」）', par)
         await page.set_viewport_size({'width': 390, 'height': 844}); await page.wait_for_timeout(300)
         await shot(page, 'l_back_home')
