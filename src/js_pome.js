@@ -1,0 +1,155 @@
+/* ===== ポメと風の帰り道：ホーム画面版だけ（2026-12-01） =====
+ * build.sh の POME_HOME=1 の とき js_features.js（と js_run.js）の すぐあとに 入る。Claude版・LINE版には 入らない。
+ * ゲームは よそで 作られた キット（仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ を そのまま 置いた ルートの games/pome/
+ * （手で 直さない。たしかめは python3 tools/pome_check.py）。ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
+ * - 「あそぶ」の シートに 4つめ「ぼうけん」（openPlay を 包む）。クリアした コースの 数は、ゲームが 端末に 書く 記録
+ *   （pome.courses・pome.clear.<id>）を 読むだけ（書かない・消さない）。
+ * - ひらくと ページごと うつる #pomePage（パズル・ランと 同じ 重なり 45。うしろの #app は inert）。中は 独立した iframe 1つ
+ *   （games/pome/。同じ オリジン。仕様書 8節 手順B）。親と ゲームで CSS・DOM・タイマーを 分けあわない。
+ *   たてむき：上に「×」・題・「ホーム画面に 追加」、下は iframe（ゲームが「スマホを横向きにしてね」と 出して とまる）。
+ *   よこむき：iframe だけ（セーフエリアの 内がわ）。ゲームの タイトル画面・エンディングの ときだけ 左上に「×」（ゲームの 形が わからない ときは いつも）。
+ * - うちのこ日和の セーブ S には なにも 書かない・ほうびも ない。とじると iframe ごと 取りはずす（とちゅうの コースは おわる。クリアは のこる）。
+ *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。 */
+const POME_DIR = 'games/pome/';
+const POME_IDS = Array.from({ length:32 }, (_, i) => `${(i >> 2) + 1}-${(i & 3) + 1}`);   /* 1-1 〜 8-4（ゲームの コースID） */
+const POME_ICON = '<path d="M2.5 21h19" stroke="#7CC28F" stroke-width="2" stroke-linecap="round"/><path d="M5.5 11.5L12 6l6.5 5.5V20h-13z" fill="#F6E3BE"/><path d="M2.6 11.6L12 3.6l9.4 8-1.5 1.7L12 6.6l-7.9 6.7z" fill="#3E7CC9"/><rect x="10.1" y="14.4" width="3.8" height="5.6" rx="1.2" fill="#B97A3C"/><path d="M19.6 2.2c2.2.1 2.6 2.4 1.2 4.2-1.2 1.4-3.2 1.5-4 .5.3-2.2 1-4.8 2.8-4.7z" fill="#F0A04B"/>';
+const PomeUI = {
+  page:null, back:null, onKey:null, obs:null, before:0,
+  /* クリアした コースの 数（ゲームの 読み方と 同じ：一覧の 配列と 面ごとの しるしを あわせる。知らない ID・こわれた 値は 数えない） */
+  clears(){
+    const read = k => { try { return JSON.parse(localStorage.getItem('pome.' + k)); } catch(e){ return null; } };
+    const list = read('courses'), arr = Array.isArray(list) ? list : [];
+    return POME_IDS.filter(id => arr.includes(id) || read('clear.' + id) === true).length;
+  },
+  /* 「なにで あそぶ？」の シートに ぼうけん を 足す（openPlay の あとに よぶ。タイルが 4つなら 2れつ） */
+  addTile(){
+    const sh = $('#sheet'), tiles = $('#sheetWrap').classList.contains('open') && sh ? sh.querySelector('.playpick') : null;
+    if (!tiles || tiles.querySelector('[data-play="pome"]')) return;
+    const n = this.clears();
+    tiles.insertAdjacentHTML('beforeend', `<button class="tile" type="button" data-play="pome"><svg viewBox="0 0 24 24" aria-hidden="true">${POME_ICON}</svg><span class="tname">ぼうけん<small>ポメと風の帰り道</small></span><span class="gain">${n ? `クリア ${n} / ${POME_IDS.length}` : 'よこむきで<br>あそぶよ'}</span></button>`);
+    const k = tiles.querySelectorAll('.tile').length;
+    tiles.classList.toggle('run3', k === 3);
+    tiles.classList.toggle('play4', k === 4);
+    const html = `<p class="note">ぼうけんは、ポメが 丘の上の おうちへ かえる よこスクロールの ゲーム（${POME_IDS.length}コース）。スマホを よこむきに して あそぶよ。</p>`;
+    const note = sh.querySelectorAll('.note');
+    if (note.length) note[note.length - 1].insertAdjacentHTML('afterend', html);
+    else tiles.insertAdjacentHTML('afterend', html);
+    tiles.querySelector('[data-play="pome"]').addEventListener('click', () => this.open());
+  },
+  open(){
+    if (!S || Pet.busy || this.page || PuzzleUI.page || (typeof RunUI !== 'undefined' && RunUI.page)) return;
+    closeSheet();
+    this.back = document.activeElement;
+    this.before = this.clears();
+    const page = document.createElement('div');
+    page.className = 'pome-page at-title'; page.id = 'pomePage'; page.tabIndex = -1;
+    page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'ポメと風の帰り道');
+    page.innerHTML = `<div class="pome-bar">
+        <button class="closebtn pome-btn" type="button" data-p="x" aria-label="おへやに もどる">${ICON_X}</button>
+        <h2 class="pome-title">ポメと風の帰り道</h2>
+        <button class="pome-add" type="button" data-p="add">ホーム画面に<br>追加</button></div>
+      <div class="pome-stage"><iframe class="pome-frame" title="ポメと風の帰り道" src="${POME_DIR}" allow="fullscreen" allowfullscreen></iframe></div>
+      <button class="closebtn pome-btn pome-x2" type="button" data-p="x" aria-label="おへやに もどる">${ICON_X}</button>`;
+    document.body.appendChild(page);
+    this.page = page;
+    document.documentElement.classList.add('pome-open');
+    appInert(true, page);
+    page.querySelectorAll('[data-p="x"]').forEach(b => b.addEventListener('click', () => this.close()));
+    page.querySelector('[data-p="add"]').addEventListener('click', () => this.add());
+    const frame = page.querySelector('iframe');
+    frame.addEventListener('load', () => this.watch(frame));
+    /* ページを うごかさない（ゲームの 指は iframe の 中なので ここには こない。ボタン・リンク・URL の 欄と、あふれた カードの スクロールは そのまま） */
+    const still = e => {
+      if (!e.cancelable) return;
+      const t = e.target;
+      if (e.type === 'touchstart' && t.closest && t.closest('button,a,input')) return;
+      const c = t.closest && t.closest('.pome-card');
+      if (e.type === 'touchmove' && c && c.scrollHeight > c.clientHeight + 1) return;
+      e.preventDefault();
+    };
+    page.addEventListener('touchstart', still, { passive:false });
+    page.addEventListener('touchmove', still, { passive:false });
+    /* Esc（ゲームの 外に フォーカスが ある とき）：ホーム画面の カードを とじる → ページを とじる */
+    this.onKey = e => {
+      if (e.key !== 'Escape' || !this.page || Modal.busy || $('#sheetWrap').classList.contains('open')) return;
+      e.preventDefault();
+      if (!this.addClose()) this.close();
+    };
+    document.addEventListener('keydown', this.onKey, true);
+    try { page.focus({ preventScroll:true }); } catch(e){}
+  },
+  /* よこむきの「×」は ゲームの タイトル画面・エンディングの ときだけ（同じ オリジンなので 中の #home・#ending の hidden を 見るだけ。さわらない） */
+  watch(frame){
+    if (this.obs){ this.obs.disconnect(); this.obs = null; }
+    const page = this.page;
+    if (!page) return;
+    let doc = null;
+    try { doc = frame.contentDocument; } catch(e){}
+    const home = doc && doc.getElementById('home'), end = doc && doc.getElementById('ending');
+    if (!home || !end){ page.classList.add('at-title'); return; }
+    const upd = () => page.classList.toggle('at-title', !home.hidden || !end.hidden);
+    this.obs = new MutationObserver(upd);
+    for (const el of [home, end]) this.obs.observe(el, { attributes:true, attributeFilter:['hidden'] });
+    upd();
+  },
+  /* ゲームだけを ホーム画面に：ゲームの 独立した URL を ひらく・コピーする（うちのこ日和の アプリの 中には 共有メニューが ない） */
+  add(){
+    const page = this.page;
+    if (!page || page.querySelector('.pome-over')) return;
+    const url = new URL(POME_DIR, location.href).href;
+    page.insertAdjacentHTML('beforeend', `<div class="pome-over" role="dialog" aria-modal="true" aria-labelledby="pomeAddH"><div class="pome-card">
+        <div class="pome-card-head"><img class="pome-icon" src="${POME_DIR}art/icons/pome-180.png" alt="" width="60" height="60"><h2 id="pomeAddH">ゲームだけを<br>ホーム画面に</h2></div>
+        <p>夕焼けの ポメの アイコンから、ゲームを すぐ ひらけるよ。</p>
+        <ol class="pome-steps"><li>「ひとりで ひらく」で ゲームの ページを ひらく</li><li>iPhone は Safari の 共有ボタン →「ホーム画面に追加」</li><li>Android は Chrome の ︙ →「ホーム画面に追加」</li></ol>
+        <input class="pome-url" type="text" readonly value="${esc(url)}" aria-label="ゲームの URL">
+        <p class="pome-small">ひらけない ときは、URLを コピーして Safari に はりつけてね。</p>
+        <div class="pome-btns"><a class="btn primary" href="${POME_DIR}" target="_blank" rel="noopener">ひとりで ひらく</a>
+          <button class="btn" type="button" data-a="copy">URLを コピー</button><button class="btn" type="button" data-a="ok">とじる</button></div>
+      </div></div>`);
+    const over = page.querySelector('.pome-over'), inp = over.querySelector('.pome-url'), cb = over.querySelector('[data-a="copy"]');
+    inp.addEventListener('focus', () => inp.select());
+    cb.addEventListener('click', async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch(e){}
+      if (!ok){ try { inp.focus(); inp.select(); ok = document.execCommand('copy'); } catch(e){} }
+      cb.textContent = ok ? 'コピーしたよ' : 'URLを えらんだよ';
+    });
+    over.querySelector('[data-a="ok"]').addEventListener('click', () => this.addClose());
+    try { over.querySelector('.btn.primary').focus({ preventScroll:true }); } catch(e){}
+  },
+  addClose(){
+    const o = this.page && this.page.querySelector('.pome-over');
+    if (!o) return false;
+    o.remove();
+    const b = this.page.querySelector('[data-p="add"]');
+    if (b) try { b.focus({ preventScroll:true }); } catch(e){}
+    return true;
+  },
+  close(){
+    const page = this.page;
+    if (!page) return;
+    this.page = null;
+    if (this.obs){ this.obs.disconnect(); this.obs = null; }
+    document.removeEventListener('keydown', this.onKey, true);
+    page.remove();   /* iframe ごと（ゲームは pagehide で とまる。クリアした コースは ゲームが もう 書いている） */
+    document.documentElement.classList.remove('pome-open');
+    appInert(false);
+    const back = this.back && this.back.isConnected ? this.back : $('#actPlay');
+    if (back && back.focus) try { back.focus({ preventScroll:true }); } catch(e){}
+    if (this.clears() > this.before && S && !Pet.busy){
+      Pet.wake(); Pet.wag(1600); hearts(3);
+      Pet.say(isCat() ? 'おかえり！ クリア おめでとうにゃ' : 'おかえり！ クリア おめでとう');
+    }
+  },
+};
+{
+  /* 「あそぶ」：いままでの シート（ボール・パズル・ラン）に ぼうけん を 足す */
+  const base = openPlay;
+  $('#actPlay').removeEventListener('click', openPlay);
+  openPlay = function(){ base(); PomeUI.addTile(); };
+  $('#actPlay').addEventListener('click', openPlay);
+  const busy = Nudge.busy;
+  Nudge.busy = function(){ return busy.call(this) || !!PomeUI.page; };
+  const start = Game.start;
+  Game.start = function(greet, away){ if (PomeUI.page) PomeUI.close(); return start.call(this, greet, away); };
+}

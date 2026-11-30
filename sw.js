@@ -1,5 +1,5 @@
 /* うちのこ日和: offline cache */
-const CACHE = 'uchinoko-5169a74015';
+const CACHE = 'uchinoko-877d51beef';
 const PREFIX = 'uchinoko-';
 /* CORE の さいごの 印は build.sh が うちのこラン（仮）の ゲームの ファイル（, 'run-<ハッシュ>.js'）に 置きかえる（RUN_HOME=0 なら 空） */
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon-32.png', 'favicon-64.png', 'run-d92dc9775d54.js'];
@@ -46,6 +46,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  /* games/ (ポメと風の帰り道, 2026-12-01) is a separate app with its own manifest: left to the browser and never kept here,
+     so an updated game is never mixed with old cached modules (the game does not promise offline play) */
+  if (url.href.startsWith(SCOPE + 'games/')) return;
   const mine = url.href.startsWith(SCOPE);
   const font = FONT_HOSTS.includes(url.hostname);
   if (!mine && !font) return;

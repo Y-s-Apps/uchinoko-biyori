@@ -36,7 +36,8 @@ CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ig
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     """ルートの ファイルを 出す。index.html（LINE版は 審査用 /review/・開発用 /dev/ も）だけ、CSP に 書いた うちのこランの ファイルの URL
-    （ホーム画面版・LINE版の 公開 URL・パスまで）の はじめの 部分を この 手元の URL に かえる（ファイルの 名前と integrity は そのまま。CSP の 形も 同じ）"""
+    （ホーム画面版・LINE版の 公開 URL・パスまで）と ポメと風の帰り道の フォルダ（frame-src）の はじめの 部分を この 手元の URL に かえる
+    （ファイルの 名前と integrity は そのまま。CSP の 形も 同じ）"""
     def log_message(self, *a):
         pass
 
@@ -46,7 +47,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         idx = os.path.join(self.directory, sub or '', 'index.html') if sub is not None else ''
         if idx and os.path.isfile(idx):
             here = ('http://%s/run-' % self.headers.get('Host', '')).encode()
+            games = ('http://%s/games/' % self.headers.get('Host', '')).encode()   # ポメと風の帰り道の iframe（CSP の frame-src。2026-12-01）
             body = open(idx, 'rb').read().replace((HOME_ORIGIN + 'run-').encode(), here).replace((LINE_ORIGIN + 'run-').encode(), here)
+            body = body.replace((HOME_ORIGIN + 'games/').encode(), games)
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
@@ -368,6 +371,7 @@ async def main(args):
         if await page.evaluate("!!document.querySelector('#pzPage') || document.documentElement.classList.contains('pz-open') || !!document.querySelector('#app').inert"):
             errors.append('パズルの 画面が とじません')
         await run_checks(page, ctx, snap, errors, args, port)   # うちのこラン（LINE版は P6 から。ここは ゲスト＝端末の ルール）
+        await pome_checks(page, snap, errors, args)   # ポメと風の帰り道（ホーム画面版だけ。2026-12-01）
         if args.line:
             await line_run_edges(page, ctx, snap, errors, args)
         await page.click('#actFeed'); await page.wait_for_timeout(7500)   # だんかい 3 で お皿の 前の おねだり 1.2秒 ぶん ながく
@@ -749,6 +753,49 @@ async def stage3_checks(page, snap, errors):
     await page.evaluate("() => { Pet.setPose('sit'); window.idleTick = window.__idle; }")
     if bad:
         errors.append('だんかい 3 が ちがいます：' + ' / '.join(bad))
+
+
+async def pome_checks(page, snap, errors, args):
+    """ポメと風の帰り道（2026-12-01。ホーム画面版だけ）：「あそぶ」の 4つめ「ぼうけん」→ ページごと うつる #pomePage（たてむきの 帯＋ゲームの iframe）・
+    「ホーム画面に 追加」の カード・とじると もどる。LINE版には 入口が ない。くわしい ためし（よこむきの プレイ・氷・回転・クリアの 記録）は tools/pome_check.py --app"""
+    await page.click('#actPlay'); await page.wait_for_timeout(450)
+    tile = await page.evaluate("""() => { const t = document.querySelector('#sheet .playpick'), b = t && t.querySelector('[data-play="pome"]');
+        return { has: !!b, n: t ? t.querySelectorAll('.tile').length : 0, cls: t ? t.className : '', text: b ? b.textContent.replace(/\\s+/g, ' ').trim() : '' }; }""")
+    if args.line:
+        if tile['has']:
+            errors.append('LINE版に ぼうけん（ポメと風の帰り道）の 入口が あります')
+        await page.evaluate('closeSheet()'); await page.wait_for_timeout(400)
+        return
+    print('ぼうけんの タイル：', tile)
+    if not (tile['has'] and tile['n'] == 4 and 'play4' in tile['cls'] and 'run3' not in tile['cls'] and tile['text'].startswith('ぼうけん')):
+        errors.append(f'「あそぶ」に ぼうけんの タイルが ありません：{tile}')
+        await page.evaluate('closeSheet()'); await page.wait_for_timeout(400)
+        return
+    await page.click('[data-play="pome"]')
+    ready = await poll(page, """() => { const f = document.querySelector('#pomePage iframe'); try { const d = f && f.contentDocument;
+        return !!(d && d.readyState === 'complete' && d.querySelector('#rotate')); } catch(e){ return false; } }""", 15000)
+    await page.wait_for_timeout(500)
+    await snap('pome_portrait')
+    info = await page.evaluate("""() => { const pg = document.querySelector('#pomePage'), f = pg && pg.querySelector('iframe');
+        let rot = null; try { rot = getComputedStyle(f.contentDocument.querySelector('#rotate')).display; } catch(e){}
+        const x = pg.querySelector('.pome-bar [data-p="x"]').getBoundingClientRect();
+        return { inert: !!document.querySelector('#app').inert, rot, top: Math.round(f.getBoundingClientRect().top), scroll: document.scrollingElement.scrollWidth > innerWidth + 1,
+                 xHit: !!document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2).closest('[data-p="x"]'), x2: getComputedStyle(pg.querySelector('.pome-x2')).display }; }""")
+    print('ぼうけんの ページ（たてむき）：', info)
+    if not (ready and info['inert'] and info['rot'] not in (None, 'none') and info['top'] >= 64 and not info['scroll'] and info['xHit'] and info['x2'] == 'none'):
+        errors.append(f'ぼうけんの ページが ちがいます：{info}')
+    await page.click('#pomePage [data-p="add"]'); await page.wait_for_timeout(300)
+    await snap('pome_add')
+    card = await page.evaluate("""() => { const o = document.querySelector('.pome-over'); if (!o) return null; const c = o.querySelector('.pome-card').getBoundingClientRect();
+        return { href: o.querySelector('a.btn.primary').getAttribute('href'), url: o.querySelector('.pome-url').value, fit: c.top >= 0 && c.bottom <= innerHeight && c.left >= 0 && c.right <= innerWidth }; }""")
+    if not (card and card['href'] == 'games/pome/' and card['url'].endswith('/games/pome/') and card['fit']):
+        errors.append(f'ぼうけんの「ホーム画面に 追加」の カードが ちがいます：{card}')
+    await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
+    await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
+    gone = await page.evaluate("""() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert,
+        open: document.documentElement.classList.contains('pome-open'), focus: document.activeElement && document.activeElement.id })""")
+    if gone['page'] or gone['inert'] or gone['open'] or gone['focus'] != 'actPlay':
+        errors.append(f'ぼうけんの ページが とじません：{gone}')
 
 
 async def run_checks(page, ctx, snap, errors, args, port):

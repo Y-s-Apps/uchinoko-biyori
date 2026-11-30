@@ -46,6 +46,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  /* games/ (ポメと風の帰り道, 2026-12-01) is a separate app with its own manifest: left to the browser and never kept here,
+     so an updated game is never mixed with old cached modules (the game does not promise offline play) */
+  if (url.href.startsWith(SCOPE + 'games/')) return;
   const mine = url.href.startsWith(SCOPE);
   const font = FONT_HOSTS.includes(url.hostname);
   if (!mine && !font) return;

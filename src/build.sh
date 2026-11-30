@@ -7,6 +7,7 @@
 #   out/claude/                    … Claude版を そのまま 出せる 形（index.html＝claude_head.html＋uchinoko-claude.html＋</body></html>、
 #                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も。publish_files で この 2つを 出す）
 #   ../run-<ハッシュ>.js            … うちのこランの ゲーム（RUN_HOME=1 のとき。中身は run_bundle.js）
+#   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ を そのまま 置いた もの。POME_HOME=1 なら ホーム画面版に その 入口）
 set -e
 cd "$(dirname "$0")"
 JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_app.js js_features.js js_onboard.js"
@@ -72,19 +73,37 @@ if [ "$RUN_HOME" = 1 ]; then
   RUN_CSS=run/run.css
   HOME_JS=$(echo "$HOME_JS" | sed 's/js_features\.js/js_features.js js_run.js/')
 fi
+# ポメと風の帰り道（2026-12-01。ホーム画面版だけ）：ゲームは ルートの games/pome/（よそで 作られた キットの dist/ を そのまま。build.sh は 作らない・
+# 手で 直さない。キットの 仕様書・ためし・SHA256SUMS は _ref/pome-kit/。たしかめは python3 tools/pome_check.py）。
+# 入口（js_pome.js。js_features.js〈と js_run.js〉の すぐあと）・CSS（pome.css）を ホーム画面版に 入れ、CSP の frame-src に ゲームの フォルダの URL だけを 足す
+# （'self' に しない。CSP が ないと iframe は default-src 'none' で 止まる）。ゲームなしの 版を 作るときは POME_HOME=0 sh src/build.sh
+POME_HOME="${POME_HOME-1}"
+POME_CSP=''; POME_CSS=''
+if [ "$POME_HOME" = 1 ]; then
+  [ -s ../games/pome/index.html ] && [ -s ../games/pome/game.js ] || { echo 'games/pome/ に ゲームが ありません' >&2; exit 1; }
+  POME_CSP="; frame-src ${HOME_ORIGIN}games/pome/"
+  POME_CSS=pome.css
+  if [ "$RUN_HOME" = 1 ]; then HOME_JS=$(echo "$HOME_JS" | sed 's/js_run\.js/js_run.js js_pome.js/')
+  else HOME_JS=$(echo "$HOME_JS" | sed 's/js_features\.js/js_features.js js_pome.js/'); fi
+fi
 { echo; echo 'const HOME = true;'; [ -n "$RUN_DEFS" ] && echo "$RUN_DEFS"; cat $HOME_JS | sed "s/^const RESCUE_EVERY = 7;\$/const RESCUE_EVERY = $HOME_RESCUE_EVERY;/";
   echo "if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));"; } > out/home-script.js
 grep -q "^const RESCUE_EVERY = $HOME_RESCUE_EVERY;\$" out/home-script.js && grep -q '^const HomeRescue = ' out/home-script.js || { echo 'ホーム画面版の RESCUE_EVERY の置きかえか js_home.js が入っていません（js_rules.js の行の形を確かめて）' >&2; exit 1; }
 if [ "$RUN_HOME" = 1 ]; then grep -q '^const RunUI = ' out/home-script.js || { echo 'js_run.js が 入っていません' >&2; exit 1; }; fi
+if [ "$POME_HOME" = 1 ]; then grep -q '^const PomeUI = ' out/home-script.js || { echo 'js_pome.js が 入っていません' >&2; exit 1; }; fi
 HASH="sha256-$(sha256b64 out/home-script.js)"
-# キャッシュ名の版番号（sw.js の __VER__）は、ホーム画面版に入る中身から作る（LINE版だけの変更では変わらない。ランの ファイルは RUN_SRC の ハッシュで 入る）
-VER=$(cat out/home-script.js head.html body.html home_head.html $RUN_CSS sw.js manifest.webmanifest | sha1sum | cut -c1-10)
-{ sed -e "s|__SCRIPT_HASH__|$HASH|" -e "s|__RUN_CSP__|$RUN_CSP|" home_head.html; cat head.html;
+# キャッシュ名の版番号（sw.js の __VER__）は、ホーム画面版に入る中身から作る（LINE版だけの変更では変わらない。ランの ファイルは RUN_SRC の ハッシュで 入る。
+# games/pome/ の 中身は Service Worker が さわらないので 入れない）
+VER=$(cat out/home-script.js head.html body.html home_head.html $RUN_CSS $POME_CSS sw.js manifest.webmanifest | sha1sum | cut -c1-10)
+{ sed -e "s|__SCRIPT_HASH__|$HASH|" -e "s|__RUN_CSP__|$RUN_CSP|" -e "s|__POME_CSP__|$POME_CSP|" home_head.html; cat head.html;
   if [ -n "$RUN_CSS" ]; then echo '<style>'; cat "$RUN_CSS"; echo '</style>'; fi
+  if [ -n "$POME_CSS" ]; then echo '<style>'; cat "$POME_CSS"; echo '</style>'; fi
   echo '</head>'; echo '<body>'; cat body.html;
   printf '<script>'; cat out/home-script.js; echo '</script>'; echo '</body>'; echo '</html>'; } > ../index.html
 grep -q "'$HASH'" ../index.html
 if [ "$RUN_HOME" = 1 ]; then grep -q "script-src '$HASH' $HOME_ORIGIN$RUN_FILE;" ../index.html || { echo 'CSP に ランの ファイルが 入っていません' >&2; exit 1; }; fi
+if [ "$POME_HOME" = 1 ]; then grep -q "worker-src 'self'; frame-src ${HOME_ORIGIN}games/pome/; base-uri" ../index.html || { echo 'CSP に ゲームの フォルダが 入っていません' >&2; exit 1; }
+else ! grep -q 'frame-src' ../index.html || { echo 'POME_HOME=0 なのに frame-src が あります' >&2; exit 1; }; fi
 
 sed -e "s/__VER__/$VER/" -e "s|__RUN__|$RUN_CORE|" sw.js > ../sw.js
 cp manifest.webmanifest ../
@@ -146,4 +165,4 @@ if [ "$DOCS" = true ]; then
   for f in privacy terms; do sed "s|__CONTACT__|$CONTACT|g" legal/$f.html > out/line/$f.html; done
   if grep -q '__CONTACT__' out/line/privacy.html out/line/terms.html; then echo 'お問い合わせ先が入っていません' >&2; exit 1; fi
 fi
-echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"
+echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"

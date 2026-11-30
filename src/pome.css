@@ -1,0 +1,40 @@
+/* ポメと風の帰り道（2026-12-01）：ホーム画面版だけ（build.sh が POME_HOME=1 のとき <head> に 入れる。head.html は 3つの 版で 同じなので さわらない）
+   - 「あそぶ」の シートの タイルが 4つの ときは 2れつ（.play4）。
+   - 画面いっぱい（.pome-page。重なりは パズル・ランと 同じ 45）。地は ゲームと 同じ こい あお（ライト・ダーク とも）。ゲームは 独立した iframe（.pome-frame）。
+   - iframe の 中では セーフエリアが 0 に なるので、iframe を セーフエリアの 内がわに 置く（ノッチ・ホームバーに ボタンが かからない）。
+   - たてむき：上の 帯（「×」・題・「ホーム画面に 追加」）＋ iframe。よこむき：帯を けして iframe だけ、ゲームの タイトル画面の ときだけ 左上に「×」（.at-title）。 */
+.playpick.play4{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.pome-open,html.pome-open body{overflow:hidden;overscroll-behavior:none}
+.pome-page{position:fixed;inset:0;z-index:45;background:#152832;color:#F3EEDD;overflow:hidden;overscroll-behavior:none;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;outline:none;animation:pzIn .22s ease}
+.pome-bar{position:absolute;left:0;right:0;top:0;box-sizing:border-box;height:calc(64px + env(safe-area-inset-top,0px));
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:10px}
+.pome-title{flex:1;min-width:0;margin:0;font-family:var(--f-display);font-size:16px;font-weight:400;line-height:1.3;color:#F3EEDD;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pome-btn{flex:none;width:40px;height:40px;background:#F3EEDD;color:#22343C;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.pome-btn svg{width:20px;height:20px}
+.pome-add{flex:none;box-sizing:border-box;min-height:44px;padding:4px 12px;border:0;border-radius:14px;background:#F3EEDD;color:#22343C;font:inherit;font-weight:900;font-size:12px;line-height:1.25;cursor:pointer;
+  box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.pome-add:active,.pome-btn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pome-stage{position:absolute;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:calc(64px + env(safe-area-inset-top,0px));bottom:env(safe-area-inset-bottom,0px);background:#192e38}
+.pome-frame{display:block;border:0;width:100%;height:100%}
+.pome-x2{display:none;position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
+@media (orientation:landscape){
+  .pome-bar{display:none}
+  .pome-stage{top:env(safe-area-inset-top,0px)}
+  .pome-page.at-title .pome-x2{display:grid}
+}
+/* ゲームだけを ホーム画面に（たてむきの 帯の ボタンから） */
+.pome-over{position:absolute;inset:0;z-index:3;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  padding:calc(12px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));background:rgba(8,14,18,.62)}
+.pome-card{box-sizing:border-box;width:100%;max-width:360px;max-height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:var(--surface);color:var(--ink);
+  border-radius:22px;padding:18px 18px 16px;box-shadow:var(--lift);font-size:14px;line-height:1.6;-webkit-user-select:text;user-select:text}
+.pome-card-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.pome-icon{flex:none;width:60px;height:60px;border-radius:14px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.pome-card h2{margin:0;font-family:var(--f-display);font-weight:400;font-size:18px;line-height:1.35;color:var(--berry-ink)}
+.pome-card p{margin:0 0 8px}
+.pome-steps{margin:0 0 10px;padding-left:1.5em;font-size:13px}
+.pome-steps li{margin:2px 0}
+.pome-url{box-sizing:border-box;width:100%;margin:0 0 6px;padding:9px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px}
+.pome-small{font-size:12px;color:var(--ink-soft)}
+.pome-btns{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pome-btns .btn{box-sizing:border-box;text-decoration:none}

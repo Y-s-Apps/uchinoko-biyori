@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "lang": "ja",
+  "name": "ポメと風の帰り道",
+  "short_name": "ポメと風の帰り道",
+  "description": "青いバンダナのポメラニアンと、丘の上のおうちへ帰る横スクロールアクション。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#192e38",
+  "theme_color": "#192e38",
+  "icons": [
+    { "src": "art/icons/pome-192.png?v=sunset-portrait", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "art/icons/pome-512.png?v=sunset-portrait", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "art/icons/pome-512.png?v=sunset-portrait", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
