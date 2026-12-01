@@ -5,8 +5,10 @@
 tools/pome/CHANGES.md、いまの 中身の ハッシュは tools/pome/SHA256SUMS）。キットの 原本の 仕様書・ためし・SHA256SUMS・入力の 記録は _ref/pome-kit/。
 
   python3 tools/pome_check.py           # 1) games/pome/ を tools/pome/SHA256SUMS と 照合（ファイルの 数も）。キットと ちがう ファイルが CHANGES.md の ものだけか
+                                        # 1b) 語の 検査（2026-12-01 診断 P-1）：ゲームの コードに 親の ページ・うちのこ日和の セーブ・外への 通信に さわる 語が ないか
                                         # 2) キットの Node の ためし（ice・terrain・recovery・falling・guardians・variety）を games/pome/ で、
                                         #    tools/pome/ice_design.mjs（W6 は 走りっぱなしでは とおれず、氷で 止まれば とおれる）・make_routes.mjs（32面の 入力の 再生）
+  python3 tools/pome_check.py --hard    # 2b) W6 の しかけ ごとの かたさ（tools/pome/w6_hardness.mjs：16とおりの タイミングで、おしっぱなしは 3わり 以下・止まれば ぜんぶ。10分ほど）
   python3 tools/pome_check.py --touch   # 3) キットの touch_campaign.py（tools/pome/routes.json で 32面を 2本の 指で 再生。数分）も games/pome/ で
   python3 tools/pome_check.py --app     # 4) うちのこ日和の 中で（ホーム画面版。ビルド済みの index.html を 手元で 出す）：
                                         #    「あそぶ」→「ぼうけん」・たてむきの 帯・よこむきの iframe・匿名で はじめから・移動中の 連続ジャンプ・
@@ -23,14 +25,14 @@ tools/pome/CHANGES.md、いまの 中身の ハッシュは tools/pome/SHA256SUM
 ゲームの 中の 値を 読むために game.js の うしろに 読みとり用の 1行（window.state）を この ためしの 中だけで 足す（配信する ファイルは かえない）。
 実機（iPhone・Android）の 回転・音・ホーム画面への 追加そのものは ここでは 確かめられない。
 """
-import argparse, asyncio, hashlib, json, os, shutil, subprocess, sys, tempfile
+import argparse, asyncio, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, 'games', 'pome')
 KIT = os.path.join(ROOT, '_ref', 'pome-kit')
 OURS = os.path.join(ROOT, 'tools', 'pome')   # うちのこ日和で 直した ぶんの 記録・ハッシュ・入力・ためし
 # キットと ちがって よい ファイル（くわしくは tools/pome/CHANGES.md）
-CHANGED = {'campaign.js': 'W6 の 氷の しかけ（2026-12-01）', 'render.js': 'W6 の 低い 天井の 絵（2026-12-01）', 'style.css': '左右・ジャンプの ボタンを 大きく（2026-12-01）'}
+CHANGED = {'campaign.js': 'W6 の 氷の しかけ（2026-12-01。診断 W-1・W-2 で 1 → 2 → 2 → 3 に）', 'render.js': 'W6 の 低い 天井の 絵（2026-12-01。診断 W-3 で ささえ・木の 形・かげ）', 'style.css': '左右・ジャンプの ボタンを 大きく（2026-12-01）'}
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 NODE_CHECKS = ['ice', 'terrain', 'recovery', 'falling', 'guardians', 'variety']
@@ -86,6 +88,73 @@ def sums(write=False):
     if good:
         print('  PASS ぜんぶ 記録どおり。キットと ちがうのは %s' % '・'.join('%s（%s）' % (n, CHANGED[n]) for n in fork))
     return good
+
+
+# ---- 語の 検査（2026-12-01 診断 P-1）----
+# ゲームは うちのこ日和と 同じ オリジン・sandbox なしの iframe で うごく（docs/PROJECT.md 6章の 例外）。ゲームの コードが 親の ページ・
+# うちのこ日和の セーブ・外への 通信に さわる 道を、ここで 語として 見はる（games/pome/ を 直す・新しい キットを 入れる たびに 通す）。
+# 「読んで 確かめる」の かわりには ならない（名前を くみたてて かくす ことは できる）＝まぎれこみに 気づく ための しかけ。
+# ひっかかったら：その 行を 読んで、要る ものなら ここの 決まりを 1つずつ ひろげる（理由を docs/PROJECT.md 6章に 書く）。
+WORD_FILES = ('.js', '.mjs', '.html', '.css', '.webmanifest', '.json', '.svg')
+GAME_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'none'; "
+            "object-src 'none'; base-uri 'none'; form-action 'none'")
+# (なにを 見はるか, 正規表現)：1つでも 見つかれば 失敗
+WORDS_NONE = [
+    ('親の ページ・ほかの 窓', r'\b(parent|opener|frameElement|globalThis)\b|\btop\s*(\.[A-Za-z_$]|\[)|(?<!\')\bself\b(?!\')'),
+    ('window は 決まった 4つだけ（screen.orientation・AudioContext・webkitAudioContext・visualViewport）', r'\bwindow\s*(\[|\?\.|\.(?!(screen\.orientation|AudioContext|webkitAudioContext|visualViewport)\b))|[=(,:]\s*window\s*[;,)\n]'),
+    ('外への 通信', r'\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|serviceWorker|RTCPeerConnection)\b|\bimport\s*\(|\bopen\s*\(|\blocation\b'),
+    ('文字から コードを 作る', r'\beval\b|\bFunction\s*\(|\bconstructor\b|set(Timeout|Interval)\s*\(\s*["\'`]|\b(atob|btoa|unescape|fromCharCode|fromCodePoint)\b|javascript:'),
+    ('ほかの 保存・メッセージ', r'\b(postMessage|cookie|indexedDB|sessionStorage|caches|BroadcastChannel|SharedWorker|Worker)\b'),
+    ('localStorage は 読む・書くだけで、キーは かならず \'pome.\' から', r'localStorage(?!\.(getItem|setItem)\(\'pome\.\'\+)'),
+    ('HTML を 文字から 入れる（innerHTML の 1か所 いがい）', r'\b(outerHTML|insertAdjacentHTML|document\.write|srcdoc|DOMParser|createContextualFragment)\b'),
+    ('よその URL（SVG の 名前空間 いがい）', r'(?<![A-Za-z])(https?:|wss?:|ftp:|data:|blob:)(?!//www\.w3\.org/2000/svg")|(?<![:\w])//[A-Za-z0-9]'),
+    ('読みこむ ファイルは 自分の フォルダだけ（src）', r'\bsrc\s*=\s*(?!["\'`](art/|game\.js["\']))'),
+    ('読みこむ ファイルは 自分の フォルダだけ（href）', r'\bhref\s*=\s*(?!["\'](manifest\.webmanifest"|art/|style\.css"|#[a-z]+"))'),
+    ('CSS の url() は art/ だけ・@import なし', r'url\((?!art/)|@import'),
+    ('作る 要素は canvas・i・button だけ', r'createElement(NS)?\s*\((?!\'(canvas|i|button)\'\))'),
+    ('navigator は maxTouchPoints・connection?.saveData だけ', r'\bnavigator\b(?!\.(maxTouchPoints\b|connection\?\.saveData\b))'),
+    ('埋めこみ・フォーム', r'<\s*(iframe|object|embed|form|base|meta\s+http-equiv\s*=\s*["\']refresh)'),
+    ('よそで 作られた しるし', r'chatgpt|openai'),
+]
+# (なにを 見はるか, 正規表現, ちょうど この 数)
+WORDS_COUNT = [('innerHTML は game.js の 1か所（コースの 表と 決まった 文）', r'\binnerHTML\b', 1),
+               ('<script> は index.html の 1つ（game.js）', r'<\s*script\b', 1),
+               ('localStorage は game.js の read・write の 2行', r'\blocalStorage\b', 2)]
+
+
+def words(game=GAME):
+    """1b) ゲームの テキストの ファイルを 語で さがす（診断 P-1）。game＝しらべる フォルダ（新しい キットを 入れる 前に dist/ を しらべる ときにも）"""
+    texts, others = {}, []
+    for d, _, fs in os.walk(game):
+        for f in fs:
+            p = os.path.join(d, f)
+            name = os.path.relpath(p, game).replace(os.sep, '/')
+            if f.endswith(WORD_FILES):
+                texts[name] = open(p, encoding='utf-8').read()
+            elif not f.endswith(('.webp', '.png')):
+                others.append(name)
+    bad = []
+    if others:
+        bad.append('知らない しゅるいの ファイル：%s' % others)
+    for label, rx in WORDS_NONE:
+        for name, text in sorted(texts.items()):
+            if name.endswith('.css') and '（src）' in label:
+                continue
+            for m in re.finditer(rx, text, re.I):
+                line = text.count('\n', 0, m.start()) + 1
+                bad.append('%s：%s %d行「%s」' % (label, name, line, text[max(0, m.start() - 30):m.end() + 30].replace('\n', ' ')))
+    for label, rx, want in WORDS_COUNT:
+        got = [(name, text.count('\n', 0, m.start()) + 1) for name, text in sorted(texts.items()) for m in re.finditer(rx, text)]
+        if len(got) != want:
+            bad.append('%s：%d か所（%s）' % (label, len(got), got))
+    if GAME_CSP not in texts.get('index.html', ''):
+        bad.append('index.html の CSP が かわった（%s の はず）' % GAME_CSP)
+    print('語の 検査（P-1）：テキスト %d ファイル・決まり %d こ' % (len(texts), len(WORDS_NONE) + len(WORDS_COUNT) + 1))
+    for b in bad:
+        print('  FAIL ' + b[:300])
+    if not bad:
+        print('  PASS 親の ページ・うちのこ日和の セーブ・外への 通信に さわる 語は 0。localStorage の キーは \'pome.\' だけ・innerHTML は 1か所・CSP は そのまま')
+    return not bad
 
 
 def kit_copy():
@@ -252,7 +321,7 @@ async def app_checks(args):
         await shot(page, 'b_play_sheet')
         await page.click('[data-play="pome"]')
         frame_ok = await poll(page, '''() => { const f = document.querySelector('#pomePage iframe'); try { const d = f.contentDocument;
-            return d.readyState === 'complete' && typeof f.contentWindow.state === 'function'; } catch(e){ return false; } }''', 15000)
+            return d.readyState === 'complete' && typeof f.contentWindow.state === 'function' && typeof f.contentWindow.elapse === 'function'; } catch(e){ return false; } }''', 15000)
         ok(frame_ok, '入口：ページごと うつって ゲームの iframe（games/pome/）が ひらく')
         game = next(f for f in page.frames if '/games/pome/' in f.url)
         por = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), f = pg.querySelector('iframe'), d = f.contentDocument, r = f.getBoundingClientRect();
@@ -320,7 +389,7 @@ async def app_checks(args):
             w = int(cid.split('-')[0])
             await game.evaluate("id => localStorage.setItem('pome.courses', JSON.stringify([id]))", cid)
             await game.evaluate('location.reload()')
-            await poll(page, '''() => { try { const w = document.querySelector('#pomePage iframe').contentWindow; return w.document.readyState === 'complete' && typeof w.state === 'function'; } catch(e){ return false; } }''', 15000)
+            await poll(page, '''() => { try { const w = document.querySelector('#pomePage iframe').contentWindow; return w.document.readyState === 'complete' && typeof w.state === 'function' && typeof w.elapse === 'function'; } catch(e){ return false; } }''', 15000)
             await tap('#choose')
             if w > 4:
                 await game.get_by_role('button', name='ワールド 5〜8 へ').tap()
@@ -485,7 +554,7 @@ async def app_checks(args):
         # ---- G. 1-1 を 同梱の 入力で クリア → 記録（pome.clear.1-1・pome.courses）→ 親へ もどる → 入口に「クリア 1 / 32」----
         await game.evaluate("localStorage.removeItem('pome.courses')")
         await game.evaluate('location.reload()')
-        await poll(page, '''() => { try { const w = document.querySelector('#pomePage iframe').contentWindow; return w.document.readyState === 'complete' && typeof w.state === 'function'; } catch(e){ return false; } }''', 15000)
+        await poll(page, '''() => { try { const w = document.querySelector('#pomePage iframe').contentWindow; return w.document.readyState === 'complete' && typeof w.state === 'function' && typeof w.elapse === 'function'; } catch(e){ return false; } }''', 15000)
         await tap('#begin'); await elapse(6)
         last = (0, 0)
         for d, j in routes['1-1']['actions']:
@@ -547,6 +616,7 @@ async def app_checks(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--touch', action='store_true', help='キットの touch_campaign.py（32面の 再生）も')
+    ap.add_argument('--hard', action='store_true', help='W6 の しかけ ごとの かたさ（tools/pome/w6_hardness.mjs。10分ほど）も')
     ap.add_argument('--write-sums', action='store_true', help='games/pome/ を 直した あと tools/pome/SHA256SUMS を 書きなおす')
     ap.add_argument('--app', action='store_true', help='うちのこ日和の 中での ためし（タッチの エミュレーション）')
     ap.add_argument('--url', help='--app を この 公開 URL で（例：https://y-s-apps.github.io/uchinoko-biyori/）')
@@ -554,10 +624,17 @@ def main():
     ap.add_argument('--shots', help='--app の スクリーンショットの 保存先')
     args = ap.parse_args()
     good = sums(args.write_sums)
+    good = words() and good
     if not args.url:
         tmp = kit_copy()
         try:
             good = node_checks(tmp) and good
+            if args.hard:
+                r = subprocess.run(['node', os.path.join(OURS, 'w6_hardness.mjs')], cwd=ROOT, capture_output=True, text=True, timeout=3600)
+                print('node tools/pome/w6_hardness.mjs：%s' % ('PASS' if r.returncode == 0 else 'FAIL'))
+                for l in r.stdout.strip().splitlines():
+                    print('    ' + l)
+                good = r.returncode == 0 and good
             if args.touch:
                 good = touch_campaign(tmp) and good
         finally:

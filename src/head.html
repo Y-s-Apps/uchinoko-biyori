@@ -884,6 +884,9 @@ button{font:inherit;color:inherit}
 .playpick .tile{padding-block:14px 12px}
 .playpick .tname small{display:block;font-size:11px;color:var(--ink-soft);font-weight:700}
 html.pz-open,html.pz-open body{overflow:hidden;overscroll-behavior:none}
+/* パズル・ラン・ぼうけんの ページの うしろでは、おへやの アニメ（天気の もよう・うちのこ・かざり）を とめる（見えない。電池と 熱の ため。2026-12-01 診断 P-4。
+   とじると つづきから うごく） */
+html:is(.pz-open,.run-open,.pome-open) .stage *,html:is(.pz-open,.run-open,.pome-open) .stage *::before,html:is(.pz-open,.run-open,.pome-open) .stage *::after{animation-play-state:paused}
 .pz-page{position:fixed;inset:0;z-index:45;box-sizing:border-box;background:var(--ground);color:var(--ink);overflow:hidden;overscroll-behavior:none;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;outline:none;
   padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));animation:pzIn .22s ease}

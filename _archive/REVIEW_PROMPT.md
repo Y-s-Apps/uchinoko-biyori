@@ -1,96 +1,98 @@
-# いそぎの 2つの 直し ＋ 認証審査の 前の 包括的な 診断（Opus 5.5）：あたらしい チャットに貼るプロンプト
+# 完成の 前の 包括的な 診断（Claude Fable 5.2）：あたらしい チャットに貼るプロンプト
 
-2026-11-27 に ソーイが 作りなおした（前の 版〈うちのこランの レビュー・パズルの レビュー・約束①の 診断と さいごのチェック〉は git の 履歴に のこっている）。モデルを **Opus 5.5** に した **あたらしい チャット**（プロジェクト「uchinoko-biyori」の 中。作った チャットとは べつ＝作った 目で 見ない ため）に、下の「ここから」〜「ここまで」を そのまま 貼ります。
+2026-12-01 に ソーイが 作った（前の 版〈認証審査の 前の 包括的な 診断・2026-11-27〉は `_archive/REVIEW_PROMPT.md`、その 前の 版は git の 履歴）。モデルを **Claude Fable 5.2** に した **あたらしい チャット**（プロジェクト「uchinoko-biyori」の 中。作った チャットとは べつ＝作った 目で 見ない ため）に、下の「ここから」〜「ここまで」を そのまま 貼ります。
 
-- **オーナー決定（2026-11-27）：** 認証審査の 申請の 前の 包括的な 診断を **いま** する（前は「開業届の めどが ついたら 申請の 直前に」）。モデルは **Opus 5.5**（約束①の 診断と さいごのチェックは Fable 5.2 だった）。あわせて **うちのこラン（わんラン）と それに 関連する 実装を「完了」に すすめる**＝のこっている ことを 片づけて おわりに する。
-- **2026-11-27 20時 追記（いそぎ）：** オーナーの お父さんが LINE版で あそべなかった（公式アカウントは 友だち追加できた。オーナーは あそべる）。20:56 に 原因が わかった：公式アカウントに アプリへの 入口が ない（あいさつに リンクなし・リッチメニューなし）。オーナーが リッチメニューと あいさつの リンクを 設定 → 診断の さいしょ（段階 0.5）で お父さんが あそべたか 確かめる（くわしくは `docs/HANDOFF.md` 保留0）。21:53：オーナーは 設定を「あとで やる」。
-- **2026-11-27 21:53 追記（いそぎ 2）：** プロフィールで 名前・みためを かえても もどる（一瞬 かわって もどる）。段階 0.5 の 2 で しらべて 直す（`docs/HANDOFF.md` 保留0b）。
-- **いそぎの 2つ（段階 0.5）だけは、この チャットで 直して 出して よい**（オーナーが 毎日 こまる・はじめての 人が あそべない）。そのあとの 段階 1〜10 は 読むだけ。
-- 診断（段階 1〜10）は 読んで しらべるだけ（コードは かえない）。直すのと 出すのは そのあとの チャットで。
+- **オーナー決定（2026-12-01）：** ぼうけん（ポメと風の帰り道）と その あとの 直しを「完成」に する 前に、いつもの 包括的な レビュー・診断を する。モデルは **Fable 5.2**（約束①の 診断・さいごのチェックと 同じ。11-27 の 診断は Opus 5.5）。「完成」の あとに ぼうけんを Claude版・LINE版にも 入れる（`docs/HANDOFF.md` 保留 9）。
+- **オーナーの 実機（2026-12-01 4時）：** ぼうけんの W6 の しかけ・大きく した ボタン・アプリの 中の「ホーム画面に 追加」・音は ぜんぶ OK。W6 への 声（6-4 に 向かって 回数を ふやす・揺れる 枝の 高さを かえる・何も ない 頭上に 突然 天井が 現れる）は、診断で 案を 出して もらい、直しの チャットで 入れる。N-3 と クリスマスの 雪も OK。
+- 診断は 読んで しらべるだけ（コードは かえない）。直すのと 出すのは そのあとの チャットで。
 - 範囲が ひろいので、エフォートは **高** 以上が めやす。段階ごとに レポートへ 書きたして、止まっても つづきから できる ように する。
+- 使いおわったら この ファイルは `_archive/REVIEW_PROMPT.md` へ（前の を 上書き。前の 版は git の 履歴に）。
 
 ---ここから---
 
-うちのこ日和の **包括的な 診断**を お願いします（LINEミニアプリの 認証審査を 申請する 前の、セキュリティも ふくめた ぜんぶの 診断）。もう1つ、**うちのこラン（ChatGPT の「わんラン」を もとに した 3D の ミニゲーム）と それに 関連する 実装を「完了」に するために のこっている こと**も まとめてください。診断では **コードは かえずに**、見つけた ことを レポートに まとめてください（直すのは あとで べつの チャットで。下の いそぎの 2つだけは この チャットで 直して 出して ください）。わたし（オーナー）は iPhone の LINE版（本番用。だいずの 正本）と ホーム画面版（控え）を 毎日 つかっています。UI と セキュリティを 徹底的に 見てください。
+うちのこ日和の **包括的な 診断**を お願いします。ぼうけん（ポメと風の帰り道）と その あとの 直しを「完成」に する 前の、セキュリティも ふくめた 診断です。**コードは かえずに**、見つけた ことを レポートに まとめて ください（直すのは あとで べつの チャットで）。わたし（オーナー）は iPhone の LINE版（本番用。だいずの 正本）と ホーム画面版（控え。ぼうけんは こちらだけ）を 毎日 つかっています。UI と セキュリティを 徹底的に 見て ください。これは 自分の アプリを まもる ための 診断なので、こうげきの まねは 手元の ためしの 環境だけで して、本物の サーバー・DB・公開中の ページには 書きこまないで ください。
 
-**さいしょに いそぎの 2つ（段階 0.5。この 2つだけは 直して 出して ください）：** ① わたしの 父が LINE で うちのこ日和を ためしたら、**公式アカウントは 友だち追加できて あいさつも 来たのに、アプリに すすむ ボタンが なくて プレイできませんでした**（わたしは プレイできる）。公式アカウントに リッチメニュー（「あそぶ」）と あいさつの リンクを 足す 設定は、わたしが あとで します。② **一度 始めると、プロフィールで 名前や 見た目を 変えようとしても 変えられません。一瞬 変わる ことも ありますが 戻ってしまいます。**
+**わたしが iPhone で 確かめた こと（2026-12-01 4時）：**
+- ぼうけん：W6 の 新しい しかけ（氷の 端で 止まって 荷台を まつ）・大きく した ボタン・アプリの 中の「ホーム画面に 追加」（URL を コピー → Safari → 共有）・音は ぜんぶ OK。
+- **ぼうけんへの 声（直しの 案を 出して ほしい）：**「氷の しかけは いい 感じだけど、-4 に 向かうに つれて 回数を ふやしたり、揺れる 枝の 高さを 変えたり すると いいかも。あと、何も ない 頭上に 突然 天井が 現れるから、天井の 見せ方を 調整した ほうが いいかも」
+- ゆかの 小物（N-3：植木ばち・ランプ・クリスマスの ツリー）は ゆかに のって 見える。クリスマスの 雪は カクッと しないで なめらか。
+- 父の よるの おしらせ（11/29・11/30 の 21時に サーバーは おくった）は まだ 父に きいていない。
 
 ## はじめに
-1. GitHub の `Y-s-Apps/uchinoko-biyori` を **push できる 形で** つないで（push するのは 段階 0.5 の 直しだけ）`main` を ひらき、`CLAUDE.md`・`docs/HANDOFF.md`・`docs/PROJECT.md`（大きいので 章ごとに。とくに 2章・5章・6章〈セーブと「安全のための決まり」〉・7章・8章の 2026-11-13 から・10章 ぜんぶ〈LINE版の しくみ・決めたこと・補足資料の 文〉）・`docs/RUN_DESIGN.md`（とくに 1・5・6・9章と 11〜17章）・`docs/MOTION_DESIGN.md`（9〜15章）を 読んでください。ナレッジと GitHub が ちがう ときは GitHub を 優先します。
-2. 診断レポート（https://claude.ai/artifact/8kuQtwwyAD9RJ42PPy7GU6 、Claude Docs）の **いちばん うしろに「認証審査の 前の 包括的な 診断（2026-11-xx・Opus 5.5）」の 章を 作り**、段階ごとに 書きたしてください（前の 章は 変えない。前の 章の 42こ・17こ・パズルの レビュー・うちのこランの レビュー 29こ の 結果も 読んで、もどっていないか〈直した ものが こわれていないか〉も 見る）。
-3. これまでの レビューと まだ だれも 見ていない ところ（`git fetch --depth=400 origin main` で 履歴を とる）：
-   - ぜんぶの 診断（約束①）は `f22d9a6`（2026-11-13）、さいごのチェックの 直しは `bcbd414`・`919a322`（2026-11-15）、パズルの レビューは 2026-11-16（`d723d51` まで）、うちのこランの レビューは `8a9b646..d1211e1`（P1〜P6 と その 直し）。
-   - **まだ だれも 見ていない：** `de696b7`（なでなでの 下スワイプ・小さい Android の 下の ボタン）、`b34a30d`（ひらいたときの メーター・21:05 の やりなおし）、`080eeb8`（esbuild 0.28.1）、`64af560..1db3a28`（うちのこの 体勢と 動き だんかい 0〜4・かげ・きせかえの あとの くるりん・季節イベント 4つ〈サーバーの データも〉・うしろすがたの しっぽ・「かなえた」の 色・`tools/smoke.py`）。ここは **1行も のこさず** 見る（生成物は のぞく：`src/run_bundle.js`・`supabase/functions/api/game.js`・ルートの `index.html`・`sw.js`・`run-*.js`・`tools/run/package-lock.json`）。
+1. GitHub の `Y-s-Apps/uchinoko-biyori` を **push できる 形で** つないで（push するのは さいごの `docs/HANDOFF.md` だけ）`main` を ひらき、`CLAUDE.md`・`docs/HANDOFF.md`・`docs/PROJECT.md`（大きいので 章ごとに。とくに 2章・3章・5章〈ぼうけん・季節のイベント・うちのこラン・うちのこの しぐさと 体勢〉・6章〈セーブと「安全のための決まり」〉・7章・8章・10章 ぜんぶ〈LINE版の しくみ・決めたこと・補足資料の 文・広告の メモ〉）を 読んで ください。ぼうけんは `_ref/pome-kit/`（キットの 仕様書 `handoff/01〜05`・`CLAUDE-PROMPT.md`・`README.md`）と `tools/pome/CHANGES.md` も。ナレッジと GitHub が ちがう ときは GitHub を 優先します（ナレッジには `games/`・`_ref/`・`_archive/`・`tools/` は 入っていない）。
+2. 診断レポート（https://claude.ai/artifact/8kuQtwwyAD9RJ42PPy7GU6 、Claude Docs）の **いちばん うしろに「完成の 前の 包括的な 診断（2026-12-xx・Fable 5.2）」の 章を 作り**、段階ごとに 書きたして ください（前の 章は かえない）。前の 章（約束①の 42こ・さいごのチェックの 17こ・パズルの レビュー・うちのこランの レビュー 29こ・認証審査の 前の 診断 25こ と その「直し（2026-11-28）」）も 読んで、直した ものが もどっていないか（こわれていないか）も 見る。
+3. 範囲（`git fetch --depth=200 origin main` で 履歴を とる）：
+   - 前の 診断（2026-11-27・Opus 5.5）が 見たのは `0282c5c` まで。**まだ だれも 見ていない：`0282c5c` の つぎから main の いちばん 新しい コミット まで ぜんぶ**＝診断の 直し `4cb61a4`（N-1・N-2・C2-1・C2-3・C2-4・C5-1〜3・C6-1〜3・R1-2・R3-2・R3-4・R5-4・サーバーの C1-3・C7-1・`keepalive.yml`）・`d6c0543`（`deno.json` の 固定）・ナレッジの 整理（`eb282ca`・`a3de855`。書類を `_archive/` へ）・広告の メモ（`eb1b8fc`）・**ぼうけん**（`00c7274`・`9f0de86`・`cafa67b`・`942d8ff`：`games/pome/` 41ファイル・`src/js_pome.js`・`src/pome.css`・`src/build.sh` の `POME_HOME`・`src/home_head.html`・`src/sw.js`・`tools/pome_check.py`・`tools/pome/`・`smoke.py`・`linebreak.py`）・**N-3**（`942d8ff` の `head.html`・`body.html`・`js_features.js` の `floorItem`）。この あとに コミットが あれば それも。ここは **1行も のこさず** 見る（`git diff 0282c5c..origin/main`。生成物は のぞく：`src/run_bundle.js`・`supabase/functions/api/game.js`・ルートの `index.html`・`sw.js`・`run-*.js`。`games/pome/art/` の 画像は 目で 見るだけ）。**`games/pome/` は キットの まま の ファイルも ぜんぶ 読む**（JS・CSS・HTML で 約 2,100行。うちのこ日和と 同じ オリジンで うごく よその コード。もとは ChatGPT の サイトで 作られた ゲーム〈`handoff/01-spec.md` の 公開先〉）。
    - そのほかの ところも ぬき取りで すませず、下の 段階の ファイルは さいごまで 読む（いちど 見た ところも、あとの 変更と くみあわせて こわれていないか）。
-   - 生成物は 読まずに 同じか だけ：`node tools/run/build_run.mjs --check`（はじめに `cd tools/run && npm install`）・`python3 tools/build_server.py --check`・`sh src/build.sh` で ルートの `index.html`・`sw.js`・`run-*.js` が かわらないか。
-4. Supabase（`ftakgswltcavwixqxpzi`）：`get_project` で 止まっていないか、`get_edge_function` の `api` の version（31 の はず）と `deno.json` の 固定先（`1567b54`）、`get_advisors`（security・performance）、`list_tables`（`app` スキーマ）。本物の DB・サーバーには 書きこまない（`execute_sql` は 読むだけ。会員の セーブの 中身は 読まない＝数と 名前の 長さ くらいまで）。本番の 画面の ファイルは `execute_sql` の pg_net（`net.http_get`）で 読んで 手元の ビルドと md5 を くらべる（`docs/HANDOFF.md` の「気をつけること」）。Claude版（https://claude.ai/artifact/AwQ68i8D2TL3L2vfC9Bnqs 、バージョン40）は `list_files` で 2つの ファイルの sha256 を 見るだけ（出しなおさない）。
+   - 生成物は 読まずに 同じか だけ：`node tools/run/build_run.mjs --check`（はじめに `cd tools/run && npm install`）・`python3 tools/build_server.py --check`・`sh src/build.sh` の あとで ルートの `index.html`・`sw.js`・`run-*.js` が かわらないか（`git status`。かわったら そのまま 書く）・`python3 tools/pome_check.py`（`games/pome/` と `tools/pome/SHA256SUMS`・キットと ちがうのが `CHANGED` だけか）。
+4. 本番の 状態（読むだけ）：
+   - Supabase（`ftakgswltcavwixqxpzi`）：`get_project` で 止まっていないか、`get_edge_function` の `api`（version 32・`deno.json` の 固定先 `4cb61a4` の はず。結果を 手元の `index.ts`・`deno.json` と 1文字ずつ くらべる）、`get_advisors`（security・performance）、`list_tables`（`app` スキーマ）。
+   - 本番の 画面は `execute_sql` の pg_net（`net.http_get`。`Accept-Encoding` は つけない）で 読んで 手元の ビルドと md5 を くらべる（作業環境から github.io・pages.dev には とどかない。`docs/HANDOFF.md` の「気をつけること」）。いまの 値は HANDOFF の 上の ほう（ホーム画面版 `index.html` `b320b5e9…`・`sw.js` `924caabe…`、`games/pome/` の `campaign.js` `b332df18…`・`style.css` `8b5f282c…`・`render.js` `60270436…`、LINE版 3か所 `ae3dfb5a…`）。
+   - Claude版（https://claude.ai/artifact/AwQ68i8D2TL3L2vfC9Bnqs 、バージョン42。ぼうけんは まだ 入っていない）は `list_files` で 2つの ファイルの sha256 を 見るだけ（出しなおさない）。
+   - 「サーバーを起こす」の さいきんの 結果（`gh run list --repo Y-s-Apps/uchinoko-biyori --workflow keepalive.yml`）と `/health`（pg_net。`errors`・`notifyDays`・`notifyMonth`）。よるの おしらせの 回は `select day, made_at, used_at, done_at, sent, skipped, failed, note from app.notify_runs order by day desc limit 5;`（だれかは 出ない）。
 
 ## 徹底的に（オーナーから）
-- 見つけた ものは コードで 確かめ、できれば ためしの 場面（`tools/rules_test.mjs`・`tools/server/api_test.ts`・`tools/line_e2e.py`・ブラウザ）で 起きるか 再現する（ためしの ファイルに 足して 手元で 動かすのは よいが、コミット・push は しない）。推測だけの ものは「推測」と 書く。
-- 道具は ぜんぶ 動かす（下の 段階 9）。スクリーンショットは 1まいずつ 目で 見る（390×844・375×667・ダーク・LINE版・`--android-inset 48`・Claude版）。
-- 1段階 終わるたびに **レポートに 書きたしてから** わたしに 一言（見つけた数と つぎの 段階）。時間の かかる 道具（`line_e2e.py` 10〜20分・`linebreak.py` 1回 10〜15分・`poses.py` 3分・`run_shots.py` 10分）は うしろで 動かして、まつ あいだに 読む。ためしを うしろで 動かして いる あいだは `sh src/build.sh` を しない。
+- 見つけた ものは コードで 確かめ、できれば ためしの 場面（`tools/rules_test.mjs`・`tools/server/api_test.ts`・`tools/line_e2e.py`・`tools/pome_check.py`・ブラウザ）で 起きるか 再現する（ためしの ファイルに 足して 手元で 動かすのは よいが、コミット・push は しない）。推測だけの ものは「推測」と 書く。
+- 道具は ぜんぶ 動かす（下の 段階 10）。スクリーンショットは 1まいずつ 目で 見る（390×844・375×667・ダーク・LINE版・`--android-inset 48`・Claude版・ぼうけんの よこむき〈`smoke-out/pome-w6/` など〉）。
+- 1段階 終わるたびに **レポートに 書きたしてから** わたしに 一言（見つけた 数と つぎの 段階）。時間の かかる 道具（`line_e2e.py` 10〜20分・`linebreak.py` 1回 10〜15分・`poses.py` 3分・`run_shots.py` 10分・`pome_check.py --touch --app` 数分）は うしろで 動かして、まつ あいだに 読む。ためしを うしろで 動かして いる あいだは `sh src/build.sh` を しない。
 
 ## 段階と、見てほしいこと
 0. **準備**：上の「はじめに」。
-0.5. **いそぎの 2つ（ほかの 段階より 先。この 2つだけは 直して 出して よい）**
-
-   **その 1：ほかの 人が LINE版で あそべない**（`docs/HANDOFF.md` 保留0 に、わかっている ことと 直し方）
-   - **わかっている こと：** 父は 公式アカウントを 友だち追加して あいさつも とどいたが、アプリに すすむ ボタン・リンクが なかった＝公式アカウントに ミニアプリの 入口が ない（あいさつに リンクなし・リッチメニューなし）。本物の DB の 会員は オーナー 1人だけ・ログに 父の `/login` は ない（父は ミニアプリを まだ ひらいていない）。わたしが リッチメニュー（画像 `src/icons/richmenu-2500x843.png`・リンクは 本番用の LIFF URL）と あいさつの リンクを 設定して、父に ためしてもらう（11-27 の 夜は「あとで やる」）。**まだ なら、手順（`docs/HANDOFF.md` 保留0 の ①〜③）を もう一度 短く 伝えて、診断を すすめながら まつ。**
-   - **はじめに わたしに きく：** リッチメニューと あいさつの リンクを 設定したか、父が「あそぶ」から ひらいて はじめての 人として あそべたか（同意の 画面・写真から むかえる・おせわ）。あそべたら、本物の DB の 会員の 数が ふえたか（読むだけ。中身は 見ない）と ログの 父の `/login` を 確かめ、`docs/PROJECT.md` 7章・10章に「済み」と 書く のは 直す チャットで。
-   - **まだ あそべない ときは** 症状を きく（父の 端末〈iPhone か Android・OS と LINE の 版〉・画面に 出た ことばか スクリーンショット・時刻）。そして しらべる：② LINE の がわ（同意の 画面・友だち追加オプション・本番用の 内部チャネルの 状態・LINE の 版。LINE の 公式の 資料で 確かめ、確かめた 日を 書く）、③ 古い 端末で 画面の スクリプトが 動かない（`index.html` と LINE版の 中の 1つの スクリプトに、古い iOS Safari・Android WebView が 読めない 書き方が ないか。esbuild で `--target=safari14` などに 通して 文法の エラーを 数える・`Object.hasOwn`・`Array.prototype.at`・`structuredClone`・正規表現の うしろ読み・`??=` など）、④ `LineApp.init`・`LineSync.start` の 道すじ（`liff.isInClient()` が false・`liff.init` の 失敗・`timeout`・ゲストで あそべるか）、はじめての 人の 画面（`smoke.py --line --fresh`・`line_e2e.py`）。
-   - 入口は 認証審査の 審査の 人にも かかわる（補足資料の 文は 本番用・審査用の URL から ひらく 手順）。補足資料の 文と リッチメニューの つじつまも 段階 8 で 見る。
-   - 原因が 設定なら わたしが する 手順を すぐ 教える。コードの 直しが 要るなら、その 2 と 同じように 直して 出す（大きな 直しに なるなら さきに わたしに きく）。見つけた ことは レポートの 章の さいしょに 書く。
-
-   **その 2：プロフィールで 名前・みためを かえても もどる**（`docs/HANDOFF.md` 保留0b に、読むだけで 見た ことと 考えられる 原因）
-   - **はじめに わたしに きく**（その 1 と いっしょに 1回で）：どの 版か（LINE版・ホーム画面版・Claude版）、かえたもの（名前・種類・毛の色）、どこまで 見えたか（「これでOK」の あと 一瞬 かわって もどる・ひらきなおすと もどる など）、だいたいの 時刻。
-   - しらべる：`Onboard.openEdit` → 「これでOK」 → `S` と 保存（`Persist.flush`）、LINE版の `ServerRef.set`（`POST /save` を おくる 条件：`pushPending`・`LineSync.created`・`idSent`。条件が ずれると だまって おくらない）と `LineSync.apply()`（`/act` の 返事・`GET /save` が 前の 名前・みために もどす）、`LineSync.queue` と `rev` の 順番、Claude版の クラウドの セーブ。時刻が わかれば `query_logs` で `POST /save` が とどいたか（11-25 20:10〜11-27 20時 には 0回）。**ためしの 場面で 再現**してから 直す（`tools/line_e2e.py` に はじめての 人・名前を かえる・おせわ・ひらきなおす の 場面を 足す。ホーム画面版・Claude版も `smoke.py` で）。
-   - 直す：サーバーの `/save` は 名前・みためだけを うけとる 決まりの まま。おせわの 数字や 記録を 画面から おくらない。おくれなかった ときは だまって もどさず、つながったら おくりなおす か ことばで 知らせる。だいずの セーブ（本番）の 中身は 読まない・書かない（ためしは ためしの 会員で）。
-   - 出す：`CLAUDE.md` の 作業の流れ（`build.sh` → `smoke.py` 3つの 版・`--dark`・`linebreak.py`〈文言を かえたら〉・`compare_home.py`・`line_e2e.py` → main に push → 本番の md5 を pg_net で 確かめる → Claude版も かわれば 出しなおす。サーバーを かえたら 作業の流れ 3 で デプロイ）。`docs/PROJECT.md`（該当の 章・更新履歴）を 同じ コミットで。だいずで ためしてもらう ことを わたしに 伝える。
-
-   その 1・その 2 が おわったら（その 1 は わたしの 設定 まちでも よい）、ここまでを わたしに 一言 伝えて、段階 1 から **読むだけ** の 診断に うつる（段階 0.5 で かえた ところも 診断の 範囲に 入れる）。
-1. **セキュリティ（サーバーと DB）**：`supabase/functions/api/index.ts` ぜんぶ と `supabase/migrations/`・`.github/workflows/`
-   - 本人確認（IDトークンの 検証・チャネルごとの `aud`・セッションの 作りかた・ハッシュ・期限・やめる人〈`/leave`・deauthorize〉）、`/act`（`rid`・回数の 制限・`CARE`・`runStart`・`run`・`srvOf`）、`/save`（名前・みためだけ）、取りこみ（`/import`・1回だけ）、AIの 読みとり（`/read`・写真の 大きさ・回数・保存も ログも しない）、うちのこカード（`/card`・Storage の 公開バケット `cards`・PNG の 確かめ・上限・消しかた）、よるの おしらせ（`/notify`・`/notify/run`・1回きりの 合いことば・cron の 関数・月の 上限）、`/health`（出す ものに ひみつが ないか）。
+1. **ぼうけんの セキュリティと 組みこみ（いちばん 大事）**：`games/pome/` ぜんぶ・`src/js_pome.js`・`src/pome.css`・`src/build.sh`（`POME_HOME`・`__POME_CSP__`・ビルドの 確かめ）・`src/home_head.html`・`src/sw.js`・`tools/pome_check.py`
+   - **よその コードを 同じ オリジン（`y-s-apps.github.io`）・sandbox なしの iframe で うごかしている。** ゲームの JS が `localStorage`（`uchinoko-biyori:v1`・`:backup`・`:broken`・LINE版の キー）や 親の `window`（`parent`・`top`・`opener`）に さわらないか、`pome.*` いがいの キーを 書かないか、外への 通信（`fetch`・`XMLHttpRequest`・`WebSocket`・`sendBeacon`・外の 画像や リンクの URL。キットの もとの 公開先 `chatgpt.site` など）・`eval`・`new Function`・`innerHTML` に 入れる もの が のこっていないか。sandbox・`allow`・`referrerpolicy` を どう する のが よいか（親が 中の `#home`・`#ending` を 見ている こと・`pome.*` を 読む ことと の かねあい）。
+   - **CSP と オリジン：** 親の `frame-src`（`games/pome/` だけ）・ゲームの `index.html` の meta の CSP（`script-src 'self'` は 組織 Y-s-Apps の ほかの Pages サイトと 同じ オリジン＝CLAUDE.md「ドメインは共有」）・ひとりで ひらいた とき（ホーム画面に 追加した ゲーム）の manifest の `id`・`scope`・`start_url` が うちのこ日和の manifest と ぶつからないか・ゲームの ページが ほかの サイトに iframe で 入れられた とき（GitHub Pages は ヘッダーを 出せない）。
+   - **更新と キャッシュ：** うちのこ日和の `sw.js` が `games/` を さわらない こと・ゲームに Service Worker が ない こと。ゲームは ES モジュール（`game.js` が `./campaign.js` などを バージョンなしで import）・`style.css` も バージョンなし＝ゲームを 直して push した あと、GitHub Pages の キャッシュ（max-age）や iPhone の ホーム画面の アプリで 古い ファイルと 新しい ファイルが まざらないか。まざる なら どう ふせぐか（ファイルの 名前・`?v=`・`index.html` の 書き方）。
+   - **親の 入口 `PomeUI`：** ひらく・とじる（iframe ごと はずす）・`appInert`・`Nudge.busy`・`Game.start` を 包む・回転・`html.pome-open` の 固定と スクロールの もどし・`#home`・`#ending` の 見はり（MutationObserver・タイマー・リスナーの 片づけ）・Esc・`inApp()`・URL を コピー・ひとりで ひらく。なんども ひらいて とじる・ひらいた まま 子を かえる・パズル／ラン／シート／ポップアップと ぶつかる・アプリを はなれる・iframe が 読めない（オフライン＝SW が とっておかない）。`S` に なにも 書かない こと・`pome.*` を 読むだけ（こわれた 値・とても 大きい 配列・`__proto__`・32 より 多い）。
+   - iPhone の タップの ずれの 直し（`cafa67b`）の 考え方が ただしいか。ほかの 端末（Android の Chrome・ホーム画面に 入れた Android・iPad）で 新しい ずれや 動かない ことを 生まないか。
+2. **ぼうけんの 遊びごこちと オーナーの 声（W6）**：`games/pome/campaign.js`・`render.js`・`style.css`・`physics.js`・`input.js`・`orientation.js`・`sound.js`・`tools/pome/`（`CHANGES.md`・`ice_design.mjs`・`make_routes.mjs`・`routes.json`・`w6_shots.py`）
+   - うちのこ日和で 直した 3つ（`tools/pome/CHANGES.md`：W6 の しかけ・天井の 絵・ボタンの 大きさ）が、キットの ほかの 面・番人・エンディング・保存・6-1 の はじめの 練習区間と キットの 氷の ためしを こわしていないか（`python3 tools/pome_check.py --touch --app`・`_ref/pome-kit/checks/`）。
+   - **オーナーの 声への 案（面ごとに 具体的に）：** ① 6-1 → 6-4 に 向かって「氷の 端で 止まって まつ」回数を ふやす（いまは どの 面も 1か所）② 揺れる 枝・荷台の 高さを 面ごと・回ごとに かえる（タイミングの 読み方が かわる ように）③ **何も ない 頭上に 突然 天井が 現れる**＝天井の 見せ方（いまは 低い 天井 `branch()` が 空中に うかぶ。ささえ〈雪の 木の 幹・岩の 柱・洞窟の かべ・砦の 柱〉を かく・画面の 上の はしから つづける・近づく 前から 見える ように する など）。`python3 tools/pome/w6_shots.py` の スクリーンショットと `node tools/pome/ice_design.mjs` で いまの 形を 見て、面ごとに「どこに いくつ・高さ・荷台／枝の 速さと 位相・天井の 絵」と、たしかめ方（`ice_design.mjs` の「右を おしっぱなしでは とおれない・止まれば 失敗なしに とおれる」を その 面の どの しかけでも・`make_routes.mjs`・`touch_campaign.py`）を 出す。むずかしすぎに しない（6-1 は 練習、6-4 は 番人の 前。iPhone の 2本指で）。
+   - 大きく した ボタン（よこむき 667×375 〜 932×430・ノッチ・ホームバー・セーフエリア）・2本指・音（消音スイッチ・さいしょの タップ）・一時停止と もどり。
+3. **セキュリティ（サーバーと DB）**：`supabase/functions/api/index.ts` ぜんぶ と `supabase/migrations/`・`.github/workflows/`
+   - `4cb61a4` で かわった ところ（C1-3 ログは `server: <name> <SQLSTATE>` だけ・C7-1 `/health` の `notifyMonth` と `NOTIFY_MONTH_LIMIT`・`keepalive.yml` の `near`・`limit`）が ただしいか、ほかを こわしていないか。
+   - そのうえで ぜんぶ もう一度：本人確認（IDトークンの 検証・チャネルごとの `aud`・セッションの 作りかた・ハッシュ・期限・やめる人〈`/leave`・deauthorize〉）、`/act`（`rid`・回数の 制限・`CARE`・`runStart`・`run`・`srvOf`）、`/save`（名前・みためだけ）、取りこみ（`/import`・1回だけ）、AIの 読みとり（`/read`・写真の 大きさ・回数・保存も ログも しない）、うちのこカード（`/card`・Storage の 公開バケット `cards`・PNG の 確かめ・上限・消しかた）、よるの おしらせ（`/notify`・`/notify/run`・1回きりの 合いことば・cron の 関数・月の 上限）、`/health`（出す ものに ひみつが ないか）。
    - DB：`app` スキーマ・役 `uchinoko_api` の 権限・anon・authenticated に 権限が ないこと・RLS・関数の `security definer`・`search_path`。Secrets の あつかい（コードと ログに 出ない）。ログに トークン・IDトークン・セーブの 中身・LINE の ユーザーIDが 出ないか。
-   - ずる と いたずら：画面を つかわずに API を じかに よぶ（ほうび・回数・カード・AI・取りこみ）、大きすぎる 本文、こわれた JSON、`__proto__`・`constructor`、同時に たくさん。
-2. **セキュリティ（画面）と セーブ**：3つの 版の `src/`
-   - `innerHTML` に 入れる ものと `esc()`・`safePhoto()`・`cleanText()`・`hasId()`、引っこしコード（`UCHINOKO2`・`UCHINOKO1`・大きさの 上限・`carryExtras`）、`ensureState`（どんな こわれた セーブでも ひらけるか。季節イベント 4つ・`run`・`puzzle` の 移行）、CSP（ホーム画面版 `home_head.html`・LINE版 `line_head.html`・Cloudflare の `_headers`）、Service Worker（自分の キャッシュだけ・組織の ほかの Pages との 共有）、LINE版の 端末の キー（`line-owner`・`line-guest`・`line-left`・`line-unsent`・`line-notice`）、セッションの トークンを 保存しない こと、LIFF の つかいかた（エッジパス・Scope `openid` だけ）。
-   - **だいずの セーブが こわれない こと**（LINE版の 本番と ホーム画面版の 控え。`python3 tools/compare_home.py` も）。
-3. **ルール**：`src/js_rules.js` ぜんぶ（おせわ・おねがい・おたすけ〈ホーム画面版は 1日おき〉・おみやげ・季節イベント〈14こ・期間が かさならない〉・記念日・パズル・ラン）。時刻・日付・偶然が `Clock` だけか、サーバーと 画面で 同じ 結果に なるか、日本時間の 0時。
-4. **うちのこランを「完了」に する**：`src/run/`（`main.js`・`race.js`・`agility.js`・`pet3d.js`・`run.css`）・`src/run/wanrun/`・`src/js_run.js`・`src/js_line.js` の `LineRun`・サーバーの `runStart`・`run`・`tools/run/`
-   - うちのこランの レビュー（レポートの 章「うちのこランの レビュー（2026-11-22・P1〜P6）」・`docs/RUN_DESIGN.md` 17章）で 直した ものが いまも 直っているか。「そのまま」に した もの（R1-2・R1-4・R2-3・R2-4・R2-5・R3-3・R3-4・R5-3・R5-4・R6-4・R7-3）と「実機を 見てから」の R3-2（重さ）を いま どう するか（直す・このままで よい・実機で 確かめる）。
-   - 3D の 片づけ（`dispose`・WebGL の コンテキスト・メモリ）、なんども ひらいて とじる、アプリを はなれる、WebGL が とちゅうで なくなる、古い iPhone、重さ（約 630KB・描く 回数）。その あとに 入った 体勢と 動き（`idleStep`・`html.run-open`）との かかわり。
-   - `src/run/wanrun/` が わんラン v33 から「`three` の import だけ」かえた ままか（`_ref/wanrun-v33/wanrun-v33.zip` を べつの フォルダに ひらいて diff）、Three.js r170 と わんランの ライセンスの 表示。
-   - おわりに **「うちのこランを 完了に するまでの のこり」**の 一覧（ない ときは「完了に して よい」と その 理由）。
-5. **うちのこの 体勢と 動き・季節イベント**（だれも 見ていない）：`src/js_app.js` の `Pet`（`setPose`・`gesture`・`moveTo`・`spin`・`cls`・`IDLE`・`idleStep`・`onTap`・`rub`・`showOutfit`・`POSE`・`GESTURE`）、`src/js_pet.js` の 絵の 行より 下（`renderPet`・`renderPetSide`・`renderPetBack`・`wearBack`）、`src/js_wear.js`、`src/head.html` の うごきの CSS、`src/js_features.js`（`PuzzleUI` の 体勢・`MPET`・`SEASON_DECOR`）、`src/js_data2.js`・`js_data3.js`（イベント 4つ）
-   - タイマーと `await` の あとの 状態の 確かめ（`tok`・`ptok`・`busy`）、おせわ・げい・パズル・ラン・ポップアップ・シートと ぶつかる とき、ひらいた まま ながく おいた とき（タイマー・リスナー・DOM が ふえないか）、ねている とき・うごきを へらす 設定。
-   - iPhone の Safari の 残像（体ごと 大きく 動く アニメは `#petArt`）、`compare_home.py` で おせわの 結果が かわらない こと（乱数の 順）、LINE の 下スワイプ（`petStill`）、なでる・タップが とどくか。
-   - 絵：41種 × きせかえ で おかしな 重なり・はみだし（`python3 tools/poses.py --no-ref` と `--dark`、一覧の PNG を 目で 見る）。正面・よこむき・うしろで 左右・もようが あっているか。
-6. **画面と 使いやすさ（3つの 版）**：`src/body.html`・`src/head.html`・`src/js_*.js`
-   - 文言（やさしい ひらがな・文節の スペース・「げい」「◯日」）、色（ライト・ダーク・文字と 地の 差 4.5／3・11px 以上）、さわれる 大きさ（44px）、`aria`・フォーカス・キーボード、改行（`linebreak.py`）、ひくい 画面（375×603・`--height 603`）、Android版LINEの 下の すき間。
-   - `de696b7`・`b34a30d` の 直しと、パズル・ラン・ポップアップ・シート・はじめての 画面の 重なり。
+   - ずる と いたずら（**手元の ためしの サーバーだけで**。`tools/server/` の Deno と PGlite）：画面を つかわずに API を じかに よぶ（ほうび・回数・カード・AI・取りこみ）、大きすぎる 本文、こわれた JSON、`__proto__`・`constructor`、同時に たくさん。
+   - LIFF SDK（エッジパス）の いまの 版と、11-24 ごろの 古い 版の 利用制限が どう なったか（LINE の 公式の 資料で 確かめ、確かめた 日を 書く）。
+4. **セキュリティ（画面）と セーブ**：3つの 版の `src/`
+   - `innerHTML` に 入れる ものと `esc()`・`safePhoto()`・`cleanText()`・`hasId()`、引っこしコード（`UCHINOKO2`・`UCHINOKO1`・大きさの 上限・`carryExtras`）、`ensureState`（どんな こわれた セーブでも ひらけるか。`realDayKey`〈R1-2〉・季節イベント・`run`・`puzzle`）、CSP（ホーム画面版 `home_head.html`〈`frame-src` が 足された〉・LINE版 `line_head.html`・Cloudflare の `_headers`）、Service Worker（自分の キャッシュだけ・組織の ほかの Pages との 共有）、LINE版の 端末の キー（`line-owner`・`line-guest`・`line-left`・`line-unsent`・`line-edit`〈C2-1〉・`line-notice`）、セッションの トークンを 保存しない こと、LIFF の つかいかた（Scope `openid` だけ）。
+   - **だいずの セーブが こわれない こと**（LINE版の 本番と ホーム画面版の 控え。`python3 tools/compare_home.py`・`compare_home.py 0282c5c` も）。
+5. **ルール**：`src/js_rules.js` ぜんぶ（おせわ・おねがい・おたすけ〈ホーム画面版は 1日おき〉・おみやげ・季節イベント〈14こ・期間が かさならない・12/26 からの としこし〉・記念日・パズル・ラン）。前の 診断から かわっていない ことを 確かめ、時刻・日付・偶然が `Clock` だけか、サーバーと 画面で 同じ 結果に なるか、日本時間の 0時。
+6. **画面と 使いやすさ（3つの 版）**：`src/body.html`・`src/head.html`・`src/js_*.js`・`src/pome.css`
+   - **N-3**（`floorItem`・`--gap`・接地の かげ・夜の ランプの あかり）：季節の 置きもの 13こ（つゆは つりさげ）× ゆか 5しゅるい × ライト・ダーク・夜 × 375px・LINE版 で うかないか・まどの 下の 立ち位置（`WIN`）・ラグ・ベッド・ごはん皿・うちのこと かさならないか・うちのこより 奥に 見えるか。12/26 からの としこし（こたつ）も 先に 見る（時計を うごかして）。
+   - **ぼうけんの 入口**：「あそぶ」の 4つの タイル（ホーム画面版だけ 2れつ `.play4`。Claude版・LINE版は 3つ の まま）・帯・カードの 文言（やさしい ひらがな・文節の スペース）・色（ライト・ダーク・文字と 地の 差 4.5／3・11px 以上）・さわれる 大きさ（44px）・`aria`・フォーカス・キーボード・改行（`linebreak.py`）・ひくい 画面（375×603）。
+   - `4cb61a4` の 画面の 直し（C6-1 かべの 見本・C6-2・C5-1・C5-2・C2-3 `Pet.draw`・C2-4 `appInert`・N-1 天気の `@keyframes`・N-2 ポップアップの 耳）と、パズル・ラン・ぼうけん・ポップアップ・シート・はじめての 画面の 重なり。
 7. **ビルド・公開・運用**：`src/build.sh`・`src/sw.js`・`src/claude_head.html`・`tools/build_server.py`・`.github/workflows/keepalive.yml`・`supabase/functions/api/deno.json`
-   - 3つの 版が 同じ `src/` から 正しく 作れるか（スイッチ `RUN_*`・`HOME_RESCUE_EVERY`）、本番（GitHub Pages・Cloudflare Pages 3か所・Claude版）が いまの main と 同じか、「サーバーを起こす」と よるの おしらせが 止まっていないか（`/health` の `notifyDays`）、Supabase の 無料の 枠。Dependabot の あつかい（`tools/run/`）。
-8. **書類と 外の 決まり（認証審査）**
-   - `src/legal/privacy.html`・`terms.html` が いまの アプリと あっているか（取る 情報・送り先・保存期間・外部サービス・回数の 上限・カード・通知・ラン）。
-   - `docs/PROJECT.md` 10章の **補足資料の 文** が いまの 画面と あっているか（審査の 人が その とおりに 操作できるか。季節イベント・体勢と 動き・ランで 画面の 見え方が かわった ところ）。LINEミニアプリの 認証の 決まり（ポリシー・審査ガイドライン・パフォーマンスの ガイドライン）を 公式の 資料で 確かめ（確かめた 日を 書く）、申請の 前に 要る ことの 一覧。認証された あとに かえると 再審査に なる 項目（10章）で、いま 決めて おく べき こと。法律の 判断が 要る ところは「専門家に 確かめる」と 書く。
-   - `CLAUDE.md`・`docs/PROJECT.md`・`docs/RUN_DESIGN.md`・`docs/MOTION_DESIGN.md` の 説明が コードと あっているか。
-9. **動かして 確かめる**（はじめに `cd tools/server && npm install`・`cd tools/fonts && npm install`・`cd tools/run && npm install`）
-   - `sh src/build.sh` → `node tools/rules_test.mjs` → `node tools/run/run_min.mjs` → `node tools/run/pet3d_test.mjs` → `python3 tools/line_e2e.py`、`python3 tools/smoke.py`（`--dark`・`--size 375x667` も）・`--claude`・`--line --android-inset 48`（`--size 375x667` も）、`python3 tools/linebreak.py`（`--line`・`--claude`・`--height 603` も。`--only` なし）、`python3 tools/poses.py --no-ref`（`--dark` も）、`python3 tools/run/run_shots.py`（`--line --android-inset 48`・`--claude` も）、`python3 tools/compare_home.py`。
-   - ためしで 見つからない ことも 考える（iPhone の LINE・Android の LINE・古い iPhone の 実機で しか わからない ことは「実機で 確かめる」として 一覧に）。
-10. **まとめ**：レポートの 章に 一覧と、直す 順番の 案（**認証審査の 申請の 前に 必ず・できれば・あとで**。「ほかの 人が あそべない」は いちばん上）、「うちのこランを 完了に するまでの のこり」、実機で 確かめる こと（父や 家族の LINE で はじめての 人として ひらけるか も）。
+   - 3つの 版が 同じ `src/` から 正しく 作れるか（スイッチ `RUN_*`・`POME_HOME`〈`POME_HOME=0` でも 作れるか〉・`HOME_RESCUE_EVERY`）、本番（GitHub Pages〈`games/pome/` も〉・Cloudflare Pages 3か所・Claude版）が いまの main と 同じか、「サーバーを起こす」と よるの おしらせが 止まっていないか、Supabase の 無料の 枠。Dependabot の あつかい（`tools/run/`。PR が あれば）。
+   - ナレッジの 整理（`_archive/`）の あとで、`CLAUDE.md`・`docs/PROJECT.md`・`docs/HANDOFF.md`・`_archive/README.md` の パスと 説明が コードと あっているか。
+8. **書類と 外の 決まり**
+   - `src/legal/privacy.html`・`terms.html` が いまの アプリと あっているか（ぼうけんは ホーム画面版だけ・端末だけの 記録＝LINE版の ポリシーは いまは かわらない はず）。`docs/PROJECT.md` 10章の **補足資料の 文** が いまの LINE版の 画面と あっているか。
+   - **広告の メモ（`docs/HANDOFF.md` 保留 7・`docs/PROJECT.md` 10章「メモ（2026-11-28、広告）」）を 見なおす**：LINE Developers の 広告の ページが かわっていないか（公式の 資料で 確かめ、確かめた 日を 書く）・ぼうけんや あたらしい 実装が メモの「そのまま 守る こと」「置き場所の 案」と ぶつからないか。
+   - ぼうけんの キットの 出どころ（ChatGPT の サイトで 作られた ゲーム・絵・音）：ライセンスや 第三者の 素材・フォントの 表示が いるか、実在の キャラクターや ブランドに にていないか（CLAUDE.md「デザイン」）。法律の 判断が いる ところは「専門家に 確かめる」と 書く。
+9. **ぼうけんを「完成」に して Claude版・LINE版にも 入れるまで（`docs/HANDOFF.md` 保留 9）**
+   - 完成までの のこり（オーナーの 声の 直し・この 診断で 見つけた もの・実機で 見る こと）。
+   - **Claude版：** アーティファクトに 41ファイルを 出す（`publish_files` の 上限・パス・画像）・iframe と アーティファクトの CSP・アーティファクトの オリジンでの `localStorage`（使えない・throw する ことが ある）・claude.ai の アプリの 中で よこむきに なるか・ホーム画面に 追加の カードを どう するか。
+   - **LINE版：** Cloudflare Pages の どこに 置くか（`/`・`/review/`・`/dev/` で 1つ）・`line_head.html` の CSP（`frame-src`）・**`_headers` の `/*` の `X-Frame-Options: DENY`／`frame-ancestors 'none'`（同じ オリジンの iframe も とまる＝ゲームの フォルダだけ かえる 必要）**・LINE の 中で よこむきに なるか（iPhone・Android の LINE）・下の すき間・LINEミニアプリの ポリシー／審査ガイドライン（ゲームの あつかい・全画面・外の リンク。公式の 資料で 確かめ、確かめた 日を 書く）・認証審査の 前の 変更として 問題ないか・ポリシーと 規約・`LineNotice` が いるか。
+   - おすすめの 入れ方（3つの 版で 同じ `js_pome.js` に する か・版ごとの スイッチ）と、それぞれの 版で とおす ためし。
+10. **動かして 確かめる**（はじめに `cd tools/server && npm install`・`cd tools/fonts && npm install`・`cd tools/run && npm install`）
+    - `sh src/build.sh` → `node tools/rules_test.mjs` → `node tools/run/run_min.mjs` → `node tools/run/pet3d_test.mjs` → `python3 tools/line_e2e.py`、`python3 tools/smoke.py`（`--dark`・`--size 375x667`・`--fresh` も）・`--claude`・`--line --android-inset 48`（`--size 375x667` も）、`python3 tools/linebreak.py`（`--line`・`--claude`・`--height 603` も。`--only` なし）、`python3 tools/poses.py --no-ref`（`--dark` も）、`python3 tools/run/run_shots.py`（`--line --android-inset 48`・`--claude` も）、`python3 tools/compare_home.py`。
+    - ぼうけん：`python3 tools/pome_check.py --touch --app`・`python3 tools/pome_check.py --app --url https://y-s-apps.github.io/uchinoko-biyori/ --mirror`・`node tools/pome/ice_design.mjs`・`node tools/pome/make_routes.mjs`・`python3 tools/pome/w6_shots.py`・キットの `_ref/pome-kit/checks/`（`fortress_wall.py`・`rotation.py`・`transition.py`・`release.py`。手元の 配信で）。
+    - ためしで 見つからない ことも 考える（iPhone の LINE・Android の LINE・古い iPhone・ホーム画面に 入れた ゲームの 実機で しか わからない ことは「実機で 確かめる」として 一覧に）。
+11. **まとめ**：レポートの 章に 一覧と、直す 順番の 案（**完成の 前に 必ず・できれば・あとで**）、W6 の 案、「ぼうけんを 完成に して Claude版・LINE版に 入れるまでの のこり」、実機で 確かめる こと。
 
 ## 一覧の 形
 - 分けて 書く：セキュリティ／不具合・データ／UI・使いやすさ・遊びごこち／速さ・運用／決まり・書類／保守。
-- 1つずつ：番号（C-1 など）／重さ（高・中・低・情報）／どの 版か（ホーム画面版・Claude版・LINE版・サーバー）／場所（ファイルと 行）／なにが 起きうるか／直し方の 案／申請の 前に 直すか（必ず・できれば・あとで）。
+- 1つずつ：番号（ぼうけんは P-1、ほかは D-1 など）／重さ（高・中・低・情報）／どの 版か（ホーム画面版・Claude版・LINE版・サーバー・ぼうけん）／場所（ファイルと 行）／なにが 起きうるか／直し方の 案／完成の 前に 直すか（必ず・できれば・あとで）。
 - よい ところ（守れて いる こと）も 短く。
 
 ## まもること
-- **段階 1〜10 では コードは かえない・push しない**（ためしの 場面を 手元で 足して 動かすのは よい）。Claude版も 出しなおさない。**例外は 段階 0.5 の いそぎの 2つだけ**（直して ためして push・必要なら サーバーの デプロイと Claude版）。
-- 本物の DB・サーバーには 書きこまない（`execute_sql` は 読むだけ。ためしの 会員・セッションを 作らない。Edge Function を デプロイしない・`apply_migration` しない。段階 0.5 の 直しで サーバーを かえる ときだけ `CLAUDE.md` の 作業の流れ 3 で デプロイ）。シークレットが 見える ページや 値は 読まない・写さない。だいずの セーブの 中身は 読まない。
+- **コードは かえない・push しない**（ためしの 場面を 手元で 足して 動かすのは よい。例外は さいごの `docs/HANDOFF.md` だけ）。Claude版も 出しなおさない。`games/pome/` も かえない。
+- 本物の DB・サーバーには 書きこまない（`execute_sql` は 読むだけ。ためしの 会員・セッションを 作らない。Edge Function を デプロイしない・`apply_migration` しない）。シークレットが 見える ページや 値は 読まない・写さない。だいずと 父の セーブの 中身は 読まない（数と 名前の 長さ くらいまで）。
+- こうげきの まね（API を じかに よぶ・大きすぎる 本文・`__proto__` など）は 手元の ためしの サーバーと 手元の ページだけで。本番の サーバー・公開中の ページには 送らない。
 
 ## おわったら
-- 一覧を 見せて、**どれを 直してから 申請するか**を わたしに 聞いてください。
-- `docs/HANDOFF.md` の 保留0・保留0b に 段階 0.5 の 結果（直した コミット・のこり）を 書いて push する（この ファイルだけは 書きかえて よい）。
-- つぎの チャット（直して 出す チャット）に 貼る 短い プロンプトを ください：レポートの 章の 場所・直す もの・「`CLAUDE.md` の 作業の流れで 直して main に push、サーバーや データを かえたら 作業の流れ 3 で デプロイ、Claude版も 出しなおす、うちのこランが 完了に なったら `docs/RUN_DESIGN.md` と `docs/PROJECT.md` に 書く」。`docs/HANDOFF.md` の ほかの ところは かえなくて よい（つぎの チャットで 書きなおす）。
+- 一覧を 見せて、**どれを 直してから「完成」に するか**と、**W6 の 案の どれを 入れるか**を わたしに 聞いて ください。
+- `docs/HANDOFF.md` の 保留 8・9 に 診断の 結果（レポートの 章の 場所・見つけた 数）と「つぎの チャットに 貼る プロンプト」を 書いて push する（この ファイルだけ）。
+- つぎの チャット（直して 出す チャット）に 貼る 短い プロンプトを ください：レポートの 章の 場所・直す もの・入れる W6 の 案・「`CLAUDE.md` の 作業の流れで 直して main に push、サーバーや データを かえたら 作業の流れ 3 で デプロイ、Claude版も 出しなおす、`games/pome/` を 直したら `tools/pome/CHANGES.md` と `python3 tools/pome_check.py --write-sums`（W6 は `ice_design.mjs`・`make_routes.mjs`・`w6_shots.py` も）、使いおわった `docs/REVIEW_PROMPT.md` は `_archive/` へ」・直して オーナーが 実機で「完成」と いったら 保留 9（Claude版・LINE版にも 入れる）。
 
 ---ここまで---

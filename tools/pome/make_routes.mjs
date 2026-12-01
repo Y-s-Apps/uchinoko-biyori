@@ -25,5 +25,6 @@ for(const c of courses){
   if(!p.finished||why){console.log('FAIL',c.id,c.title,why||'ゴールに とどかない');bad++}
 }
 assert.equal(Object.keys(routes).length,32);
-if(!bad){fs.writeFileSync(file,JSON.stringify(routes));console.log('PASS 32面の 入力を 再生して ぜんぶ ゴール（'+file.replace(/.*tools/,'tools')+'）')}
+// 書くのは コースを さがしなおした ときだけ（確かめる だけの ときは ファイルに さわらない。2026-12-01 診断 P-9）
+if(!bad){if(process.argv.length>2)fs.writeFileSync(file,JSON.stringify(routes));console.log('PASS 32面の 入力を 再生して ぜんぶ ゴール（'+file.replace(/.*tools/,'tools')+'）')}
 process.exitCode=bad?1:0;

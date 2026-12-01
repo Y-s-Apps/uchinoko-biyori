@@ -359,6 +359,39 @@ ok(r.data.ok && r.data.save.data.room.season === false, 'season decorations off'
 r = await A('fly');
 ok(r.status === 400 && r.data.error === 'badtype', 'unknown action', r);
 
+console.log('act / save: おかしな 形の 入力は 500 に しない（2026-12-01 診断 D-5）');
+{
+  /* {"toString":1}：文字にも 数にも できない 値。前は String(…)・Number(…) で 例外 → 500 → /health の errors が ふえた */
+  const odd = [{ toString:1 }, [{ toString:1 }], { valueOf:1, toString:1 }, [[[1]]]];
+  const eBefore = (await call('GET', '/health')).data.errors;
+  const saveBefore = JSON.stringify((await call('GET', '/save', undefined, alice)).data.save.data.stats);
+  const bad: string[] = [];
+  let n = 0;
+  for (const v of odd){
+    await rest(aliceId);
+    let q = await call('POST', '/act', { type:v }, alice); n++;
+    if (!(q.status === 400 && q.data.error === 'badtype')) bad.push('type ' + q.status);
+    for (const type of ['pet', 'treat', 'trick', 'dress', 'room', 'season', 'puzzle', 'run', 'runStart'])
+      for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'rid']){
+        if (type === 'pet' && k !== 'n') continue;
+        await rest(aliceId);
+        q = await call('POST', '/act', { type, id:'sit', course:'park', seed:1, moves:[], [k]:v }, alice); n++;
+        if (q.status >= 500 || (q.status !== 200 && q.status !== 400)) bad.push(type + '.' + k + ' ' + q.status);
+      }
+    q = await call('POST', '/save', { pet:{ ...pet, name:v } }, alice); n++;
+    if (q.status !== 200 || q.data.save.data.pet.name !== 'うちのこ') bad.push('save name ' + q.status);
+    q = await call('POST', '/save', { pet:{ ...pet, colorName:v, look:{ ...pet.look, ear:v, colors:v } } }, alice); n++;
+    if (q.status !== 200) bad.push('save look ' + q.status);
+    q = await call('POST', '/act', { type:'adopt', pet:[v] }, alice); n++;   /* 配列は 子に しない（オブジェクトだと 新しい子に 置きかわるので ここでは 送らない） */
+    if (!(q.status === 400 && q.data.error === 'badpet')) bad.push('adopt ' + q.status);
+  }
+  ok(!bad.length && n > 100, `{"toString":1} などを ${n} とおり 送っても 500 に ならない`, bad.slice(0, 6));
+  ok((await call('GET', '/health')).data.errors === eBefore, 'errors（/health）は ふえない', eBefore);
+  r = await call('POST', '/save', { pet }, alice);
+  ok(r.status === 200 && r.data.save.data.pet.name === pet.name, '名前を もどす（このあとの ためしの ため）', r.data && r.data.save && r.data.save.data.pet.name);
+  await rest(aliceId);
+}
+
 console.log('act: streak (おたすけ)');
 await patch(aliceId, d => {
   const t = Date.now();

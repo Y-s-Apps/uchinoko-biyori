@@ -81,27 +81,29 @@ function shelf(g,s){
   for(let i=4;i<w;i+=19)wildflower(g,x+i,y,i,false,0);
  }
 }
-function branch(g,b,art){
+function branch(g,b,art,roof=false){
  // うちのこ日和（2026-12-01）：W6 の 低い 天井を、雪の つもった もみの 枝（snow）・石の はり（fortress）で。当たりは キットと 同じ b.bottom
+ // 2026-12-01（診断 W-3・P-10）：雪原の 天井は 四角を やめて もみの 木の 形に（下の 55＝頭が 当たる 高さは 当たりと 同じ はば、その 上は だんだん せまく）。
+ // 雪の すじは 長さと 段を ふぞろいに（れんがの かべに 見えない ように）。roof＝W6 の 洞窟は 両はしを 階段に（見た目だけ）
  if(art==='snow'){
-   const width=b.end-b.x,y=b.bottom;
-   // 左右の はしは 段ごとに すこし ずらして、四角い 板に 見えない ように（中の 当たりは キットと 同じ）
-   g.fillStyle='#21393a';g.fillRect(b.x+6,0,width-12,y-4);
-   for(let j=y-4,row=0;j>0;j-=14,row++){
-     const top=Math.max(0,j-14),l=hash(row*3+b.x)*6|0,r=hash(row*5+b.end)*6|0;
-     g.fillRect(b.x+l,top,6-l,j-top);g.fillRect(b.end-6,top,6-r,j-top);
+   const width=b.end-b.x,y=b.bottom,full=y-55;
+   const inset=j=>j>=full?0:Math.min(width/2-22,Math.round((full-j)*.9));
+   for(let j=y-4,row=0;j>0;j-=7,row++){
+     const top=Math.max(0,j-7),l=inset(top)+(hash(row*3+b.x)*6|0),r=inset(top)+(hash(row*5+b.end)*6|0);
+     g.fillStyle='#21393a';g.fillRect(b.x+l,top,width-l-r,j-top);
    }
    for(let i=0;i<width*(y/40);i+=1){
-     const x=b.x+(hash(i+11)*(width-4)|0),py=hash(i+57)*(y-8)|0;
+     const py=hash(i+57)*(y-8)|0,m=inset(py)+5,x=b.x+m+(hash(i+11)*(width-2*m-4)|0);
      g.fillStyle=i%3===0?'#3a6458':i%3===1?'#2c4f48':'#335b51';g.fillRect(x,py,3+(i%3),2);
    }
-   for(let row=0,j=y-6;j>4;j-=14,row++){
-     for(let k=-4+(row%2)*7;k<width;k+=14){
-       const x=Math.max(b.x,b.x+k),w=Math.min(b.x+k+12,b.end)-x,bump=Math.round(2*Math.sin((k+row*5)*.4));
-       if(w<=0)continue;
-       g.fillStyle='#a9c9d0';g.fillRect(x,j-3+bump,w,3);
-       g.fillStyle='#eef7f7';g.fillRect(x,j-5+bump,w,3);
-       g.fillStyle='#ffffff';g.fillRect(x+2,j-6+bump,Math.max(1,w-5),1);
+   for(let row=0,j=y-9;j>4;j-=11+(hash(row+b.x)*7|0),row++){
+     const m=inset(j-6)+2;
+     for(let k=m+(hash(row*7+3)*10|0);k<width-m-6;){
+       const w=Math.min(8+(hash(k+row*13)*15|0),width-m-k),bump=Math.round(2*Math.sin((k+row*5)*.4));
+       g.fillStyle='#a9c9d0';g.fillRect(b.x+k,j-3+bump,w,3);
+       g.fillStyle='#eef7f7';g.fillRect(b.x+k,j-5+bump,w,3);
+       g.fillStyle='#ffffff';g.fillRect(b.x+k+2,j-6+bump,Math.max(1,w-5),1);
+       k+=w+4+(hash(k+row)*13|0);
      }
    }
    for(let k=0;k<width;k+=6){
@@ -127,26 +129,67 @@ function branch(g,b,art){
    return;
  }
  if(art==='cavern'){
-   const width=b.end-b.x;
-   g.fillStyle='#51584c';g.fillRect(b.x,0,width,b.bottom-3);
-   for(let k=0;k<width;k+=8){
-     const w=Math.min(8,width-k),foot=b.bottom-Math.round(3*Math.abs(Math.cos(k*.12)));
-     g.fillStyle=k%3?'#616956':'#6a715d';g.fillRect(b.x+k,0,w,foot-3);
-     for(let j=0;j<foot-12;j+=6){
-       const layer=Math.floor((j+Math.sin(k*.055)*5)/11);
-       g.fillStyle=['#5b6454','#626b58','#707660','#777d64'][((layer%4)+4)%4];
-       g.fillRect(b.x+k,j,w,6);
-       if((j+k)%5===0){g.fillStyle='#8b9077';g.fillRect(b.x+k+1,j+1,Math.max(1,w-3),1)}
+   // 岩の 板を 1まい（x から はば width、下の はし bottom）
+   const slab=(x0,width,bottom)=>{
+     g.fillStyle='#51584c';g.fillRect(x0,0,width,bottom-3);
+     for(let k=0;k<width;k+=8){
+       const w=Math.min(8,width-k),foot=bottom-Math.round(3*Math.abs(Math.cos(k*.12)));
+       g.fillStyle=k%3?'#616956':'#6a715d';g.fillRect(x0+k,0,w,foot-3);
+       for(let j=0;j<foot-12;j+=6){
+         const layer=Math.floor((j+Math.sin(k*.055)*5)/11);
+         g.fillStyle=['#5b6454','#626b58','#707660','#777d64'][((layer%4)+4)%4];
+         g.fillRect(x0+k,j,w,6);
+         if((j+k)%5===0){g.fillStyle='#8b9077';g.fillRect(x0+k+1,j+1,Math.max(1,w-3),1)}
+       }
+       g.fillStyle='#514e43';g.fillRect(x0+k,foot-4,w,3);
+       g.fillStyle='#a49777';g.fillRect(x0+k+1,foot-9,Math.max(1,w-2),2);
      }
-     g.fillStyle='#514e43';g.fillRect(b.x+k,foot-4,w,3);
-     g.fillStyle='#a49777';g.fillRect(b.x+k+1,foot-9,Math.max(1,w-2),2);
+   };
+   if(roof){
+     // うちのこ日和（診断 W-3 a）：天井の 両はしを 3だんの 階段に（当たりなし。ジャンプで 頭が とどかない 高さ＝下の はしの 半分まで）＋ 小さな つらら
+     const icicle=(x,y,n)=>{g.fillStyle='#bfe6ee';g.fillRect(x,y,3,n-2);g.fillRect(x+1,y+n-2,1,2);g.fillStyle='#f2fdff';g.fillRect(x,y,1,n-3)};
+     for(let i=0;i<3;i++){
+       const bottom=Math.round(b.bottom*(i+1)/6);
+       slab(b.x-48+16*i,16,bottom);slab(b.end+32-16*i,16,bottom);
+     }
+     icicle(b.x-26,Math.round(b.bottom/3)-1,8);icicle(b.x-9,Math.round(b.bottom/2)-1,6);icicle(b.end+21,Math.round(b.bottom/3)-1,7);
    }
+   slab(b.x,b.end-b.x,b.bottom);
    return;
  }
  const y=b.bottom;g.fillStyle='#453f37';g.fillRect(b.x,0,b.end-b.x,y-3);g.fillRect(b.x+4,y-3,b.end-b.x-7,3);
  g.fillStyle='#795637';g.fillRect(b.x,0,b.end-b.x,y-8);
  for(let i=0;i<60;i++){const x=b.x+hash(i+47)*(b.end-b.x-9)|0,py=hash(i+129)*(y-8)|0;g.fillStyle=i%3?'#986641':'#624b36';g.fillRect(x,py,5+(i%5),2)}
  for(let i=-5;i<b.end-b.x;i+=7){const drop=hash(i+78)*31|0;g.fillStyle='#335d4c';g.fillRect(b.x+i,0,11,drop+31);g.fillStyle='#50805a';g.fillRect(b.x+i,0,9,drop+24);g.fillStyle='#749961';g.fillRect(b.x+i,drop+12,8,3)}
+}
+// うちのこ日和（2026-12-01 診断 W-3 a）：W6 の 天井の 両はしに、ゆかまで とどく ささえ（当たりなし。岸・うちのこより 奥に かく）。
+// 雪原＝もみの 木の 幹、砦＝石の 柱。岸の 上は 岸に かくれ、穴の 上は 画面の 下まで
+function roofPosts(g,b,c,h){
+ if(c.art!=='snow'&&c.art!=='fortress')return;
+ const W=12,top=b.bottom-6;
+ const post=x=>{
+   if(c.art==='snow'){
+     g.fillStyle='#3d2c23';g.fillRect(x,top,W,h-top);g.fillStyle='#6a4a36';g.fillRect(x+2,top,W-5,h-top);g.fillStyle='#86603f';g.fillRect(x+3,top,2,h-top);
+     for(let j=top+7;j<h;j+=9+(hash(j+x)*6|0)){g.fillStyle='#3d2c23';g.fillRect(x+2+(hash(j)*5|0),j,3,1);if(hash(j+9)>.55){g.fillStyle='#eef7f7';g.fillRect(x,j+3,3,2)}}
+   }else{
+     g.fillStyle='#3b3d46';g.fillRect(x,top,W,h-top);
+     for(let j=top,row=0;j<h;j+=9,row++){g.fillStyle=hash(row*7+x)>.5?'#5d6170':'#545866';g.fillRect(x+1,j+1,W-2,7);g.fillStyle='#757a89';g.fillRect(x+2,j+1,W-5,1)}
+     g.fillStyle='#8c919c';g.fillRect(x-2,b.bottom,W+4,3);g.fillStyle='#4c4f58';g.fillRect(x-2,b.bottom+3,W+4,2);
+   }
+ };
+ // 右の ささえは、向こう岸が すぐ そこから はじまる なら 岸の はしに そろえる（穴の 上に はみださない）
+ const rightX=b.end-W-3,far=c.surfaces.find(s=>s.kind==='ground'&&s.x>rightX&&s.x<=b.end-W);
+ post(b.x+3);post(far?far.x:rightX);
+}
+// うちのこ日和（2026-12-01 診断 W-3 c）：W6 の 天井の ま下の ゆか・氷・荷台に うすい かげ（「ここは 屋根の 下」）
+function roofShade(g,b,surfaces){
+ for(const s of surfaces){
+   const x=Math.max(s.x,b.x),end=Math.min(s.end,b.end);
+   if(end<=x||s.y<b.bottom)continue;
+   const y=Math.round(s.y+((s.to??s.y)-s.y)*((x+end)/2-s.x)/(s.end-s.x));
+   g.fillStyle='rgba(18,34,74,.28)';g.fillRect(Math.round(x),y,Math.round(end-x),3);
+   g.fillStyle='rgba(18,34,74,.16)';g.fillRect(Math.round(x),y+3,Math.round(end-x),6);
+ }
 }
 function fluff(g,x,y,size){
  g.fillStyle='#fff4d9';g.fillRect(x-size,y,2*size+1,1);g.fillRect(x-1,y-2,2,2);
@@ -246,6 +289,8 @@ export function renderer(canvas){
  for(const s of p.surfaces){
    if(s.kind!=='ground'&&s.end>=lo-145&&s.x<=hi+145)stageSupport(g,s,c.surfaces,h);
  }
+ const w6=c.world===6;
+ if(w6)for(const b of c.branches)if(b.end>lo-20&&b.x<hi+20)roofPosts(g,b,c,h);
  for(const [i,s] of p.surfaces.entries()){
    if(s.end<lo-30||s.x>hi+30)continue;
    if(s.kind==='ground'){
@@ -254,8 +299,9 @@ export function renderer(canvas){
    else if(s.kind==='ledge'||s.kind==='flower')shelf(g,s);
    else deck(g,s);
  }
+ if(w6)for(const b of c.branches)if(b.end>lo&&b.x<hi)roofShade(g,b,p.surfaces);
  for(const hazard of c.hazards||[])if(hazard.x>lo-80&&hazard.x<hi+80)machine(g,hazard,p.time);
- for(const b of c.branches)if(b.end>lo&&b.x<hi)branch(g,b,c.art);
+ for(const b of c.branches)if(b.end>lo-50&&b.x<hi+50)branch(g,b,c.art,w6);
  const last=c.surfaces.find(s=>s.kind==='ground'&&s.x<=c.goal&&s.end>=c.goal);
  if(c.id==='8-4'&&c.goal+90<hi+50)house(g,c.goal+90,last.y);
  if(c.goal>lo-45&&c.goal<hi+45)gate(g,c.goal,last.y);

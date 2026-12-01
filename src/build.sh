@@ -7,7 +7,7 @@
 #   out/claude/                    … Claude版を そのまま 出せる 形（index.html＝claude_head.html＋uchinoko-claude.html＋</body></html>、
 #                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も。publish_files で この 2つを 出す）
 #   ../run-<ハッシュ>.js            … うちのこランの ゲーム（RUN_HOME=1 のとき。中身は run_bundle.js）
-#   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ を そのまま 置いた もの。POME_HOME=1 なら ホーム画面版に その 入口）
+#   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ が もと。2026-12-01 から うちのこ日和で 直している＝tools/pome/CHANGES.md。POME_HOME=1 なら ホーム画面版に その 入口）
 set -e
 cd "$(dirname "$0")"
 JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_app.js js_features.js js_onboard.js"
@@ -73,8 +73,9 @@ if [ "$RUN_HOME" = 1 ]; then
   RUN_CSS=run/run.css
   HOME_JS=$(echo "$HOME_JS" | sed 's/js_features\.js/js_features.js js_run.js/')
 fi
-# ポメと風の帰り道（2026-12-01。ホーム画面版だけ）：ゲームは ルートの games/pome/（よそで 作られた キットの dist/ を そのまま。build.sh は 作らない・
-# 手で 直さない。キットの 仕様書・ためし・SHA256SUMS は _ref/pome-kit/。たしかめは python3 tools/pome_check.py）。
+# ポメと風の帰り道（2026-12-01。ホーム画面版だけ）：ゲームは ルートの games/pome/（オーナーが AI で 作った 移植キットの dist/ が もと。build.sh は 作らない・
+# さわらない。2026-12-01 から うちのこ日和で 直している＝直したら tools/pome/CHANGES.md と python3 tools/pome_check.py --write-sums。
+# キットの 仕様書・ためし・SHA256SUMS は _ref/pome-kit/。たしかめは python3 tools/pome_check.py）。
 # 入口（js_pome.js。js_features.js〈と js_run.js〉の すぐあと）・CSS（pome.css）を ホーム画面版に 入れ、CSP の frame-src に ゲームの フォルダの URL だけを 足す
 # （'self' に しない。CSP が ないと iframe は default-src 'none' で 止まる）。ゲームなしの 版を 作るときは POME_HOME=0 sh src/build.sh
 POME_HOME="${POME_HOME-1}"

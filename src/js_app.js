@@ -39,7 +39,14 @@ const Persist = {
   checking:false,   /* Claude版：クラウドの セーブを たしかめている あいだ（はじめての画面に「たしかめています」。診断 3-7） */
   base:null,   /* `updated` of the save this device opened with: opening the app bumps S.updated, this does not */
   readSave(t){
-    try { const v = t ? JSON.parse(t) : null; return v && typeof v === 'object' && v.pet && typeof v.pet === 'object' ? v : null; }
+    try {
+      const v = t ? JSON.parse(t) : null;
+      if (!(v && typeof v === 'object' && v.pet && typeof v.pet === 'object')) return null;
+      /* セーブの 移行（ensureState）が 例外を 出す 形は「読めなかった セーブ」と 同じ あつかいに（もとの 文字は broken に のこり、ひかえから もどす。
+         ためしは 写しで。2026-12-01 診断 D-6） */
+      ensureState(JSON.parse(t));
+      return v;
+    }
     catch(e){ return null; }
   },
   /* the save on this device; if it cannot be read, it is kept aside and the backup is used instead */
@@ -47,11 +54,11 @@ const Persist = {
     let raw = null;
     try { raw = localStorage.getItem(STORE_KEY); } catch(e){ return null; }
     const v = this.readSave(raw);
-    if (v){ this.base = Number(v.updated) || 0; return v; }
+    if (v){ this.base = numOf(v.updated) || 0; return v; }
     if (raw != null){ try { localStorage.setItem(BROKEN_KEY, raw); } catch(e){} }
     let b = null;
     try { b = this.readSave(localStorage.getItem(BACKUP_KEY)); } catch(e){}
-    if (b) this.restored = this.base = Number(b.updated) || 0;
+    if (b) this.restored = this.base = numOf(b.updated) || 0;
     return b;
   },
   /* once a day, before the first save, the last good save is copied aside */
@@ -358,14 +365,14 @@ const Pet = {
     setTimeout(() => { if (tok === this.ttok) this.el.classList.remove('turning'); }, 330);
   },
   /* しぐさ（GESTURE の id）が いま できるか。おせわ・げいの とちゅう・ほかの しぐさの とちゅう・合わない 体勢や 種類・ねている（calm で ない もの）・
-     パズルや ランの ページを ひらいている（うしろでは 見えない）・うごきを へらす 設定 の ときは できない */
+     パズルや ラン・ぼうけんの ページを ひらいている（うしろでは 見えない）・うごきを へらす 設定 の ときは できない */
   canGesture(id){
     const g = hasId(GESTURE, id) ? GESTURE[id] : null;
     if (!g || !S || this.busy || this.gest) return false;
     if (g.sp && g.sp !== 'both' && g.sp !== (S.pet.species === 'cat' ? 'cat' : 'dog')) return false;
     if (this.sleeping && !g.calm) return false;
     if (g.poses && g.poses.indexOf(this.pose) < 0) return false;
-    if (PuzzleUI.page || document.documentElement.classList.contains('run-open')) return false;
+    if (PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className)) return false;
     if (calmMotion()) return false;
     return true;
   },
@@ -585,8 +592,8 @@ function idlePick(){
 }
 async function idleStep(){
   if (!S || Pet.busy || dragging || document.hidden || Pet.rub) return idleTick();
-  /* パズル・ランの ページの うしろでは なにも しない（見えない。電池の ため） */
-  if (PuzzleUI.page || document.documentElement.classList.contains('run-open')) return idleTick();
+  /* パズル・ラン・ぼうけんの ページの うしろでは なにも しない（見えない。電池の ため。ぼうけんは 2026-12-01 診断 P-4） */
+  if (PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className)) return idleTick();
   const night = stage.dataset.tod === 'night';
   if (Pet.sleeping){
     if (!night && Math.random() < .35){ Pet.wake(); Pet.say(pick(['ふぁ〜あ','よくねた〜'])); }

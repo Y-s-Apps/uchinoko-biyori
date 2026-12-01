@@ -21,6 +21,8 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
 .pome-add:active,.pome-btn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .pome-stage{position:absolute;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:calc(64px + env(safe-area-inset-top,0px));bottom:env(safe-area-inset-bottom,0px);background:#192e38}
 .pome-frame{display:block;border:0;width:100%;height:100%}
+/* ゲームが 出ない とき（電波なし・とどかない）の ひとこと（2026-12-01 診断 P-3）。iframe の 上に かさねる */
+.pome-off{position:absolute;inset:0;margin:0;box-sizing:border-box;display:grid;place-items:center;padding:20px;background:#192e38;color:#F3EEDD;text-align:center;font-weight:700;font-size:15px;line-height:1.8}
 .pome-x2{display:none;position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
 @media (orientation:landscape){
   .pome-bar{display:none}

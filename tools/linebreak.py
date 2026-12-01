@@ -236,6 +236,8 @@ def scenes(line, run=False, home=False):
         add('pome_page', 'PomeUI.open()', '#pomePage .pome-bar', 500)
         add('pome_add', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.add()', '#pomePage .pome-over', 500)
         add('pome_add_app', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); const f = PomeUI.inApp; PomeUI.inApp = () => true; PomeUI.add(); PomeUI.inApp = f', '#pomePage .pome-over', 500)
+        # ゲームが 出ない ときの 文（2026-12-01 診断 P-3）
+        add('pome_off', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.off(true)', '#pomePage .pome-off', 500)
     add('puzzle', 'PuzzleUI.open()', '#pzPage', 600)
     add('puzzle_seen', "S.firsts.puzzle=true; PuzzleUI.open()", '#pzPage', 600)
     add('puzzle_help', "PuzzleUI.open(); await new Promise(r => setTimeout(r, 300)); PuzzleUI.help()", '.levelup', 600)

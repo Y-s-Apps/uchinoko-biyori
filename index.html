@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j0ugZUqJoKnrmABpwUDKpz2l7SA57Y8P7EjumpqYBpo=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WZnkdAmpMBGbu69U+qHaXw4d7wOAB6aszd7PZwbDHZY=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -911,6 +911,9 @@ button{font:inherit;color:inherit}
 .playpick .tile{padding-block:14px 12px}
 .playpick .tname small{display:block;font-size:11px;color:var(--ink-soft);font-weight:700}
 html.pz-open,html.pz-open body{overflow:hidden;overscroll-behavior:none}
+/* パズル・ラン・ぼうけんの ページの うしろでは、おへやの アニメ（天気の もよう・うちのこ・かざり）を とめる（見えない。電池と 熱の ため。2026-12-01 診断 P-4。
+   とじると つづきから うごく） */
+html:is(.pz-open,.run-open,.pome-open) .stage *,html:is(.pz-open,.run-open,.pome-open) .stage *::before,html:is(.pz-open,.run-open,.pome-open) .stage *::after{animation-play-state:paused}
 .pz-page{position:fixed;inset:0;z-index:45;box-sizing:border-box;background:var(--ground);color:var(--ink);overflow:hidden;overscroll-behavior:none;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;outline:none;
   padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));animation:pzIn .22s ease}
@@ -1165,6 +1168,8 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
 .pome-add:active,.pome-btn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .pome-stage{position:absolute;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:calc(64px + env(safe-area-inset-top,0px));bottom:env(safe-area-inset-bottom,0px);background:#192e38}
 .pome-frame{display:block;border:0;width:100%;height:100%}
+/* ゲームが 出ない とき（電波なし・とどかない）の ひとこと（2026-12-01 診断 P-3）。iframe の 上に かさねる */
+.pome-off{position:absolute;inset:0;margin:0;box-sizing:border-box;display:grid;place-items:center;padding:20px;background:#192e38;color:#F3EEDD;text-align:center;font-weight:700;font-size:15px;line-height:1.8}
 .pome-x2{display:none;position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
 @media (orientation:landscape){
   .pome-bar{display:none}
@@ -1706,6 +1711,9 @@ const DECOR_CATS = [['wall','かべがみ'],['floor','ゆか'],['rug','ラグ'],
 const ROOM_DEFAULT = { wall:'mint_dots', floor:'wood_light', rug:'blue', bed:'pink', view:'sky', season:true };
 /* ===== color utils ===== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* 外から 来た 値を 数に（数・文字・真偽・null だけ。オブジェクトや 配列は NaN）。Number(v) は {"toString":1} の ような 値で 例外を 出す ため
+   （2026-12-01 診断 D-5・D-6。セーブ・サーバーへの 入力・ルールで つかう） */
+const numOf = v => (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null) ? Number(v) : NaN;
 /* 表（BREED_BY_ID・WEAR_BY_ID など）の 知っている ID か。WEAR_BY_ID[id] の「あるか」だけだと constructor・__proto__ や 配列 ["id"] も通るため（診断 1-7）。
    Object.hasOwn と同じ意味で、古い iPhone でも動く書き方 */
 const hasId = (t, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id);
@@ -3322,7 +3330,7 @@ const Rules = {
   puzzle(st, p, ev){
     const z = st.puzzle || (st.puzzle = { games:0, clears:0, best:0, n:0, day:null });
     const seed = Puzzle.seed(st);
-    if (Number(p.seed) !== seed) return { ok:false, why:'stale' };
+    if (numOf(p.seed) !== seed) return { ok:false, why:'stale' };
     const g = Puzzle.replay(seed, p.moves);
     if (!g || !g.end) return { ok:false, why:'bad' };
     this.decay(st);
@@ -3357,11 +3365,11 @@ const Rules = {
     const c = typeof p.course === 'string' && hasId(RUN.courses, p.course) ? p.course : null;
     if (!c) return { ok:false, why:'course' };
     const C = RUN.courses[c];
-    let ms = Number(p.ms);
+    let ms = numOf(p.ms);
     if (!Number.isFinite(ms) || ms <= 0) return { ok:false, why:'bad' };
     ms = Math.round(clamp(ms, C.min, RUN.maxMs));
-    const misses = Math.floor(clamp(Number(p.misses) || 0, 0, 999));
-    const rank = Math.floor(Number(p.rank));
+    const misses = Math.floor(clamp(numOf(p.misses) || 0, 0, 999));
+    const rank = Math.floor(numOf(p.rank));
     const z = st.run || (st.run = { games:0, clears:0, n:0, day:null, best:{} });
     if (!z.best || typeof z.best !== 'object' || Array.isArray(z.best)) z.best = {};
     this.decay(st);
@@ -3402,7 +3410,7 @@ const Rules = {
       case 'treat': r = this.treat(st, p, ev); break;
       case 'play': r = this.play(st, p, ev); break;
       case 'pet': {
-        const n = Math.max(0, Math.min(60, Math.floor(Number(p.n) || 0)));
+        const n = Math.max(0, Math.min(60, Math.floor(numOf(p.n) || 0)));
         for (let i = 0; i < n; i++) this.stroke(st, ctx.budget, ev);
         if (p.end !== false && n) this.strokeEnd(st);
         r = { ok:true, n };
@@ -3497,7 +3505,14 @@ const Persist = {
   checking:false,   /* Claude版：クラウドの セーブを たしかめている あいだ（はじめての画面に「たしかめています」。診断 3-7） */
   base:null,   /* `updated` of the save this device opened with: opening the app bumps S.updated, this does not */
   readSave(t){
-    try { const v = t ? JSON.parse(t) : null; return v && typeof v === 'object' && v.pet && typeof v.pet === 'object' ? v : null; }
+    try {
+      const v = t ? JSON.parse(t) : null;
+      if (!(v && typeof v === 'object' && v.pet && typeof v.pet === 'object')) return null;
+      /* セーブの 移行（ensureState）が 例外を 出す 形は「読めなかった セーブ」と 同じ あつかいに（もとの 文字は broken に のこり、ひかえから もどす。
+         ためしは 写しで。2026-12-01 診断 D-6） */
+      ensureState(JSON.parse(t));
+      return v;
+    }
     catch(e){ return null; }
   },
   /* the save on this device; if it cannot be read, it is kept aside and the backup is used instead */
@@ -3505,11 +3520,11 @@ const Persist = {
     let raw = null;
     try { raw = localStorage.getItem(STORE_KEY); } catch(e){ return null; }
     const v = this.readSave(raw);
-    if (v){ this.base = Number(v.updated) || 0; return v; }
+    if (v){ this.base = numOf(v.updated) || 0; return v; }
     if (raw != null){ try { localStorage.setItem(BROKEN_KEY, raw); } catch(e){} }
     let b = null;
     try { b = this.readSave(localStorage.getItem(BACKUP_KEY)); } catch(e){}
-    if (b) this.restored = this.base = Number(b.updated) || 0;
+    if (b) this.restored = this.base = numOf(b.updated) || 0;
     return b;
   },
   /* once a day, before the first save, the last good save is copied aside */
@@ -3816,14 +3831,14 @@ const Pet = {
     setTimeout(() => { if (tok === this.ttok) this.el.classList.remove('turning'); }, 330);
   },
   /* しぐさ（GESTURE の id）が いま できるか。おせわ・げいの とちゅう・ほかの しぐさの とちゅう・合わない 体勢や 種類・ねている（calm で ない もの）・
-     パズルや ランの ページを ひらいている（うしろでは 見えない）・うごきを へらす 設定 の ときは できない */
+     パズルや ラン・ぼうけんの ページを ひらいている（うしろでは 見えない）・うごきを へらす 設定 の ときは できない */
   canGesture(id){
     const g = hasId(GESTURE, id) ? GESTURE[id] : null;
     if (!g || !S || this.busy || this.gest) return false;
     if (g.sp && g.sp !== 'both' && g.sp !== (S.pet.species === 'cat' ? 'cat' : 'dog')) return false;
     if (this.sleeping && !g.calm) return false;
     if (g.poses && g.poses.indexOf(this.pose) < 0) return false;
-    if (PuzzleUI.page || document.documentElement.classList.contains('run-open')) return false;
+    if (PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className)) return false;
     if (calmMotion()) return false;
     return true;
   },
@@ -4043,8 +4058,8 @@ function idlePick(){
 }
 async function idleStep(){
   if (!S || Pet.busy || dragging || document.hidden || Pet.rub) return idleTick();
-  /* パズル・ランの ページの うしろでは なにも しない（見えない。電池の ため） */
-  if (PuzzleUI.page || document.documentElement.classList.contains('run-open')) return idleTick();
+  /* パズル・ラン・ぼうけんの ページの うしろでは なにも しない（見えない。電池の ため。ぼうけんは 2026-12-01 診断 P-4） */
+  if (PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className)) return idleTick();
   const night = stage.dataset.tod === 'night';
   if (Pet.sleeping){
     if (!night && Math.random() < .35){ Pet.wake(); Pet.say(pick(['ふぁ〜あ','よくねた〜'])); }
@@ -4869,7 +4884,8 @@ const isCat = () => S && S.pet.species === 'cat';
    正規表現の うしろ読みは 古い iPhone で 動かないので、1文字ずつ見る */
 function cleanText(v, max){
   const out = [];
-  for (const ch of String(v == null ? '' : v)){
+  /* 文字（と 数・真偽）だけ 読む。オブジェクトや 配列は 空（String(v) は {"toString":1} で 例外を 出す。2026-12-01 診断 D-6） */
+  for (const ch of (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')){
     const c = ch.codePointAt(0);
     if (c < 0x20 || (c >= 0x7f && c < 0xa0) || c === 0x2028 || c === 0x2029 || (c >= 0xd800 && c <= 0xdfff)) continue;
     if (out.push(ch) >= max) break;
@@ -4882,7 +4898,7 @@ function ensureState(st){
   if (!st) return st;
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   /* numbers and text that reach the screen are coerced here, whatever the source (this browser, the cloud copy, a move code) */
-  const num = (v, d, lo, hi) => { v = Number(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
+  const num = (v, d, lo, hi) => { v = numOf(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
   if (obj(st.pet)){
     const p = st.pet;
     /* 種類（dog・cat）・品種・みため・きせかえも そろえる。端末の セーブが こわれて 種類が 犬・猫で なくなると、
@@ -4902,7 +4918,7 @@ function ensureState(st){
       w[k] = hasId(WEAR_BY_ID, v) && WEAR_BY_ID[v].slot === k ? v : null;
     }
     p.wear = w;
-    p.name = cleanText(typeof p.name === 'string' ? p.name : (p.name || 'うちのこ'), 10) || 'うちのこ';
+    p.name = cleanText(p.name || 'うちのこ', 10) || 'うちのこ';
     p.colorName = typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '';
     p.photo = safePhoto(p.photo);
   }
@@ -6275,8 +6291,9 @@ const RunUI = {
 }
 /* ===== ポメと風の帰り道：ホーム画面版だけ（2026-12-01） =====
  * build.sh の POME_HOME=1 の とき js_features.js（と js_run.js）の すぐあとに 入る。Claude版・LINE版には 入らない。
- * ゲームは よそで 作られた キット（仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ を そのまま 置いた ルートの games/pome/
- * （手で 直さない。たしかめは python3 tools/pome_check.py）。ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
+ * ゲームは 移植キット（オーナーが AI で 作った もの。仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ が もとの ルートの games/pome/
+ * （2026-12-01 から うちのこ日和で 直している＝直した ぶんは tools/pome/CHANGES.md。たしかめは python3 tools/pome_check.py）。
+ * ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
  * - 「あそぶ」の シートに 4つめ「ぼうけん」（openPlay を 包む）。クリアした コースの 数は、ゲームが 端末に 書く 記録
  *   （pome.courses・pome.clear.<id>）を 読むだけ（書かない・消さない）。
  * - ひらくと ページごと うつる #pomePage（パズル・ランと 同じ 重なり 45。うしろの #app は inert）。中は 独立した iframe 1つ
@@ -6287,12 +6304,14 @@ const RunUI = {
  *   いちばん上で 固定（html.pome-open の body を fixed）・回転の あとに スクロールを 0 に もどして iframe を はかりなおさせる・
  *   iframe の 親に transform を つけない（入ってくる アニメは うすさだけ）。
  * - うちのこ日和の セーブ S には なにも 書かない・ほうびも ない。とじると iframe ごと 取りはずす（とちゅうの コースは おわる。クリアは のこる）。
- *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。 */
+ *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。
+ * - 2026-12-01 診断：電波が ない ときは ひらかずに ひとこと・ひらいても ゲームが 出ない ときは 画面に 文（P-3）。カードが 画面より 高い ときは
+ *   指で スクロール できる（P-2）。ひらいている あいだ うしろの おへやの うごきは とまる（P-4。js_app.js・head.html）。 */
 const POME_DIR = 'games/pome/';
 const POME_IDS = Array.from({ length:32 }, (_, i) => `${(i >> 2) + 1}-${(i & 3) + 1}`);   /* 1-1 〜 8-4（ゲームの コースID） */
 const POME_ICON = '<path d="M2.5 21h19" stroke="#7CC28F" stroke-width="2" stroke-linecap="round"/><path d="M5.5 11.5L12 6l6.5 5.5V20h-13z" fill="#F6E3BE"/><path d="M2.6 11.6L12 3.6l9.4 8-1.5 1.7L12 6.6l-7.9 6.7z" fill="#3E7CC9"/><rect x="10.1" y="14.4" width="3.8" height="5.6" rx="1.2" fill="#B97A3C"/><path d="M19.6 2.2c2.2.1 2.6 2.4 1.2 4.2-1.2 1.4-3.2 1.5-4 .5.3-2.2 1-4.8 2.8-4.7z" fill="#F0A04B"/>';
 const PomeUI = {
-  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null,
+  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null, offT:null,
   /* クリアした コースの 数（ゲームの 読み方と 同じ：一覧の 配列と 面ごとの しるしを あわせる。知らない ID・こわれた 値は 数えない） */
   clears(){
     const read = k => { try { return JSON.parse(localStorage.getItem('pome.' + k)); } catch(e){ return null; } };
@@ -6317,6 +6336,8 @@ const PomeUI = {
   open(){
     if (!S || Pet.busy || this.page || PuzzleUI.page || (typeof RunUI !== 'undefined' && RunUI.page)) return;
     closeSheet();
+    /* 電波が ない ときは ひらかない（ゲームは とっておかない＝まっくらに なる。2026-12-01 診断 P-3） */
+    if (navigator.onLine === false){ toast('ぼうけんは ネットに つないで あそんでね'); return; }
     this.back = document.activeElement;
     this.before = this.clears();
     /* うしろの ページを いちばん上で とめる（iPhone で 親の ページが ずれていると、iframe の 中の タップの 位置が ずれる。2026-12-01 オーナーの 実機。
@@ -6340,13 +6361,16 @@ const PomeUI = {
     page.querySelector('[data-p="add"]').addEventListener('click', () => this.add());
     const frame = page.querySelector('iframe');
     frame.addEventListener('load', () => this.watch(frame));
+    /* 10秒 たっても ゲームが 出ない ときも 文を 出す（とちゅうで 電波が きれた など） */
+    this.offT = setTimeout(() => { if (this.page === page && !this.obs) this.off(true); }, 10000);
     /* ページを うごかさない（ゲームの 指は iframe の 中なので ここには こない。ボタン・リンク・URL の 欄と、あふれた カードの スクロールは そのまま） */
     const still = e => {
       if (!e.cancelable) return;
       const t = e.target;
       if (e.type === 'touchstart' && t.closest && t.closest('button,a,input')) return;
+      /* 画面より 高い カード（よこむき）は 指で スクロール できる ように、はじめの touchstart も とめない（2026-12-01 診断 P-2） */
       const c = t.closest && t.closest('.pome-card');
-      if (e.type === 'touchmove' && c && c.scrollHeight > c.clientHeight + 1) return;
+      if (c && c.scrollHeight > c.clientHeight + 1) return;
       e.preventDefault();
     };
     page.addEventListener('touchstart', still, { passive:false });
@@ -6393,11 +6417,20 @@ const PomeUI = {
     let doc = null;
     try { doc = frame.contentDocument; } catch(e){}
     const home = doc && doc.getElementById('home'), end = doc && doc.getElementById('ending');
-    if (!home || !end){ page.classList.add('at-title'); return; }
+    if (!home || !end){ page.classList.add('at-title'); this.off(true); return; }
+    this.off(false);
     const upd = () => page.classList.toggle('at-title', !home.hidden || !end.hidden);
     this.obs = new MutationObserver(upd);
     for (const el of [home, end]) this.obs.observe(el, { attributes:true, attributeFilter:['hidden'] });
     upd();
+  },
+  /* ゲームが 出ない とき（電波なし・とどかない）：まっくらの かわりに ひとこと（2026-12-01 診断 P-3）。出たら けす */
+  off(on){
+    const st = this.page && this.page.querySelector('.pome-stage');
+    if (!st) return;
+    const el = st.querySelector('.pome-off');
+    if (!on){ if (el) el.remove(); return; }
+    if (!el) st.insertAdjacentHTML('beforeend', '<p class="pome-off" role="status">ゲームを ひらけなかったよ。<br>ネットに つないで、<br>もういちど ひらいてね。</p>');
   },
   /* ホーム画面の アプリとして ひらいているか（iPhone の navigator.standalone・Android の display-mode）。アプリの 中では 新しい タブが ひらけず、
      「ひとりで ひらく」は 同じ 画面で ゲームに うつって もどれなく なる（2026-12-01 オーナーの 実機）ので 出さない。ためしで 上書きできる */
@@ -6447,7 +6480,7 @@ const PomeUI = {
     this.page = null;
     if (this.obs){ this.obs.disconnect(); this.obs = null; }
     document.removeEventListener('keydown', this.onKey, true);
-    clearTimeout(this.sizeT);
+    clearTimeout(this.sizeT); clearTimeout(this.offT);
     removeEventListener('resize', this.onSize);
     removeEventListener('orientationchange', this.onSize);
     if (window.visualViewport) visualViewport.removeEventListener('resize', this.onSize);

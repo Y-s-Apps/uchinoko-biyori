@@ -166,6 +166,35 @@ console.log('こわれたセーブ（診断 2-1・1-7）');
   let threw = null;
   try { ev = []; Rules.act(fixed, 'open', {}, { away:0 }); Rules.act(fixed, 'feed', {}, {}); Rules.act(fixed, 'treat', { id:'bolo' }, {}); Rules.ensureDaily(fixed); } catch(e){ threw = String(e); }
   ok(!threw, 'こわれていた セーブでも ルールが 止まらない', threw);
+  /* 2026-12-01 診断 D-5・D-6：数字や 名前の ところが {"toString":1}（文字にも 数にも できない 値）でも 例外を 出さない。
+     ひとつずつ 入れかえて ensureState → ルール → JSON に できる ことを 見る */
+  {
+    const base = child(900);
+    for (const [t, p] of [['open', {}], ['feed', {}], ['pet', { n:5 }], ['trick', { id:'sit' }]]) act(base, t, p);
+    base.run = { games:1, clears:1, n:1, day:jst(T), best:{} };
+    const paths = [];
+    (function walk(o, p){ if (p.length) paths.push(p); if (o && typeof o === 'object') for (const k of Object.keys(o)) walk(o[k], p.concat(k)); })(base, []);
+    const nasty = [{ toString:1 }, [{ toString:1 }], { valueOf:1, toString:1 }];
+    const threw = [];
+    for (const p of paths) for (const n of nasty){
+      const c = JSON.parse(JSON.stringify(base));
+      let o = c; for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
+      o[p[p.length - 1]] = JSON.parse(JSON.stringify(n));
+      try { const f = ensureState(c); if (f && f.pet){ Rules.act(f, 'open', {}, { away:0, budget }); Rules.act(f, 'feed', {}, { away:0, budget }); Rules.reqLeft(f); } JSON.stringify(f); }
+      catch(e){ threw.push(p.join('.') + ' ' + String(e).slice(0, 60)); }
+    }
+    ok(paths.length > 100 && !threw.length, `セーブの どこが {"toString":1} でも 止まらない（${paths.length} か所 × 3）`, threw.slice(0, 5));
+    const odd = ensureState(Object.assign(JSON.parse(JSON.stringify(base)), { stats:{ full:{ toString:1 }, mood:null, love:'120' }, last:[{ toString:1 }] }));
+    ok(odd.stats.full === 70 && odd.stats.mood === 0 && odd.stats.love === 120 && odd.last === T, '数に できない 値は 既定に（null は 0・文字の 数は 数＝いままでと 同じ）', odd.stats);
+    const thrown = [];
+    for (const type of ['open', 'feed', 'treat', 'pet', 'play', 'trick', 'dress', 'room', 'season', 'puzzle', 'run'])
+      for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank'])
+        for (const n of nasty){
+          try { Rules.act(JSON.parse(JSON.stringify(base)), type, { id:'sit', course:'park', seed:5, moves:[], [k]:JSON.parse(JSON.stringify(n)) }, { away:0, budget }); }
+          catch(e){ thrown.push(type + '.' + k + ' ' + String(e).slice(0, 50)); }
+        }
+    ok(!thrown.length, 'おせわの 入力が {"toString":1} でも ルールが 止まらない', thrown.slice(0, 5));
+  }
   const cat = ensureState({ v:1, pet:{ name:'ねこ', species:'?', breedId:'?', look:{ species:'cat', breedId:'mix_cat' } }, stats:{}, counts:{} });
   ok(cat.pet.species === 'cat' && cat.pet.look.species === 'cat', '種類が こわれても みための 種類（ねこ）を つかう', cat.pet);
   const old = ensureState({ v:1, pet:{ name:'むかし', species:'dog', breedId:'shiba', acc:'bandana' }, stats:{}, counts:{} });

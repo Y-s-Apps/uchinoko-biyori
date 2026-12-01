@@ -804,6 +804,69 @@ async def pome_checks(page, snap, errors, args):
         open: document.documentElement.classList.contains('pome-open'), focus: document.activeElement && document.activeElement.id })""")
     if gone['page'] or gone['inert'] or gone['open'] or gone['focus'] != 'actPlay':
         errors.append(f'ぼうけんの ページが とじません：{gone}')
+    # ---- 2026-12-01 診断 P-4：ひらいている あいだ、うしろの おへやは とまる（しぐさ・ひまな ときの 行動・天気の もようの アニメ）。とじると うごく ----
+    PLAY = """() => { const w = document.querySelector('#weather'), prev = w.className; w.className = 'weather w-snow';
+        const st = getComputedStyle(w).animationPlayState; w.className = prev;
+        return { weather: st, gesture: Object.keys(GESTURE).some(id => Pet.canGesture(id)) }; }"""
+    await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(400)
+    behind = await page.evaluate(PLAY)
+    await page.evaluate('PomeUI.close()'); await page.wait_for_timeout(300)
+    after = await page.evaluate(PLAY)
+    # パズルの うしろも 同じ（天気の アニメ。3つの 版）
+    await page.evaluate('PuzzleUI.open()'); await page.wait_for_timeout(500)
+    pz = await page.evaluate(PLAY)
+    await page.evaluate('PuzzleUI.close()'); await page.wait_for_timeout(400)
+    print('ぼうけんの うしろの おへや（P-4）：', {'ぼうけん': behind, 'とじた あと': after, 'パズル': pz})
+    if behind['weather'] != 'paused' or behind['gesture'] or after['weather'] != 'running' or pz['weather'] != 'paused' or pz['gesture']:
+        errors.append(f'ぼうけん・パズルの うしろで おへやが とまりません（P-4）：{behind} {after} {pz}')
+    # ---- 診断 P-2：カードを 出した まま よこむき（667×375）。カードが 画面より 高くても、指で スクロールして「とじる」に とどく ----
+    size = page.viewport_size
+    ctx = page.context
+    await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(300)
+    await page.evaluate('PomeUI.add()'); await page.wait_for_timeout(200)
+    await page.set_viewport_size({'width': 667, 'height': 375}); await page.wait_for_timeout(600)
+    CARD = """() => { const c = document.querySelector('.pome-card'), b = c.querySelector('[data-a="ok"]').getBoundingClientRect(), r = c.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, Math.max(0, Math.min(innerHeight - 1, b.top + b.height / 2)));
+        return { sh: c.scrollHeight, ch: c.clientHeight, top: Math.round(c.scrollTop), x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 40),
+                 okIn: b.top >= 0 && b.bottom <= innerHeight, okHit: !!(hit && hit.closest('[data-a="ok"]')) }; }"""
+    c0 = await page.evaluate(CARD)
+    cdp = await ctx.new_cdp_session(page)
+    for _ in range(3):
+        await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': c0['x'], 'y': c0['y'] + 200}]})
+        for i in range(1, 9):
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': c0['x'], 'y': c0['y'] + 200 - 25 * i}]}); await page.wait_for_timeout(16)
+        await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); await page.wait_for_timeout(350)
+    c1 = await page.evaluate(CARD)
+    await snap('pome_add_landscape')
+    print('ぼうけんの カード（よこむき 667×375。P-2）：', c0, '→', c1)
+    if not (c0['sh'] > c0['ch'] and not c0['okIn'] and c1['top'] > 0 and c1['okIn'] and c1['okHit']):
+        errors.append(f'よこむきで ぼうけんの カードの「とじる」に とどきません（P-2）：{c0} → {c1}')
+    await page.evaluate('PomeUI.close()')
+    await page.set_viewport_size(size); await page.wait_for_timeout(500)
+    # ---- 診断 P-3：電波が ない ときは ひらかずに ひとこと。ひらいても ゲームが 出ない ときは 画面に 文 ----
+    await ctx.set_offline(True)
+    await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(300)
+    off = await page.evaluate("() => ({ page: !!document.querySelector('#pomePage'), toast: document.querySelector('#toast').textContent, show: document.querySelector('#toast').classList.contains('show') })")
+    await snap('pome_offline_toast')
+    await ctx.set_offline(False)
+    if off['page'] or not off['show'] or 'ネットに つないで' not in off['toast']:
+        errors.append(f'電波が ない ときの ぼうけんが ちがいます（P-3）：{off}')
+    await page.wait_for_timeout(2700)
+
+    async def no_game(route):   # とどかない まね（abort だと ブラウザの エラーの ページに ためしの init script が 入って sessionStorage の 例外に なるので、404 の ページで）
+        await route.fulfill(status=404, content_type='text/html', body='<!doctype html><title>404</title>not found')
+    await page.route('**/games/pome/**', no_game)
+    await page.evaluate('PomeUI.open()')
+    shown = await poll(page, "!!document.querySelector('#pomePage .pome-off')", 13000)
+    await page.wait_for_timeout(200)
+    await snap('pome_off')
+    msg = await page.evaluate("""() => { const e = document.querySelector('#pomePage .pome-off'), x = document.querySelector('#pomePage .pome-bar [data-p="x"]').getBoundingClientRect();
+        return { text: e ? e.textContent : null, xHit: !!document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2).closest('[data-p="x"]') }; }""")
+    await page.unroute('**/games/pome/**', no_game)
+    print('ぼうけんが ひらけない とき（P-3）：', off, msg)
+    if not (shown and msg['text'] and 'ネットに つないで' in msg['text'] and msg['xHit']):
+        errors.append(f'ゲームが 出ない ときの 文が ありません（P-3）：{msg}')
+    await page.evaluate('PomeUI.close()'); await page.wait_for_timeout(300)
 
 
 async def run_checks(page, ctx, snap, errors, args, port):

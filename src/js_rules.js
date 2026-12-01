@@ -578,7 +578,7 @@ const Rules = {
   puzzle(st, p, ev){
     const z = st.puzzle || (st.puzzle = { games:0, clears:0, best:0, n:0, day:null });
     const seed = Puzzle.seed(st);
-    if (Number(p.seed) !== seed) return { ok:false, why:'stale' };
+    if (numOf(p.seed) !== seed) return { ok:false, why:'stale' };
     const g = Puzzle.replay(seed, p.moves);
     if (!g || !g.end) return { ok:false, why:'bad' };
     this.decay(st);
@@ -613,11 +613,11 @@ const Rules = {
     const c = typeof p.course === 'string' && hasId(RUN.courses, p.course) ? p.course : null;
     if (!c) return { ok:false, why:'course' };
     const C = RUN.courses[c];
-    let ms = Number(p.ms);
+    let ms = numOf(p.ms);
     if (!Number.isFinite(ms) || ms <= 0) return { ok:false, why:'bad' };
     ms = Math.round(clamp(ms, C.min, RUN.maxMs));
-    const misses = Math.floor(clamp(Number(p.misses) || 0, 0, 999));
-    const rank = Math.floor(Number(p.rank));
+    const misses = Math.floor(clamp(numOf(p.misses) || 0, 0, 999));
+    const rank = Math.floor(numOf(p.rank));
     const z = st.run || (st.run = { games:0, clears:0, n:0, day:null, best:{} });
     if (!z.best || typeof z.best !== 'object' || Array.isArray(z.best)) z.best = {};
     this.decay(st);
@@ -658,7 +658,7 @@ const Rules = {
       case 'treat': r = this.treat(st, p, ev); break;
       case 'play': r = this.play(st, p, ev); break;
       case 'pet': {
-        const n = Math.max(0, Math.min(60, Math.floor(Number(p.n) || 0)));
+        const n = Math.max(0, Math.min(60, Math.floor(numOf(p.n) || 0)));
         for (let i = 0; i < n; i++) this.stroke(st, ctx.budget, ev);
         if (p.end !== false && n) this.strokeEnd(st);
         r = { ok:true, n };

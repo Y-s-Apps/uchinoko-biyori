@@ -425,6 +425,9 @@ const ROOM_DEFAULT = { wall:'mint_dots', floor:'wood_light', rug:'blue', bed:'pi
 /* ---- src/js_pet.js（絵の 関数より 前まで） ---- */
 /* ===== color utils ===== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* 外から 来た 値を 数に（数・文字・真偽・null だけ。オブジェクトや 配列は NaN）。Number(v) は {"toString":1} の ような 値で 例外を 出す ため
+   （2026-12-01 診断 D-5・D-6。セーブ・サーバーへの 入力・ルールで つかう） */
+const numOf = v => (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null) ? Number(v) : NaN;
 /* 表（BREED_BY_ID・WEAR_BY_ID など）の 知っている ID か。WEAR_BY_ID[id] の「あるか」だけだと constructor・__proto__ や 配列 ["id"] も通るため（診断 1-7）。
    Object.hasOwn と同じ意味で、古い iPhone でも動く書き方 */
 const hasId = (t, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id);
@@ -1057,7 +1060,7 @@ const Rules = {
   puzzle(st, p, ev){
     const z = st.puzzle || (st.puzzle = { games:0, clears:0, best:0, n:0, day:null });
     const seed = Puzzle.seed(st);
-    if (Number(p.seed) !== seed) return { ok:false, why:'stale' };
+    if (numOf(p.seed) !== seed) return { ok:false, why:'stale' };
     const g = Puzzle.replay(seed, p.moves);
     if (!g || !g.end) return { ok:false, why:'bad' };
     this.decay(st);
@@ -1092,11 +1095,11 @@ const Rules = {
     const c = typeof p.course === 'string' && hasId(RUN.courses, p.course) ? p.course : null;
     if (!c) return { ok:false, why:'course' };
     const C = RUN.courses[c];
-    let ms = Number(p.ms);
+    let ms = numOf(p.ms);
     if (!Number.isFinite(ms) || ms <= 0) return { ok:false, why:'bad' };
     ms = Math.round(clamp(ms, C.min, RUN.maxMs));
-    const misses = Math.floor(clamp(Number(p.misses) || 0, 0, 999));
-    const rank = Math.floor(Number(p.rank));
+    const misses = Math.floor(clamp(numOf(p.misses) || 0, 0, 999));
+    const rank = Math.floor(numOf(p.rank));
     const z = st.run || (st.run = { games:0, clears:0, n:0, day:null, best:{} });
     if (!z.best || typeof z.best !== 'object' || Array.isArray(z.best)) z.best = {};
     this.decay(st);
@@ -1137,7 +1140,7 @@ const Rules = {
       case 'treat': r = this.treat(st, p, ev); break;
       case 'play': r = this.play(st, p, ev); break;
       case 'pet': {
-        const n = Math.max(0, Math.min(60, Math.floor(Number(p.n) || 0)));
+        const n = Math.max(0, Math.min(60, Math.floor(numOf(p.n) || 0)));
         for (let i = 0; i < n; i++) this.stroke(st, ctx.budget, ev);
         if (p.end !== false && n) this.strokeEnd(st);
         r = { ok:true, n };
@@ -1203,7 +1206,8 @@ function decodeMovePayload(b64){
 /* ---- src/js_features.js（cleanText, ensureState, carryExtras） ---- */
 function cleanText(v, max){
   const out = [];
-  for (const ch of String(v == null ? '' : v)){
+  /* 文字（と 数・真偽）だけ 読む。オブジェクトや 配列は 空（String(v) は {"toString":1} で 例外を 出す。2026-12-01 診断 D-6） */
+  for (const ch of (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')){
     const c = ch.codePointAt(0);
     if (c < 0x20 || (c >= 0x7f && c < 0xa0) || c === 0x2028 || c === 0x2029 || (c >= 0xd800 && c <= 0xdfff)) continue;
     if (out.push(ch) >= max) break;
@@ -1214,7 +1218,7 @@ function ensureState(st){
   if (!st) return st;
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   /* numbers and text that reach the screen are coerced here, whatever the source (this browser, the cloud copy, a move code) */
-  const num = (v, d, lo, hi) => { v = Number(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
+  const num = (v, d, lo, hi) => { v = numOf(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
   if (obj(st.pet)){
     const p = st.pet;
     /* 種類（dog・cat）・品種・みため・きせかえも そろえる。端末の セーブが こわれて 種類が 犬・猫で なくなると、
@@ -1234,7 +1238,7 @@ function ensureState(st){
       w[k] = hasId(WEAR_BY_ID, v) && WEAR_BY_ID[v].slot === k ? v : null;
     }
     p.wear = w;
-    p.name = cleanText(typeof p.name === 'string' ? p.name : (p.name || 'うちのこ'), 10) || 'うちのこ';
+    p.name = cleanText(p.name || 'うちのこ', 10) || 'うちのこ';
     p.colorName = typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '';
     p.photo = safePhoto(p.photo);
   }

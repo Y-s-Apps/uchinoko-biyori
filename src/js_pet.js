@@ -1,5 +1,8 @@
 /* ===== color utils ===== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* 外から 来た 値を 数に（数・文字・真偽・null だけ。オブジェクトや 配列は NaN）。Number(v) は {"toString":1} の ような 値で 例外を 出す ため
+   （2026-12-01 診断 D-5・D-6。セーブ・サーバーへの 入力・ルールで つかう） */
+const numOf = v => (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null) ? Number(v) : NaN;
 /* 表（BREED_BY_ID・WEAR_BY_ID など）の 知っている ID か。WEAR_BY_ID[id] の「あるか」だけだと constructor・__proto__ や 配列 ["id"] も通るため（診断 1-7）。
    Object.hasOwn と同じ意味で、古い iPhone でも動く書き方 */
 const hasId = (t, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id);

@@ -7,9 +7,11 @@ import {pathToFileURL} from 'node:url';
 import {courses,tuning} from '../../games/pome/courses.js';
 import {advance,newRun} from '../../games/pome/physics.js';
 function clone(p){return {...p,keeper:p.keeper?{...p.keeper}:null,collapseAt:p.collapseAt.slice(),picked:new Set(p.picked),surfaces:p.surfaces.slice(),enemies:p.enemies.map(e=>({...e}))}}
-export function solve(course,width,frames,dirs){
- let layer=[{p:newRun(course),parent:null,j:false,changes:0}],best=0;
- for(let depth=0,max=Math.ceil(60/(frames*tuning.step));depth<max;depth++){
+// opt（w6_hardness.mjs が つかう）：start＝とちゅうの 場面から・done(p)＝ゴールの かわりの おわり・limit＝秒
+export function solve(course,width,frames,dirs,opt={}){
+ const done=opt.done||(p=>p.finished);
+ let layer=[{p:opt.start||newRun(course),parent:null,j:false,changes:0}],best=0;
+ for(let depth=0,max=Math.ceil((opt.limit||60)/(frames*tuning.step));depth<max;depth++){
    const buckets=new Map();
    for(const prev of layer){
      for(const d of (prev.p.keeper?.active&&prev.p.keeper.hp?dirs.duel:dirs.run))for(const j of [false,true]){
@@ -17,12 +19,12 @@ export function solve(course,width,frames,dirs){
        for(let i=0;i<frames;i++){
          const ev=advance(p,{direction:d,jump:j,pressed:j&&!prev.j&&i===0},tuning.step);
          if(ev.includes('bump')||ev.includes('return')){safe=false;break}
-         if(p.finished)break;
+         if(done(p))break;
        }
        if(!safe)continue;
        best=Math.max(best,p.x);
        const node={p,parent:prev,d,j,changes:prev.changes+(j!==prev.j?1:0)+(d!==prev.d?.3:0)};
-       if(p.finished){
+       if(done(p)){
          const actions=[];let cur=node;
          while(cur.parent){actions.push([cur.d,+cur.j]);cur=cur.parent}
          return {frames,actions:actions.reverse(),seconds:+p.time.toFixed(2)};

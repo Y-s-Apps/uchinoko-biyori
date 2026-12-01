@@ -1,7 +1,8 @@
 /* ===== ポメと風の帰り道：ホーム画面版だけ（2026-12-01） =====
  * build.sh の POME_HOME=1 の とき js_features.js（と js_run.js）の すぐあとに 入る。Claude版・LINE版には 入らない。
- * ゲームは よそで 作られた キット（仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ を そのまま 置いた ルートの games/pome/
- * （手で 直さない。たしかめは python3 tools/pome_check.py）。ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
+ * ゲームは 移植キット（オーナーが AI で 作った もの。仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ が もとの ルートの games/pome/
+ * （2026-12-01 から うちのこ日和で 直している＝直した ぶんは tools/pome/CHANGES.md。たしかめは python3 tools/pome_check.py）。
+ * ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
  * - 「あそぶ」の シートに 4つめ「ぼうけん」（openPlay を 包む）。クリアした コースの 数は、ゲームが 端末に 書く 記録
  *   （pome.courses・pome.clear.<id>）を 読むだけ（書かない・消さない）。
  * - ひらくと ページごと うつる #pomePage（パズル・ランと 同じ 重なり 45。うしろの #app は inert）。中は 独立した iframe 1つ
@@ -12,12 +13,14 @@
  *   いちばん上で 固定（html.pome-open の body を fixed）・回転の あとに スクロールを 0 に もどして iframe を はかりなおさせる・
  *   iframe の 親に transform を つけない（入ってくる アニメは うすさだけ）。
  * - うちのこ日和の セーブ S には なにも 書かない・ほうびも ない。とじると iframe ごと 取りはずす（とちゅうの コースは おわる。クリアは のこる）。
- *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。 */
+ *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。
+ * - 2026-12-01 診断：電波が ない ときは ひらかずに ひとこと・ひらいても ゲームが 出ない ときは 画面に 文（P-3）。カードが 画面より 高い ときは
+ *   指で スクロール できる（P-2）。ひらいている あいだ うしろの おへやの うごきは とまる（P-4。js_app.js・head.html）。 */
 const POME_DIR = 'games/pome/';
 const POME_IDS = Array.from({ length:32 }, (_, i) => `${(i >> 2) + 1}-${(i & 3) + 1}`);   /* 1-1 〜 8-4（ゲームの コースID） */
 const POME_ICON = '<path d="M2.5 21h19" stroke="#7CC28F" stroke-width="2" stroke-linecap="round"/><path d="M5.5 11.5L12 6l6.5 5.5V20h-13z" fill="#F6E3BE"/><path d="M2.6 11.6L12 3.6l9.4 8-1.5 1.7L12 6.6l-7.9 6.7z" fill="#3E7CC9"/><rect x="10.1" y="14.4" width="3.8" height="5.6" rx="1.2" fill="#B97A3C"/><path d="M19.6 2.2c2.2.1 2.6 2.4 1.2 4.2-1.2 1.4-3.2 1.5-4 .5.3-2.2 1-4.8 2.8-4.7z" fill="#F0A04B"/>';
 const PomeUI = {
-  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null,
+  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null, offT:null,
   /* クリアした コースの 数（ゲームの 読み方と 同じ：一覧の 配列と 面ごとの しるしを あわせる。知らない ID・こわれた 値は 数えない） */
   clears(){
     const read = k => { try { return JSON.parse(localStorage.getItem('pome.' + k)); } catch(e){ return null; } };
@@ -42,6 +45,8 @@ const PomeUI = {
   open(){
     if (!S || Pet.busy || this.page || PuzzleUI.page || (typeof RunUI !== 'undefined' && RunUI.page)) return;
     closeSheet();
+    /* 電波が ない ときは ひらかない（ゲームは とっておかない＝まっくらに なる。2026-12-01 診断 P-3） */
+    if (navigator.onLine === false){ toast('ぼうけんは ネットに つないで あそんでね'); return; }
     this.back = document.activeElement;
     this.before = this.clears();
     /* うしろの ページを いちばん上で とめる（iPhone で 親の ページが ずれていると、iframe の 中の タップの 位置が ずれる。2026-12-01 オーナーの 実機。
@@ -65,13 +70,16 @@ const PomeUI = {
     page.querySelector('[data-p="add"]').addEventListener('click', () => this.add());
     const frame = page.querySelector('iframe');
     frame.addEventListener('load', () => this.watch(frame));
+    /* 10秒 たっても ゲームが 出ない ときも 文を 出す（とちゅうで 電波が きれた など） */
+    this.offT = setTimeout(() => { if (this.page === page && !this.obs) this.off(true); }, 10000);
     /* ページを うごかさない（ゲームの 指は iframe の 中なので ここには こない。ボタン・リンク・URL の 欄と、あふれた カードの スクロールは そのまま） */
     const still = e => {
       if (!e.cancelable) return;
       const t = e.target;
       if (e.type === 'touchstart' && t.closest && t.closest('button,a,input')) return;
+      /* 画面より 高い カード（よこむき）は 指で スクロール できる ように、はじめの touchstart も とめない（2026-12-01 診断 P-2） */
       const c = t.closest && t.closest('.pome-card');
-      if (e.type === 'touchmove' && c && c.scrollHeight > c.clientHeight + 1) return;
+      if (c && c.scrollHeight > c.clientHeight + 1) return;
       e.preventDefault();
     };
     page.addEventListener('touchstart', still, { passive:false });
@@ -118,11 +126,20 @@ const PomeUI = {
     let doc = null;
     try { doc = frame.contentDocument; } catch(e){}
     const home = doc && doc.getElementById('home'), end = doc && doc.getElementById('ending');
-    if (!home || !end){ page.classList.add('at-title'); return; }
+    if (!home || !end){ page.classList.add('at-title'); this.off(true); return; }
+    this.off(false);
     const upd = () => page.classList.toggle('at-title', !home.hidden || !end.hidden);
     this.obs = new MutationObserver(upd);
     for (const el of [home, end]) this.obs.observe(el, { attributes:true, attributeFilter:['hidden'] });
     upd();
+  },
+  /* ゲームが 出ない とき（電波なし・とどかない）：まっくらの かわりに ひとこと（2026-12-01 診断 P-3）。出たら けす */
+  off(on){
+    const st = this.page && this.page.querySelector('.pome-stage');
+    if (!st) return;
+    const el = st.querySelector('.pome-off');
+    if (!on){ if (el) el.remove(); return; }
+    if (!el) st.insertAdjacentHTML('beforeend', '<p class="pome-off" role="status">ゲームを ひらけなかったよ。<br>ネットに つないで、<br>もういちど ひらいてね。</p>');
   },
   /* ホーム画面の アプリとして ひらいているか（iPhone の navigator.standalone・Android の display-mode）。アプリの 中では 新しい タブが ひらけず、
      「ひとりで ひらく」は 同じ 画面で ゲームに うつって もどれなく なる（2026-12-01 オーナーの 実機）ので 出さない。ためしで 上書きできる */
@@ -172,7 +189,7 @@ const PomeUI = {
     this.page = null;
     if (this.obs){ this.obs.disconnect(); this.obs = null; }
     document.removeEventListener('keydown', this.onKey, true);
-    clearTimeout(this.sizeT);
+    clearTimeout(this.sizeT); clearTimeout(this.offT);
     removeEventListener('resize', this.onSize);
     removeEventListener('orientationchange', this.onSize);
     if (window.visualViewport) visualViewport.removeEventListener('resize', this.onSize);

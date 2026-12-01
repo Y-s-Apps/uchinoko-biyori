@@ -397,7 +397,8 @@ function cleanPet(raw: unknown): Pet {
   const p = raw as Record<string, unknown>;
   const look = normalizeLook((p.look && typeof p.look === 'object' ? p.look : p) as Record<string, unknown>);
   /* 文字（コードポイント）で切り、制御文字と かたわれの絵文字を取りのぞく（jsonb が ことわる \u0000 と サロゲートの片方を 入れない） */
-  const name = cleanText(String(p.name ?? '').trim(), 10).trim() || 'うちのこ';
+  /* 名前は 文字の ときだけ 読む（String(p.name) は {"toString":1} で 例外＝500 に なった。2026-12-01 診断 D-5） */
+  const name = cleanText(typeof p.name === 'string' ? p.name.trim() : '', 10).trim() || 'うちのこ';
   return { name, species:look.species, breedId:look.breedId, look, colorName:typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '' };
 }
 
@@ -425,6 +426,11 @@ function srvOf(st: Record<string, unknown>, t: number): Srv {
   if (rc && Number.isFinite(rt0) && rt0 > 0 && rt0 <= t) srv.run = { c:rc, t:rt0 };
   st.srv = srv;
   return srv;
+}
+/* 文字・数字・真偽・null か、それらの 配列（depth だんまで）か */
+function plainValue(v: unknown, depth: number): boolean {
+  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return true;
+  return Array.isArray(v) && depth > 0 && v.every(x => plainValue(x, depth - 1));
 }
 /* おせわの番号（なければ null） */
 const ridOf = (body: Record<string, unknown>) => typeof body.rid === 'string' && RID_RE.test(body.rid) ? body.rid : null;
@@ -463,7 +469,8 @@ async function writeSave(tx: postgres.TransactionSql, member: string, st: Record
 /* おせわ：ルールをサーバーの時計で動かす。セーブの行をロックして、1人ずつ順に */
 async function act(req: Request, member: string) {
   const body = await readBody(req, BODY_MAX.act);
-  const type = String(body.type || '');
+  /* type は 文字の ときだけ（2026-12-01 診断 D-5）。ちがえば 下の badtype（400） */
+  const type = typeof body.type === 'string' ? body.type : '';
   const rid = ridOf(body);
   if (type === 'adopt') return await adopt(member, cleanPet(body.pet), rid);
   return await sql.begin(async tx => {
@@ -491,7 +498,8 @@ async function act(req: Request, member: string) {
     const away = Math.max(0, t - Number(st.last || t));
     const p: Record<string, unknown> = {};
     /* seed・moves：パズル（ルールが 再生して 決める）。course・ms・misses・rank：うちのこラン（タイムは ルールが min〜1時間に 切る） */
-    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank']) if (k in body) p[k] = body[k];
+    /* ルールに わたすのは 文字・数字・真偽・null と、それらの 配列（2だんまで）だけ（2026-12-01 診断 D-5。オブジェクトは わたさない＝ないのと 同じ） */
+    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank']) if (k in body && plainValue(body[k], 2)) p[k] = body[k];
     /* うちのこランの ゴール：走りだし（srv.run）から いちばん はやい タイムより はやい・走りだしが ない・ちがう コースなら ほうびなし。
        ルールには「きょうの ほうびは もう 3回」と みせて わたし（ほうびの ところを とおらない）、あとで きょうの 回数を もとに もどす */
     let held: { n: number } | null = null, noreward: string | null = null;
@@ -508,7 +516,13 @@ async function act(req: Request, member: string) {
         }
       }
     }
-    const r = Rules.act(st, type, p, { away, budget:srv.pb }) as Record<string, unknown>;
+    let r: Record<string, unknown>;
+    try { r = Rules.act(st, type, p, { away, budget:srv.pb }) as Record<string, unknown>; }
+    catch (e) {
+      /* ルールの 中の 型の 例外（おかしな 形の 入力）は 500 ではなく 400 に（errors を ふやさない。セーブは 書かない。診断 D-5） */
+      if (e instanceof TypeError) throw new HttpError(400, 'badtype');
+      throw e;
+    }
     if (r.why === 'unknown') throw new HttpError(400, 'badtype');
     if (held && r.ok){
       const z = st.run as { n: number };

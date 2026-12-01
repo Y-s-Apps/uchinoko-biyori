@@ -9,7 +9,8 @@ const isCat = () => S && S.pet.species === 'cat';
    正規表現の うしろ読みは 古い iPhone で 動かないので、1文字ずつ見る */
 function cleanText(v, max){
   const out = [];
-  for (const ch of String(v == null ? '' : v)){
+  /* 文字（と 数・真偽）だけ 読む。オブジェクトや 配列は 空（String(v) は {"toString":1} で 例外を 出す。2026-12-01 診断 D-6） */
+  for (const ch of (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')){
     const c = ch.codePointAt(0);
     if (c < 0x20 || (c >= 0x7f && c < 0xa0) || c === 0x2028 || c === 0x2029 || (c >= 0xd800 && c <= 0xdfff)) continue;
     if (out.push(ch) >= max) break;
@@ -22,7 +23,7 @@ function ensureState(st){
   if (!st) return st;
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   /* numbers and text that reach the screen are coerced here, whatever the source (this browser, the cloud copy, a move code) */
-  const num = (v, d, lo, hi) => { v = Number(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
+  const num = (v, d, lo, hi) => { v = numOf(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
   if (obj(st.pet)){
     const p = st.pet;
     /* 種類（dog・cat）・品種・みため・きせかえも そろえる。端末の セーブが こわれて 種類が 犬・猫で なくなると、
@@ -42,7 +43,7 @@ function ensureState(st){
       w[k] = hasId(WEAR_BY_ID, v) && WEAR_BY_ID[v].slot === k ? v : null;
     }
     p.wear = w;
-    p.name = cleanText(typeof p.name === 'string' ? p.name : (p.name || 'うちのこ'), 10) || 'うちのこ';
+    p.name = cleanText(p.name || 'うちのこ', 10) || 'うちのこ';
     p.colorName = typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '';
     p.photo = safePhoto(p.photo);
   }
