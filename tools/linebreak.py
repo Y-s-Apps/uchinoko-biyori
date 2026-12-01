@@ -194,7 +194,7 @@ def agi_finish(miss, c='first-field', pre=''):
     return RUN_FRESH + pre + run_go(c) + agi_flags(miss) + "for (let g = 0; g < 40000 && sim.status === 'running'; g++){ %s }\nawait new Promise(r => setTimeout(r, 400)); " % AGI_AUTO
 
 
-def scenes(line, run=False, home=False):
+def scenes(line, run=False, home=False, claude=False):
     """(名前, 出すための JS, しらべる場所, 待つms, いまの子が いるか)。home は ホーム画面版だけの 場面（ぼうけん）も"""
     S = []
     add = lambda name, js, root, wait=450, pet=True: S.append((name, js, root, wait, pet))
@@ -230,9 +230,13 @@ def scenes(line, run=False, home=False):
     # おわり（クリア・ほうび おわり・クリアできない・つながらない・いそがしい・きろく されない）・ふきだしの ことば（ひくい 画面でも）
     add('play_pick', 'openPlay()', '#sheet')
     add('play_pick_none', "S.puzzle.day=dayKey(); S.puzzle.n=3; S.puzzle.best=1230; openPlay()", '#sheet')
-    if home or line:
-        # ぼうけん（ポメと風の帰り道。2026-12-01。ホーム画面版と LINE版）：「あそぶ」の タイル（クリアの 数）・ページの 帯・ホーム画面に 追加の カード（ホーム画面版だけ）
+    if home or line or claude:
+        # ぼうけん（ポメと風の帰り道。2026-12-01。ホーム画面版と LINE版、2026-12-02 から Claude版も）：「あそぶ」の タイル（クリアの 数）・ページの 帯・
+        # ホーム画面に 追加の カード（ホーム画面版だけ）。Claude版は ひとことに「この 端末だけ」の 1行（パソコンには キーボードの 1行も）
         add('play_pick_pome', "localStorage.setItem('pome.courses', JSON.stringify(['1-1','1-2','1-3'])); openPlay()", '#sheet')
+        if claude:
+            add('play_pick_pome_pc', "const f = PomeUI.pc; PomeUI.pc = () => true; openPlay(); PomeUI.pc = f", '#sheet')
+            add('play_pick_pome_pc_none', "S.puzzle.day=dayKey(); S.puzzle.n=3; S.puzzle.best=1230; const f = PomeUI.pc; PomeUI.pc = () => true; openPlay(); PomeUI.pc = f", '#sheet')
         add('pome_page', 'PomeUI.open()', '#pomePage .pome-bar', 500)
         if home:
             add('pome_add', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.add()', '#pomePage .pome-over', 500)
@@ -527,7 +531,7 @@ async def run(args, width):
                 await page.screenshot(path=os.path.join(shots, f'{n_scenes:03d}_{name}.png'))
             await clear()
 
-        for name, js, root, wait, pet in scenes(args.line, run=True, home=not args.line and not args.claude):   # うちのこランは 3つの 版（Claude版は P5、LINE版は P6）
+        for name, js, root, wait, pet in scenes(args.line, run=True, home=not args.line and not args.claude, claude=args.claude):   # うちのこランは 3つの 版（Claude版は P5、LINE版は P6）
             if args.only and not any(o in name for o in args.only):
                 continue
             # 子がいない画面と いる画面で ページを ひらきなおす。LINE版の「つれてくる？」なども 状態を変えるので 毎回

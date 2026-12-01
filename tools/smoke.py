@@ -756,23 +756,35 @@ async def stage3_checks(page, snap, errors):
 
 
 async def pome_checks(page, snap, errors, args):
-    """ポメと風の帰り道（2026-12-01。ホーム画面版と LINE版）：「あそぶ」の 4つめ「ぼうけん」→ ページごと うつる #pomePage（たてむきの 帯＋ゲームの iframe）・
-    「ホーム画面に 追加」の カード（ホーム画面版だけ。LINE版は ボタンも カードも 出さない）・とじると もどる・よこむきの まま とじたら「たてに もどしてね」。
+    """ポメと風の帰り道（2026-12-01。ホーム画面版と LINE版。2026-12-02 から Claude版も）：「あそぶ」の 4つめ「ぼうけん」→ ページごと うつる #pomePage（たてむきの 帯＋ゲームの iframe）・
+    「ホーム画面に 追加」の カード（ホーム画面版だけ。LINE版・Claude版は ボタンも カードも 出さない）・とじると もどる・よこむきの まま とじたら「たてに もどしてね」。
     LINE版は よこむき（LINE の 帯の 下＝852×349・667×331）で ゲームが セーフエリアの 内がわ（左右 44・下 21 と Android の すき間）に 入るかも。
-    Claude版には 入口が ない。くわしい ためし（よこむきの プレイ・氷・回転・クリアの 記録）は tools/pome_check.py --app（--line）"""
+    Claude版は ゲームが アーティファクトの 自分の ファイル（games/pome/index.html）・ひとことに「この 端末だけ」（パソコンには キーボードの 1行も）。
+    くわしい ためし（よこむきの プレイ・氷・回転・クリアの 記録）は tools/pome_check.py --app（--line・--claude）"""
     await page.click('#actPlay'); await page.wait_for_timeout(450)
     tile = await page.evaluate("""() => { const t = document.querySelector('#sheet .playpick'), b = t && t.querySelector('[data-play="pome"]');
         return { has: !!b, n: t ? t.querySelectorAll('.tile').length : 0, cls: t ? t.className : '', text: b ? b.textContent.replace(/\\s+/g, ' ').trim() : '' }; }""")
-    if args.claude:
-        if tile['has']:
-            errors.append('Claude版に ぼうけん（ポメと風の帰り道）の 入口が あります')
-        await page.evaluate('closeSheet()'); await page.wait_for_timeout(400)
-        return
     print('ぼうけんの タイル：', tile)
     if not (tile['has'] and tile['n'] == 4 and 'play4' in tile['cls'] and 'run3' not in tile['cls'] and tile['text'].startswith('ぼうけん')):
         errors.append(f'「あそぶ」に ぼうけんの タイルが ありません：{tile}')
         await page.evaluate('closeSheet()'); await page.wait_for_timeout(400)
         return
+    # ひとこと：Claude版だけ「この 端末だけ」の 1行（タッチの ない 端末＝パソコンには キーボードの 1行も）。ホーム画面版・LINE版には 出ない
+    NOTE = "() => [...document.querySelectorAll('#sheet .note')].map(e => e.textContent).filter(t => t.indexOf('ぼうけんは') === 0)"
+    note = await page.evaluate(NOTE)
+    here = len(note) == 1 and 'この 端末だけに のこるよ' in note[0]
+    if args.claude:
+        await snap('pome_pick')
+        await page.evaluate("() => { closeSheet(); window.__pc = PomeUI.pc; PomeUI.pc = () => true; }"); await page.wait_for_timeout(400)
+        await page.click('#actPlay'); await page.wait_for_timeout(450)
+        pc = await page.evaluate(NOTE)
+        await snap('pome_pick_pc')
+        await page.evaluate("() => { closeSheet(); PomeUI.pc = window.__pc; }"); await page.wait_for_timeout(400)
+        await page.click('#actPlay'); await page.wait_for_timeout(450)
+        if not (here and 'キーボード' not in note[0] and len(pc) == 1 and 'この 端末だけに のこるよ' in pc[0] and 'キーボード' in pc[0] and pc[0].count('この 端末だけ') == 1):
+            errors.append(f'Claude版の ぼうけんの ひとこと（この 端末だけ・パソコンの 1行）が ちがいます：{note} / {pc}')
+    elif len(note) != 1 or here or 'キーボード' in note[0]:
+        errors.append(f'ぼうけんの ひとことが ちがいます（「この 端末だけ」は Claude版だけ）：{note}')
     await page.click('[data-play="pome"]')
     ready = await poll(page, """() => { const f = document.querySelector('#pomePage iframe'); try { const d = f && f.contentDocument;
         return !!(d && d.readyState === 'complete' && d.querySelector('#rotate')); } catch(e){ return false; } }""", 15000)
@@ -793,6 +805,14 @@ async def pome_checks(page, snap, errors, args):
         add = await page.evaluate("() => { PomeUI.add(); return !!document.querySelector('.pome-over'); }")
         if not (info['src'] == '/games/pome/' and not info['add'] and not add and abs(info['mid']) <= 1 and info['bottom'] == (args.android_inset or 0)):
             errors.append(f'LINE版の ぼうけんの ページが ちがいます（場所・カードなし・題の 位置・下の すき間）：{info} add={add}')
+        await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
+    elif args.claude:
+        # Claude版：ゲームは アーティファクトの 自分の ファイル（相対の パス・ファイルの 名前まで）・「ホーム画面に 追加」は 出さない（題は まんなか）・sandbox なし
+        add = await page.evaluate("() => { PomeUI.add(); return !!document.querySelector('.pome-over'); }")
+        box = await page.evaluate("() => { const f = document.querySelector('#pomePage iframe'); return { sandbox: f.hasAttribute('sandbox'), path: new URL(f.src).pathname, dir: typeof POME_DIR !== 'undefined' && POME_DIR }; }")
+        if not (info['src'] == 'games/pome/index.html' and box == {'sandbox': False, 'path': '/games/pome/index.html', 'dir': 'games/pome/index.html'}
+                and not info['add'] and not add and abs(info['mid']) <= 1 and info['bottom'] == 0):
+            errors.append(f'Claude版の ぼうけんの ページが ちがいます（場所・カードなし・題の 位置）：{info} {box} add={add}')
         await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
     else:
         await pome_card_checks(page, snap, errors)
@@ -874,7 +894,7 @@ async def pome_behind_checks(page, snap, errors, args):
     quiet = await page.evaluate("() => ({ show: document.querySelector('#bubble').classList.contains('show') || document.querySelector('#toast').classList.contains('show'), toast: document.querySelector('#bubble').textContent + document.querySelector('#toast').textContent })")
     if quiet['show'] and 'たてに' in quiet['toast']:
         errors.append(f'たてむきで とじたのに「たてに もどしてね」が 出ました：{quiet}')
-    if not args.line:
+    if not args.line and not args.claude:   # カードは ホーム画面版だけ
         await pome_card_landscape(page, snap, errors, size)
     await pome_offline_checks(page, snap, errors, ctx)
 
@@ -1306,7 +1326,8 @@ CLAUDE_ROOT = os.path.join(ROOT, 'src', 'out', 'claude')   # build.sh が 作る
 
 async def claude_cloud(args):
     """Claude版：はじめての端末で、クラウドの セーブが 届く前に はじめての画面を 進めても、クラウドの子を 上書きしない（診断 3-7）。
-    うちのこラン（P5）：ホーム画面版と 同じ ためし（run_checks・agility_checks）と、ほうび・ベストが クラウドの セーブに 入るか"""
+    うちのこラン（P5）：ホーム画面版と 同じ ためし（run_checks・agility_checks）と、ほうび・ベストが クラウドの セーブに 入るか。
+    ぼうけん（2026-12-02）：入口と ページ（pome_checks）・クラウドの セーブに なにも 書かない"""
     from playwright.async_api import async_playwright
     if not os.path.isfile(os.path.join(CLAUDE_ROOT, 'index.html')):
         print('src/out/claude/index.html が ありません（sh src/build.sh）')
@@ -1415,9 +1436,9 @@ async def claude_cloud(args):
             shots.append(path)
             for x in await page.evaluate(LOOKS_JS):
                 errors.append(f'見た目（{name}）：{x}')
-        mode = await page.evaluate("() => [Persist.mode, typeof RunUI, typeof RUN_SRC !== 'undefined' && RUN_SRC, !!(navigator.serviceWorker && navigator.serviceWorker.controller)]")
-        ok(mode[0] == 'cloud' and mode[1] == 'object' and str(mode[2]).startswith('run-') and not mode[3],
-           'クラウドの 保存・ランの 入口が ある・Service Worker なし', mode)
+        mode = await page.evaluate("() => [Persist.mode, typeof RunUI, typeof RUN_SRC !== 'undefined' && RUN_SRC, !!(navigator.serviceWorker && navigator.serviceWorker.controller), typeof PomeUI]")
+        ok(mode[0] == 'cloud' and mode[1] == 'object' and str(mode[2]).startswith('run-') and not mode[3] and mode[4] == 'object',
+           'クラウドの 保存・ランと ぼうけんの 入口が ある・Service Worker なし', mode)
         await snap('room')
         await run_checks(page, ctx, snap, errors, args, port)
         await page.evaluate("() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; }")
@@ -1432,6 +1453,23 @@ async def claude_cloud(args):
         await page.reload(); await page.wait_for_timeout(2500)
         r = await page.evaluate("() => S.run")
         ok(r == cr, 'ひらきなおしても のこる', r)
+        # ぼうけん（2026-12-02）：入口・ひとこと（この 端末だけ・パソコンの 1行）・ページ（たてむきの 帯・よこむき・とじた ひとこと・うしろの おへや・電波なし）。
+        # クリアの 記録は ゲームが この ブラウザに 書く だけ＝クラウドの セーブ（S）には なにも 入らない
+        print('G. ぼうけん（ポメと風の帰り道）：入口と ページ。クラウドの セーブには 書かない')
+        await page.evaluate("() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; Nudge.shown = dayKey(); }")
+        n1, sets1 = len(errors), await page.evaluate("() => window.__cloud.sets.length")
+        await pome_checks(page, snap, errors, args)
+        ok(len(errors) == n1, 'ぼうけんの 入口と ページ（ゲームは games/pome/index.html・カードなし・「この 端末だけ」の 1行）', errors[n1:])
+        await page.evaluate("() => { localStorage.setItem('pome.courses', JSON.stringify(['1-1'])); localStorage.setItem('pome.clear.1-1', 'true'); }")
+        await page.click('#actPlay'); await page.wait_for_timeout(450)
+        tile = await page.evaluate("() => document.querySelector('#sheet [data-play=\"pome\"]').textContent.replace(/\\s+/g, ' ')")
+        await snap('pome_pick_clear')
+        await page.evaluate('closeSheet()'); await page.wait_for_timeout(1800)
+        # （品種の 名前 pomeranian は ある。見るのは ゲームの キー pome.… と、S の いちばん上の 名前）
+        doc = await page.evaluate("() => ({ doc: JSON.stringify(window.__cloud.doc), s: JSON.stringify(S), sets: window.__cloud.sets.length, keys: Object.keys(S).concat(Object.keys(window.__cloud.doc)).filter(k => k.indexOf('pome') === 0 || k === 'courses') })")
+        await page.evaluate("() => { localStorage.removeItem('pome.courses'); localStorage.removeItem('pome.clear.1-1'); }")
+        ok('クリア 1 / 32' in tile and 'pome.' not in doc['doc'] and 'pome.' not in doc['s'] and not doc['keys'],
+           'クリアの 数は 端末の 記録から（クリア 1 / 32）・クラウドの セーブと S には なにも 書かない', [tile, doc['keys'], doc['sets'] - sets1])
         await ctx.close()
         # はじめての 端末（この端末に セーブが ない）：クラウドの子と いっしょに ベストも くる。コースを えらぶ 画面に ベスト
         ctx, page = await open_page(dict(cloud_pet, run=cr), 300, 'F2')

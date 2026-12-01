@@ -21,6 +21,9 @@ tools/pome/CHANGES.md、いまの 中身の ハッシュは tools/pome/SHA256SUM
                                         #    4) を LINE版で（2026-12-01。src/out/line/ を 手元で 出す＝ゲスト。ゲームは いちばん上の /games/pome/・カードは 出ない・
                                         #    よこむきの iframe は セーフエリアの かわりの 値〈左右 44・下 21 と Android の すき間〉の 内がわ）。--size は よこむきの 大きさ
                                         #    （LINE の 帯の 下：iPhone 852x349・小さい 端末 667x331）。公開 URL は --url https://uchinoko-biyori.pages.dev/（--mirror も）
+  python3 tools/pome_check.py --app --claude
+                                        #    4) を Claude版で（2026-12-02。src/out/claude/＝アーティファクトに 出す 形を 手元で 出す。クラウドなし＝端末の 保存）。
+                                        #    ゲームは 自分の ファイル games/pome/index.html・カードは 出ない・よこむきは 画面いっぱい・Service Worker なし
   python3 tools/pome_check.py --app --url https://y-s-apps.github.io/uchinoko-biyori/ --mirror
                                         #    公開 URL に とどかない 作業環境 用：公開 URL の オリジン・パス・CSP の まま、手元の ファイル（公開中と
                                         #    md5 が 同じか 先に 確かめる）を ブラウザの 中で 配る（Service Worker は とめる。配信の MIME は 見ない）
@@ -197,7 +200,10 @@ def touch_campaign(tmp):
 async def app_checks(args):
     from playwright.async_api import async_playwright
     from smoke import sample_state, serve, CHROMIUM_ARGS, poll
-    SITE = os.path.join(ROOT, 'src', 'out', 'line') if args.line else ROOT   # 配る フォルダ（LINE版は ビルドの 出力。games/pome/ は その 中の 写し）
+    # 配る フォルダ（LINE版・Claude版は ビルドの 出力。games/pome/ は その 中の 写し）
+    SITE = os.path.join(ROOT, 'src', 'out', 'line') if args.line else os.path.join(ROOT, 'src', 'out', 'claude') if args.claude else ROOT
+    SRC = '/games/pome/' if args.line else 'games/pome/index.html' if args.claude else 'games/pome/'   # iframe の src（build.sh の POME_DIR）
+    CARD = not args.line and not args.claude   # 「ホーム画面に 追加」の ボタンと カードは ホーム画面版だけ
     if args.url:
         base = args.url if args.url.endswith('/') else args.url + '/'
         if args.mirror:
@@ -319,7 +325,7 @@ async def app_checks(args):
         await page.goto(base)
         await poll(page, "typeof S !== 'undefined' && !!S && typeof PomeUI !== 'undefined'", 15000)
         await page.evaluate("() => { clearTimeout(idleT); window.idleTick = () => {}; Modal.q = []; }")
-        if not args.url and not args.line:
+        if not args.url and not args.line and not args.claude:
             # 手元（http）では ページが Service Worker を 入れないので 手で（smoke.py と 同じ）。games/ を とっておかないかを さいごに 見る
             await page.evaluate("async () => { await navigator.serviceWorker.register('sw.js'); for (let i = 0; i < 80 && !navigator.serviceWorker.controller; i++) await new Promise(r => setTimeout(r, 100)); }")
         await page.wait_for_timeout(1500)
@@ -336,21 +342,21 @@ async def app_checks(args):
         await page.click('[data-play="pome"]')
         frame_ok = await poll(page, '''() => { const f = document.querySelector('#pomePage iframe'); try { const d = f.contentDocument;
             return d.readyState === 'complete' && typeof f.contentWindow.state === 'function' && typeof f.contentWindow.elapse === 'function'; } catch(e){ return false; } }''', 15000)
-        ok(frame_ok, '入口：ページごと うつって ゲームの iframe（%sgames/pome/）が ひらく' % ('/' if args.line else ''))
+        ok(frame_ok, '入口：ページごと うつって ゲームの iframe（%s）が ひらく' % SRC)
         game = next(f for f in page.frames if '/games/pome/' in f.url)
         por = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), f = pg.querySelector('iframe'), d = f.contentDocument, r = f.getBoundingClientRect();
             return { inert: !!document.querySelector('#app').inert, bar: getComputedStyle(pg.querySelector('.pome-bar')).display, rotate: getComputedStyle(d.querySelector('#rotate')).display,
                      x2: getComputedStyle(pg.querySelector('.pome-x2')).display, frameTop: Math.round(r.top), src: f.getAttribute('src'), sandbox: f.hasAttribute('sandbox'), allow: f.getAttribute('allow') }; }''')
         por['add'] = await page.evaluate("!!document.querySelector('#pomePage [data-p=\"add\"]')")
         ok(por['inert'] and por['bar'] == 'flex' and por['rotate'] != 'none' and por['x2'] == 'none' and por['frameTop'] >= 64 and por['allow'] == 'fullscreen' and not por['sandbox']
-           and por['src'] == ('/games/pome/' if args.line else 'games/pome/') and por['add'] == (not args.line),
-           'たてむき：上に 帯（×・題%s）、ゲームは「スマホを横向きにしてね」' % ('。LINE版は「ホーム画面に 追加」なし' if args.line else '・ホーム画面に 追加'), por)
+           and por['src'] == SRC and por['add'] == CARD,
+           'たてむき：上に 帯（×・題%s）、ゲームは「スマホを横向きにしてね」' % ('・ホーム画面に 追加' if CARD else '。LINE版・Claude版は「ホーム画面に 追加」なし'), por)
         await shot(page, 'c_portrait')
 
         # ---- ホーム画面に 追加（たてむきの 帯。ホーム画面版だけ）：カード・独立した URL（新しい タブ）----
-        if args.line:
+        if not CARD:
             none = await page.evaluate("() => { PomeUI.add(); return !document.querySelector('.pome-over'); }")
-            ok(none, 'LINE版：「ホーム画面に 追加」の カードは 出ない（LIFF ブラウザは 対応していない・外へ さそわない）')
+            ok(none, '%s：「ホーム画面に 追加」の カードは 出ない%s' % ('LINE版' if args.line else 'Claude版', '（LIFF ブラウザは 対応していない・外へ さそわない）' if args.line else ''))
         else:
           await page.click('#pomePage [data-p="add"]'); await page.wait_for_timeout(300)
           card = await page.evaluate('''() => { const o = document.querySelector('.pome-over'), a = o.querySelector('a.btn.primary'), i = o.querySelector('.pome-icon');
@@ -645,7 +651,7 @@ async def app_checks(args):
         await page.wait_for_timeout(300)
         await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(300)
         ok(not await page.evaluate("!!document.querySelector('#pomePage')"), '親へ もどる：たてむきの 帯の × でも とじる')
-        if not args.mirror and not args.line:
+        if not args.mirror and not args.line and not args.claude:
             cached = await page.evaluate('''async () => { const out = [], ctl = !!navigator.serviceWorker.controller;
                 for (const k of (await caches.keys()).filter(k => k.startsWith('uchinoko-'))){ const c = await caches.open(k); for (const r of await c.keys()) out.push(r.url); }
                 return { ctl, urls: out }; }''')
@@ -675,6 +681,7 @@ def main():
     ap.add_argument('--mirror', action='store_true', help='--url の オリジン・パスの まま 手元の ファイルを 配る（公開 URL に とどかない 環境）')
     ap.add_argument('--shots', help='--app の スクリーンショットの 保存先')
     ap.add_argument('--line', action='store_true', help='--app を LINE版（src/out/line/。sh src/build.sh の あとに）で。ゲスト')
+    ap.add_argument('--claude', action='store_true', help='--app を Claude版（src/out/claude/＝アーティファクトに 出す 形。sh src/build.sh の あとに）で。クラウドなし')
     ap.add_argument('--size', default='844x390', help='--app の よこむきの 大きさ（LINE の 帯の 下：852x349・667x331）')
     ap.add_argument('--android-inset', type=int, default=0, help='Android版LINE の 下の すき間の まね（px）')
     args = ap.parse_args()

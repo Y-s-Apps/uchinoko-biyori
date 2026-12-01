@@ -6,10 +6,11 @@
 #                                    Cloudflare の ヘッダー _headers も。RUN_LINE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も いちばん上に 1つ、
 #                                    POME_LINE=1 なら ぼうけんの ゲーム games/pome/（ルートの games/pome/ の 写し）も いちばん上に 1つ）
 #   out/claude/                    … Claude版を そのまま 出せる 形（index.html＝claude_head.html＋uchinoko-claude.html＋</body></html>、
-#                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も。publish_files で この 2つを 出す）
+#                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も、POME_CLAUDE=1 なら ぼうけんの ゲーム games/pome/
+#                                    〈ルートの games/pome/ の 写し。41こ〉も。publish_files で この フォルダの 中を 出す）
 #   ../run-<ハッシュ>.js            … うちのこランの ゲーム（RUN_HOME=1 のとき。中身は run_bundle.js）
 #   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ が もと。2026-12-01 から うちのこ日和で 直している＝tools/pome/CHANGES.md。POME_HOME=1 なら ホーム画面版に、
-#    POME_LINE=1 なら LINE版に その 入口。LINE版は out/line/games/pome/ に 写す）
+#    POME_LINE=1 なら LINE版に、POME_CLAUDE=1 なら Claude版に その 入口。LINE版は out/line/games/pome/ に、Claude版は out/claude/games/pome/ に 写す）
 set -e
 cd "$(dirname "$0")"
 JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_app.js js_features.js js_onboard.js"
@@ -52,9 +53,31 @@ if [ "$RUN_CLAUDE" = 1 ]; then
   CLAUDE_CSS=run/run.css
   cp run_bundle.js "out/claude/$RUN_FILE"
 fi
-{ cat head.html; if [ -n "$CLAUDE_CSS" ]; then echo '<style>'; cat "$CLAUDE_CSS"; echo '</style>'; fi; cat body.html;
-  echo '<script>'; echo 'const HOME = false;'; if [ -n "$CLAUDE_DEFS" ]; then echo "$CLAUDE_DEFS"; fi; cat $CLAUDE_JS; echo '</script>'; } > out/uchinoko-claude.html
+# ぼうけん（POME_CLAUDE=1。2026-12-02）：ゲームは アーティファクトの 自分の ファイル（out/claude/games/pome/＝ルートの games/pome/ の 写し。41こ そろっているかを
+# tools/pome/SHA256SUMS の 行の 数と くらべる。publish_files で index.html と いっしょに 出す）。ページは 'games/pome/index.html'（相対の パス・ファイルの 名前まで）を
+# iframe で ひらく＝アーティファクトの CSP は 自分の ファイルの 枠を 通す（ためしの アーティファクト tools/pome/claude_probe/ で 確かめた）。
+# 入口（js_pome.js）・CSS（pome.css）は ホーム画面版・LINE版と 同じ もの。「ホーム画面に 追加」の カードは 出さない（POME_ADD=false）。
+# Claude版だけの こと（記録は この 端末だけ の 1行・パソコンの 1行）は js_pome_claude.js（js_pome.js の すぐあと）。
+# ぼうけんなしの Claude版を 作るときは POME_CLAUDE=0 sh src/build.sh（games/pome/ も 写さない）
+POME_CLAUDE="${POME_CLAUDE-1}"
+CLAUDE_POME_DEFS=''; CLAUDE_POME_CSS=''
+if [ "$POME_CLAUDE" = 1 ]; then
+  [ -s ../games/pome/index.html ] && [ -s ../games/pome/game.js ] || { echo 'games/pome/ に ゲームが ありません' >&2; exit 1; }
+  if [ "$RUN_CLAUDE" = 1 ]; then CLAUDE_JS=$(echo "$CLAUDE_JS" | sed 's/js_run\.js/js_run.js js_pome.js js_pome_claude.js/')
+  else CLAUDE_JS=$(echo "$CLAUDE_JS" | sed 's/js_features\.js/js_features.js js_pome.js js_pome_claude.js/'); fi
+  CLAUDE_POME_DEFS="const POME_DIR = 'games/pome/index.html', POME_ADD = false;"
+  CLAUDE_POME_CSS=pome.css
+  mkdir -p out/claude/games; cp -R ../games/pome out/claude/games/pome
+  CPOME_N=$(find out/claude/games/pome -type f | wc -l | tr -d ' '); CPOME_WANT=$(grep -c . ../tools/pome/SHA256SUMS)
+  [ "$CPOME_N" = "$CPOME_WANT" ] || { echo "Claude版の games/pome/ の ファイルが $CPOME_N こ（$CPOME_WANT こ の はず）" >&2; exit 1; }
+fi
+{ cat head.html; if [ -n "$CLAUDE_CSS" ]; then echo '<style>'; cat "$CLAUDE_CSS"; echo '</style>'; fi
+  if [ -n "$CLAUDE_POME_CSS" ]; then echo '<style>'; cat "$CLAUDE_POME_CSS"; echo '</style>'; fi; cat body.html;
+  echo '<script>'; echo 'const HOME = false;'; if [ -n "$CLAUDE_DEFS" ]; then echo "$CLAUDE_DEFS"; fi; if [ -n "$CLAUDE_POME_DEFS" ]; then echo "$CLAUDE_POME_DEFS"; fi; cat $CLAUDE_JS; echo '</script>'; } > out/uchinoko-claude.html
 if [ "$RUN_CLAUDE" = 1 ]; then grep -q '^const RunUI = ' out/uchinoko-claude.html || { echo 'Claude版に js_run.js が 入っていません' >&2; exit 1; }; fi
+if [ "$POME_CLAUDE" = 1 ]; then
+  grep -q '^const PomeUI = ' out/uchinoko-claude.html && grep -q '^  PomeUI.pc = ' out/uchinoko-claude.html || { echo 'Claude版に js_pome.js・js_pome_claude.js が 入っていません' >&2; exit 1; }
+else ! grep -q -e '^const PomeUI = ' -e 'POME_DIR = ' out/uchinoko-claude.html || { echo 'POME_CLAUDE=0 なのに Claude版に ぼうけんが あります' >&2; exit 1; }; fi
 { cat claude_head.html; cat out/uchinoko-claude.html; echo '</body></html>'; } > out/claude/index.html
 
 # ホーム画面版の <script> の中身。CSP はこの中身のハッシュだけを実行してよいものにする
@@ -81,6 +104,7 @@ fi
 # 入口（js_pome.js。js_features.js〈と js_run.js〉の すぐあと）・CSS（pome.css）を ホーム画面版に 入れ、CSP の frame-src に ゲームの フォルダの URL だけを 足す
 # （'self' に しない。CSP が ないと iframe は default-src 'none' で 止まる）。ゲームなしの 版を 作るときは POME_HOME=0 sh src/build.sh
 # LINE版にも（2026-12-01。POME_LINE=1）：下の「LINE版」の ところ。版ごとの ちがいは 定数 2つ（POME_DIR＝ゲームの 場所・POME_ADD＝「ホーム画面に 追加」の カードを 出すか）
+# Claude版にも（2026-12-02。POME_CLAUDE=1）：上の「Claude版」の ところ
 POME_HOME="${POME_HOME-1}"; POME_LINE="${POME_LINE-1}"
 POME_CSP=''; POME_CSS=''; POME_DEFS=''
 if [ "$POME_HOME" = 1 ] || [ "$POME_LINE" = 1 ]; then
@@ -205,4 +229,4 @@ if [ "$DOCS" = true ]; then
   for f in privacy terms; do sed "s|__CONTACT__|$CONTACT|g" legal/$f.html > out/line/$f.html; done
   if grep -q '__CONTACT__' out/line/privacy.html out/line/terms.html; then echo 'お問い合わせ先が入っていません' >&2; exit 1; fi
 fi
-echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$POME_LINE" = 1 ] && echo ' ＋LINE版にも ポメ' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"
+echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$POME_LINE" = 1 ] && echo ' ＋LINE版にも ポメ' )$( [ "$POME_CLAUDE" = 1 ] && echo ' ＋Claude版にも ポメ' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"
