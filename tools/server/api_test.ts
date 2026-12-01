@@ -338,7 +338,13 @@ for (let i = 0; i < 14; i++){ await rest(aliceId); await patch(aliceId, d => { d
 ok(r.data.save.data.trickDay.love === 10 && r.data.save.data.trickDay.day === jst(Date.now()), 'trick love: 10 a day', r.data.save.data.trickDay);
 r = await A('dress', { slot:'head', id:'crown_heart' });
 ok(r.data.ok === false && r.data.why === 'locked', 'outfit above the level → locked', r.data);
-r = await A('dress', { slot:'head', id:'ev_santa' });
+/* その日に 期間でない イベントの きせかえで ためす（2026-12-01 診断 D-1：ev_santa だと 12/1〜12/25 は
+   クリスマスの プレゼントで もう もらっていて、かならず 失敗した）。サンタ＝12月、かぶと＝5月（js_data3.js の EVENTS）。
+   月の かわりめを またいでも よい ように、5月の 前後は サンタ・それ いがいは かぶと */
+const jstMonth = Number(jst(Date.now()).slice(5, 7));
+const evNotMine = jstMonth >= 4 && jstMonth <= 6 ? 'ev_santa' : 'ev_kabuto';
+ok(!((await call('GET', '/save', undefined, alice)).data.save.data.events.got || []).includes(evNotMine), 'the event outfit for this check is not received yet (' + evNotMine + ')');
+r = await A('dress', { slot:'head', id:evNotMine });
 ok(r.data.ok === false && r.data.why === 'locked', 'an event outfit not received → locked', r.data);
 r = await A('dress', { slot:'neck', id:'bandana_red' });
 ok(r.data.ok && r.data.save.data.pet.wear.neck === 'bandana_red', 'dress', r.data.save && r.data.save.data.pet.wear);
