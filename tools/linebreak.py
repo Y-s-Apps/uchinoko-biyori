@@ -230,14 +230,17 @@ def scenes(line, run=False, home=False):
     # おわり（クリア・ほうび おわり・クリアできない・つながらない・いそがしい・きろく されない）・ふきだしの ことば（ひくい 画面でも）
     add('play_pick', 'openPlay()', '#sheet')
     add('play_pick_none', "S.puzzle.day=dayKey(); S.puzzle.n=3; S.puzzle.best=1230; openPlay()", '#sheet')
-    if home:
-        # ぼうけん（ポメと風の帰り道。2026-12-01。ホーム画面版だけ）：「あそぶ」の タイル（クリアの 数）・ページの 帯・ホーム画面に 追加の カード
+    if home or line:
+        # ぼうけん（ポメと風の帰り道。2026-12-01。ホーム画面版と LINE版）：「あそぶ」の タイル（クリアの 数）・ページの 帯・ホーム画面に 追加の カード（ホーム画面版だけ）
         add('play_pick_pome', "localStorage.setItem('pome.courses', JSON.stringify(['1-1','1-2','1-3'])); openPlay()", '#sheet')
         add('pome_page', 'PomeUI.open()', '#pomePage .pome-bar', 500)
-        add('pome_add', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.add()', '#pomePage .pome-over', 500)
-        add('pome_add_app', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); const f = PomeUI.inApp; PomeUI.inApp = () => true; PomeUI.add(); PomeUI.inApp = f', '#pomePage .pome-over', 500)
+        if home:
+            add('pome_add', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.add()', '#pomePage .pome-over', 500)
+            add('pome_add_app', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); const f = PomeUI.inApp; PomeUI.inApp = () => true; PomeUI.add(); PomeUI.inApp = f', '#pomePage .pome-over', 500)
         # ゲームが 出ない ときの 文（2026-12-01 診断 P-3）
         add('pome_off', 'PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.off(true)', '#pomePage .pome-off', 500)
+        # よこむきの まま とじた ときの ひとこと（2026-12-01）
+        add('pome_flat', "const f = PomeUI.flat; PomeUI.flat = () => true; PomeUI.open(); await new Promise(r => setTimeout(r, 200)); PomeUI.close(); PomeUI.flat = f", '#bubble', 400)
     add('puzzle', 'PuzzleUI.open()', '#pzPage', 600)
     add('puzzle_seen', "S.firsts.puzzle=true; PuzzleUI.open()", '#pzPage', 600)
     add('puzzle_help', "PuzzleUI.open(); await new Promise(r => setTimeout(r, 300)); PuzzleUI.help()", '.levelup', 600)

@@ -1,0 +1,5 @@
+/* ためしの わくの CSS（style-src 'self' が 通るか：#mark の 色で 見る） */
+html,body{margin:0;height:100%;background:#192e38;color:#F3EEDD;font:14px/1.5 system-ui,sans-serif}
+#home{display:flex;align-items:center;gap:10px;padding:10px;box-sizing:border-box;height:100%}
+#mark{margin:0;color:rgb(240,198,116)}
+#tap{font:inherit;padding:8px 12px;border:0;border-radius:10px;background:#F3EEDD;color:#22343C}

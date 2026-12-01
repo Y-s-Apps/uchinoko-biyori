@@ -49,7 +49,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             here = ('http://%s/run-' % self.headers.get('Host', '')).encode()
             games = ('http://%s/games/' % self.headers.get('Host', '')).encode()   # ポメと風の帰り道の iframe（CSP の frame-src。2026-12-01）
             body = open(idx, 'rb').read().replace((HOME_ORIGIN + 'run-').encode(), here).replace((LINE_ORIGIN + 'run-').encode(), here)
-            body = body.replace((HOME_ORIGIN + 'games/').encode(), games)
+            body = body.replace((HOME_ORIGIN + 'games/').encode(), games).replace((LINE_ORIGIN + 'games/').encode(), games)   # LINE版の frame-src も（2026-12-01）
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
@@ -371,7 +371,7 @@ async def main(args):
         if await page.evaluate("!!document.querySelector('#pzPage') || document.documentElement.classList.contains('pz-open') || !!document.querySelector('#app').inert"):
             errors.append('パズルの 画面が とじません')
         await run_checks(page, ctx, snap, errors, args, port)   # うちのこラン（LINE版は P6 から。ここは ゲスト＝端末の ルール）
-        await pome_checks(page, snap, errors, args)   # ポメと風の帰り道（ホーム画面版だけ。2026-12-01）
+        await pome_checks(page, snap, errors, args)   # ポメと風の帰り道（ホーム画面版・LINE版。2026-12-01）
         if args.line:
             await line_run_edges(page, ctx, snap, errors, args)
         await page.click('#actFeed'); await page.wait_for_timeout(7500)   # だんかい 3 で お皿の 前の おねだり 1.2秒 ぶん ながく
@@ -756,14 +756,16 @@ async def stage3_checks(page, snap, errors):
 
 
 async def pome_checks(page, snap, errors, args):
-    """ポメと風の帰り道（2026-12-01。ホーム画面版だけ）：「あそぶ」の 4つめ「ぼうけん」→ ページごと うつる #pomePage（たてむきの 帯＋ゲームの iframe）・
-    「ホーム画面に 追加」の カード・とじると もどる。LINE版には 入口が ない。くわしい ためし（よこむきの プレイ・氷・回転・クリアの 記録）は tools/pome_check.py --app"""
+    """ポメと風の帰り道（2026-12-01。ホーム画面版と LINE版）：「あそぶ」の 4つめ「ぼうけん」→ ページごと うつる #pomePage（たてむきの 帯＋ゲームの iframe）・
+    「ホーム画面に 追加」の カード（ホーム画面版だけ。LINE版は ボタンも カードも 出さない）・とじると もどる・よこむきの まま とじたら「たてに もどしてね」。
+    LINE版は よこむき（LINE の 帯の 下＝852×349・667×331）で ゲームが セーフエリアの 内がわ（左右 44・下 21 と Android の すき間）に 入るかも。
+    Claude版には 入口が ない。くわしい ためし（よこむきの プレイ・氷・回転・クリアの 記録）は tools/pome_check.py --app（--line）"""
     await page.click('#actPlay'); await page.wait_for_timeout(450)
     tile = await page.evaluate("""() => { const t = document.querySelector('#sheet .playpick'), b = t && t.querySelector('[data-play="pome"]');
         return { has: !!b, n: t ? t.querySelectorAll('.tile').length : 0, cls: t ? t.className : '', text: b ? b.textContent.replace(/\\s+/g, ' ').trim() : '' }; }""")
-    if args.line:
+    if args.claude:
         if tile['has']:
-            errors.append('LINE版に ぼうけん（ポメと風の帰り道）の 入口が あります')
+            errors.append('Claude版に ぼうけん（ポメと風の帰り道）の 入口が あります')
         await page.evaluate('closeSheet()'); await page.wait_for_timeout(400)
         return
     print('ぼうけんの タイル：', tile)
@@ -779,16 +781,36 @@ async def pome_checks(page, snap, errors, args):
     info = await page.evaluate("""() => { const pg = document.querySelector('#pomePage'), f = pg && pg.querySelector('iframe');
         let rot = null; try { rot = getComputedStyle(f.contentDocument.querySelector('#rotate')).display; } catch(e){}
         const x = pg.querySelector('.pome-bar [data-p="x"]').getBoundingClientRect();
+        const t = pg.querySelector('.pome-title').getBoundingClientRect();
         return { inert: !!document.querySelector('#app').inert, rot, top: Math.round(f.getBoundingClientRect().top), scroll: document.scrollingElement.scrollWidth > innerWidth + 1,
+                 src: f.getAttribute('src'), add: !!pg.querySelector('[data-p="add"]'), mid: Math.round(t.left + t.width / 2 - innerWidth / 2), bottom: Math.round(innerHeight - f.getBoundingClientRect().bottom),
                  xHit: !!document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2).closest('[data-p="x"]'), x2: getComputedStyle(pg.querySelector('.pome-x2')).display }; }""")
     print('ぼうけんの ページ（たてむき）：', info)
     if not (ready and info['inert'] and info['rot'] not in (None, 'none') and info['top'] >= 64 and not info['scroll'] and info['xHit'] and info['x2'] == 'none'):
         errors.append(f'ぼうけんの ページが ちがいます：{info}')
+    if args.line:
+        # LINE版：ゲームは いちばん上の /games/pome/・「ホーム画面に 追加」は 出さない（題は まんなか）・Android版LINE の 下の すき間の ぶん iframe を 上げる
+        add = await page.evaluate("() => { PomeUI.add(); return !!document.querySelector('.pome-over'); }")
+        if not (info['src'] == '/games/pome/' and not info['add'] and not add and abs(info['mid']) <= 1 and info['bottom'] == (args.android_inset or 0)):
+            errors.append(f'LINE版の ぼうけんの ページが ちがいます（場所・カードなし・題の 位置・下の すき間）：{info} add={add}')
+        await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
+    else:
+        await pome_card_checks(page, snap, errors)
+    gone = await page.evaluate("""() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert,
+        open: document.documentElement.classList.contains('pome-open'), focus: document.activeElement && document.activeElement.id })""")
+    if gone['page'] or gone['inert'] or gone['open'] or gone['focus'] != 'actPlay':
+        errors.append(f'ぼうけんの ページが とじません：{gone}')
+    await pome_behind_checks(page, snap, errors, args)
+
+
+async def pome_card_checks(page, snap, errors):
+    """ホーム画面版だけ：「ホーム画面に 追加」の カード（ブラウザ・アプリの 中）。さいごに 帯の × で とじる"""
     await page.click('#pomePage [data-p="add"]'); await page.wait_for_timeout(300)
     await snap('pome_add')
     card = await page.evaluate("""() => { const o = document.querySelector('.pome-over'); if (!o) return null; const c = o.querySelector('.pome-card').getBoundingClientRect();
-        return { href: o.querySelector('a.btn.primary').getAttribute('href'), url: o.querySelector('.pome-url').value, fit: c.top >= 0 && c.bottom <= innerHeight && c.left >= 0 && c.right <= innerWidth }; }""")
-    if not (card and card['href'] == 'games/pome/' and card['url'].endswith('/games/pome/') and card['fit']):
+        return { href: o.querySelector('a.btn.primary').getAttribute('href'), url: o.querySelector('.pome-url').value, fit: c.top >= 0 && c.bottom <= innerHeight && c.left >= 0 && c.right <= innerWidth,
+                 p5: o.textContent.includes('クリアの きろくは、ここの ぼうけんとは べつに なるよ') }; }""")
+    if not (card and card['href'] == 'games/pome/' and card['url'].endswith('/games/pome/') and card['fit'] and card['p5']):
         errors.append(f'ぼうけんの「ホーム画面に 追加」の カードが ちがいます：{card}')
     await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
     # ホーム画面の アプリとして ひらいている とき（iPhone の standalone）：「ひとりで ひらく」は 出さない（同じ 画面で ゲームに うつって もどれなく なる。2026-12-01 オーナーの 実機）
@@ -800,10 +822,9 @@ async def pome_checks(page, snap, errors, args):
         errors.append(f'ぼうけんの「ホーム画面に 追加」（アプリの 中）が ちがいます：{app}')
     await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
     await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(500)
-    gone = await page.evaluate("""() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert,
-        open: document.documentElement.classList.contains('pome-open'), focus: document.activeElement && document.activeElement.id })""")
-    if gone['page'] or gone['inert'] or gone['open'] or gone['focus'] != 'actPlay':
-        errors.append(f'ぼうけんの ページが とじません：{gone}')
+
+
+async def pome_behind_checks(page, snap, errors, args):
     # ---- 2026-12-01 診断 P-4：ひらいている あいだ、うしろの おへやは とまる（しぐさ・ひまな ときの 行動・天気の もようの アニメ）。とじると うごく ----
     PLAY = """() => { const w = document.querySelector('#weather'), prev = w.className; w.className = 'weather w-snow';
         const st = getComputedStyle(w).animationPlayState; w.className = prev;
@@ -819,8 +840,47 @@ async def pome_checks(page, snap, errors, args):
     print('ぼうけんの うしろの おへや（P-4）：', {'ぼうけん': behind, 'とじた あと': after, 'パズル': pz})
     if behind['weather'] != 'paused' or behind['gesture'] or after['weather'] != 'running' or pz['weather'] != 'paused' or pz['gesture']:
         errors.append(f'ぼうけん・パズルの うしろで おへやが とまりません（P-4）：{behind} {after} {pz}')
-    # ---- 診断 P-2：カードを 出した まま よこむき（667×375）。カードが 画面より 高くても、指で スクロールして「とじる」に とどく ----
     size = page.viewport_size
+    ctx = page.context
+    # ---- よこむき：ゲームが 画面に 入るか（LINE版は LINE の 帯の 下の 大きさ 852×349・667×331 で、セーフエリアの かわりの 値の 内がわ）。
+    #      よこむきの まま とじたら「たてに もどしてね」（トーストと うちのこ。2026-12-01 オーナー決定）。たてに もどすと きえる ----
+    for w, h in ([(852, 349), (667, 331)] if args.line else [(844, 390)]):
+        await page.evaluate('PomeUI.open()')
+        await poll(page, """() => { const f = document.querySelector('#pomePage iframe'); try { const d = f && f.contentDocument;
+            return !!(d && d.readyState === 'complete' && d.querySelector('#home')); } catch(e){ return false; } }""", 15000)
+        await page.set_viewport_size({'width': w, 'height': h}); await page.wait_for_timeout(900)
+        land = await page.evaluate("""() => { const pg = document.querySelector('#pomePage'), f = pg.querySelector('iframe'), r = f.getBoundingClientRect(), d = f.contentDocument, W = f.contentWindow;
+            const x = pg.querySelector('.pome-x2').getBoundingClientRect(), hit = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
+            const inside = sel => { const e = d.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= W.innerWidth && b.bottom <= W.innerHeight; };
+            return { rect: [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round), bar: getComputedStyle(pg.querySelector('.pome-bar')).display,
+                     rotate: getComputedStyle(d.querySelector('#rotate')).display, home: !d.querySelector('#home').hidden, begin: inside('#begin'), choose: inside('#choose'),
+                     scroll: d.scrollingElement.scrollHeight > W.innerHeight + 1 || d.scrollingElement.scrollWidth > W.innerWidth + 1,
+                     x2: [Math.round(x.left), Math.round(x.top)], x2Hit: !!(hit && hit.closest('.pome-x2')) }; }""")
+        await snap(f'pome_landscape_{w}x{h}')
+        want = [44, 0, 44, max(21, args.android_inset or 0)] if args.line else [0, 0, 0, 0]
+        if not (land['rect'] == want and land['bar'] == 'none' and land['rotate'] == 'none' and land['home'] and land['begin'] and land['choose'] and not land['scroll']
+                and land['x2Hit'] and land['x2'][0] >= want[0] + 10):
+            errors.append(f'よこむき {w}×{h} の ぼうけんが ちがいます：{land}（iframe の まわりは {want} の はず）')
+        await page.click('#pomePage .pome-x2'); await page.wait_for_timeout(500)
+        hint = await page.evaluate("() => ({ page: !!document.querySelector('#pomePage'), toast: document.querySelector('#toast').textContent, show: document.querySelector('#toast').classList.contains('show'), say: document.querySelector('#bubble').textContent })")
+        await snap(f'pome_closed_landscape_{w}x{h}')
+        print(f'ぼうけん（よこむき {w}×{h}）：', land, hint)
+        if hint['page'] or not ('たてに もどしてね' in hint['say'] or (hint['show'] and 'たてに もどしてね' in hint['toast'])):   # ねている ときは トースト
+            errors.append(f'よこむきの まま とじた ときの「たてに もどしてね」が ありません：{hint}')
+        await page.set_viewport_size(size); await page.wait_for_timeout(3000)
+    # たてむきで とじた ときは 出さない
+    await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(300)
+    await page.evaluate('PomeUI.close()'); await page.wait_for_timeout(300)
+    quiet = await page.evaluate("() => ({ show: document.querySelector('#bubble').classList.contains('show') || document.querySelector('#toast').classList.contains('show'), toast: document.querySelector('#bubble').textContent + document.querySelector('#toast').textContent })")
+    if quiet['show'] and 'たてに' in quiet['toast']:
+        errors.append(f'たてむきで とじたのに「たてに もどしてね」が 出ました：{quiet}')
+    if not args.line:
+        await pome_card_landscape(page, snap, errors, size)
+    await pome_offline_checks(page, snap, errors, ctx)
+
+
+async def pome_card_landscape(page, snap, errors, size):
+    # ---- 診断 P-2（ホーム画面版だけ）：カードを 出した まま よこむき（667×375）。カードが 画面より 高くても、指で スクロールして「とじる」に とどく ----
     ctx = page.context
     await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(300)
     await page.evaluate('PomeUI.add()'); await page.wait_for_timeout(200)
@@ -842,7 +902,10 @@ async def pome_checks(page, snap, errors, args):
     if not (c0['sh'] > c0['ch'] and not c0['okIn'] and c1['top'] > 0 and c1['okIn'] and c1['okHit']):
         errors.append(f'よこむきで ぼうけんの カードの「とじる」に とどきません（P-2）：{c0} → {c1}')
     await page.evaluate('PomeUI.close()')
-    await page.set_viewport_size(size); await page.wait_for_timeout(500)
+    await page.set_viewport_size(size); await page.wait_for_timeout(3000)
+
+
+async def pome_offline_checks(page, snap, errors, ctx):
     # ---- 診断 P-3：電波が ない ときは ひらかずに ひとこと。ひらいても ゲームが 出ない ときは 画面に 文 ----
     await ctx.set_offline(True)
     await page.evaluate('PomeUI.open()'); await page.wait_for_timeout(300)

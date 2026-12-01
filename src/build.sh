@@ -3,11 +3,13 @@
 #   ../index.html, ../sw.js        … ホーム画面版（GitHub Pages）
 #   out/uchinoko-claude.html       … Claude アーティファクト版
 #   out/line/                      … LINE版（LINEミニアプリ。Cloudflare Pages がこのフォルダを公開する。本番用＝いちばん上、審査用＝review/、開発用＝dev/。
-#                                    Cloudflare の ヘッダー _headers も。RUN_LINE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も いちばん上に 1つ）
+#                                    Cloudflare の ヘッダー _headers も。RUN_LINE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も いちばん上に 1つ、
+#                                    POME_LINE=1 なら ぼうけんの ゲーム games/pome/（ルートの games/pome/ の 写し）も いちばん上に 1つ）
 #   out/claude/                    … Claude版を そのまま 出せる 形（index.html＝claude_head.html＋uchinoko-claude.html＋</body></html>、
 #                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も。publish_files で この 2つを 出す）
 #   ../run-<ハッシュ>.js            … うちのこランの ゲーム（RUN_HOME=1 のとき。中身は run_bundle.js）
-#   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ が もと。2026-12-01 から うちのこ日和で 直している＝tools/pome/CHANGES.md。POME_HOME=1 なら ホーム画面版に その 入口）
+#   （../games/pome/ は 作らない：ポメと風の帰り道の キットの dist/ が もと。2026-12-01 から うちのこ日和で 直している＝tools/pome/CHANGES.md。POME_HOME=1 なら ホーム画面版に、
+#    POME_LINE=1 なら LINE版に その 入口。LINE版は out/line/games/pome/ に 写す）
 set -e
 cd "$(dirname "$0")"
 JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_app.js js_features.js js_onboard.js"
@@ -78,16 +80,20 @@ fi
 # キットの 仕様書・ためし・SHA256SUMS は _ref/pome-kit/。たしかめは python3 tools/pome_check.py）。
 # 入口（js_pome.js。js_features.js〈と js_run.js〉の すぐあと）・CSS（pome.css）を ホーム画面版に 入れ、CSP の frame-src に ゲームの フォルダの URL だけを 足す
 # （'self' に しない。CSP が ないと iframe は default-src 'none' で 止まる）。ゲームなしの 版を 作るときは POME_HOME=0 sh src/build.sh
-POME_HOME="${POME_HOME-1}"
-POME_CSP=''; POME_CSS=''
-if [ "$POME_HOME" = 1 ]; then
+# LINE版にも（2026-12-01。POME_LINE=1）：下の「LINE版」の ところ。版ごとの ちがいは 定数 2つ（POME_DIR＝ゲームの 場所・POME_ADD＝「ホーム画面に 追加」の カードを 出すか）
+POME_HOME="${POME_HOME-1}"; POME_LINE="${POME_LINE-1}"
+POME_CSP=''; POME_CSS=''; POME_DEFS=''
+if [ "$POME_HOME" = 1 ] || [ "$POME_LINE" = 1 ]; then
   [ -s ../games/pome/index.html ] && [ -s ../games/pome/game.js ] || { echo 'games/pome/ に ゲームが ありません' >&2; exit 1; }
+fi
+if [ "$POME_HOME" = 1 ]; then
   POME_CSP="; frame-src ${HOME_ORIGIN}games/pome/"
   POME_CSS=pome.css
+  POME_DEFS="const POME_DIR = 'games/pome/', POME_ADD = true;"
   if [ "$RUN_HOME" = 1 ]; then HOME_JS=$(echo "$HOME_JS" | sed 's/js_run\.js/js_run.js js_pome.js/')
   else HOME_JS=$(echo "$HOME_JS" | sed 's/js_features\.js/js_features.js js_pome.js/'); fi
 fi
-{ echo; echo 'const HOME = true;'; [ -n "$RUN_DEFS" ] && echo "$RUN_DEFS"; cat $HOME_JS | sed "s/^const RESCUE_EVERY = 7;\$/const RESCUE_EVERY = $HOME_RESCUE_EVERY;/";
+{ echo; echo 'const HOME = true;'; [ -n "$RUN_DEFS" ] && echo "$RUN_DEFS"; [ -n "$POME_DEFS" ] && echo "$POME_DEFS"; cat $HOME_JS | sed "s/^const RESCUE_EVERY = 7;\$/const RESCUE_EVERY = $HOME_RESCUE_EVERY;/";
   echo "if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));"; } > out/home-script.js
 grep -q "^const RESCUE_EVERY = $HOME_RESCUE_EVERY;\$" out/home-script.js && grep -q '^const HomeRescue = ' out/home-script.js || { echo 'ホーム画面版の RESCUE_EVERY の置きかえか js_home.js が入っていません（js_rules.js の行の形を確かめて）' >&2; exit 1; }
 if [ "$RUN_HOME" = 1 ]; then grep -q '^const RunUI = ' out/home-script.js || { echo 'js_run.js が 入っていません' >&2; exit 1; }; fi
@@ -133,10 +139,27 @@ if [ "$RUN_LINE" = 1 ]; then
   LINE_RUN_CSP=" $LINE_ORIGIN$RUN_FILE"
   cp run_bundle.js "out/line/$RUN_FILE"
 fi
-{ echo; echo 'const HOME = true;'; echo "const LINE_DOCS = $DOCS;"; echo "const LINE_CONTACT = '$CONTACT';"; if [ -n "$LINE_DEFS" ]; then echo "$LINE_DEFS"; fi; cat $LINE_JS js_line.js; } > out/line-script.js
+# ぼうけん（POME_LINE=1。2026-12-01）：ゲームは いちばん上に 1つ（out/line/games/pome/＝ルートの games/pome/ の 写し。41こ そろっているかを tools/pome/SHA256SUMS の
+# 行の 数と くらべる＝Cloudflare は ない パスに アプリの HTML を 200 で かえすので、ぬけても 気づけない。診断 D-3）。ページは '/games/pome/'（いちばん上からの パス）を
+# iframe で ひらくので、審査用 /review/・開発用 /dev/ の ページも 同じ もの。CSP の frame-src には その フォルダの URL だけ（'self' に しない）。
+# 入口（js_pome.js）・CSS（pome.css）は ホーム画面版と 同じ もの。「ホーム画面に 追加」の カードは 出さない（POME_ADD=false。LIFF ブラウザは ホーム画面への 追加に
+# 対応していない・外へ さそわない）。下の すき間・よこむきの セーフエリアは line_head.html。_headers は 下
+LINE_POME_CSP=''; LINE_POME_CSS=''; LINE_POME_DEFS=''
+if [ "$POME_LINE" = 1 ]; then
+  LINE_POME_CSP=" ${LINE_ORIGIN}games/pome/"
+  LINE_POME_CSS=pome.css
+  LINE_POME_DEFS="const POME_DIR = '/games/pome/', POME_ADD = false;"
+  if [ "$RUN_LINE" = 1 ]; then LINE_JS=$(echo "$LINE_JS" | sed 's/js_run\.js/js_run.js js_pome.js/')
+  else LINE_JS=$(echo "$LINE_JS" | sed 's/js_features\.js/js_features.js js_pome.js/'); fi
+  mkdir -p out/line/games; cp -R ../games/pome out/line/games/pome
+  POME_N=$(find out/line/games/pome -type f | wc -l | tr -d ' '); POME_WANT=$(grep -c . ../tools/pome/SHA256SUMS)
+  [ "$POME_N" = "$POME_WANT" ] || { echo "LINE版の games/pome/ の ファイルが $POME_N こ（$POME_WANT こ の はず）" >&2; exit 1; }
+fi
+{ echo; echo 'const HOME = true;'; echo "const LINE_DOCS = $DOCS;"; echo "const LINE_CONTACT = '$CONTACT';"; if [ -n "$LINE_DEFS" ]; then echo "$LINE_DEFS"; fi; if [ -n "$LINE_POME_DEFS" ]; then echo "$LINE_POME_DEFS"; fi; cat $LINE_JS js_line.js; } > out/line-script.js
 LHASH="sha256-$(sha256b64 out/line-script.js)"
-{ sed -e "s|__SCRIPT_HASH__|$LHASH|" -e "s|__RUN_CSP__|$LINE_RUN_CSP|" line_head.html; cat head.html;
+{ sed -e "s|__SCRIPT_HASH__|$LHASH|" -e "s|__RUN_CSP__|$LINE_RUN_CSP|" -e "s|__POME_CSP__|$LINE_POME_CSP|" line_head.html; cat head.html;
   if [ -n "$LINE_CSS" ]; then echo '<style>'; cat "$LINE_CSS"; echo '</style>'; fi
+  if [ -n "$LINE_POME_CSS" ]; then echo '<style>'; cat "$LINE_POME_CSS"; echo '</style>'; fi
   echo '</head>'; echo '<body>'; cat body.html;
   printf '<script>'; cat out/line-script.js; echo '</script>'; echo '</body>'; echo '</html>'; } > out/line/index.html
 grep -q "'$LHASH'" out/line/index.html
@@ -144,6 +167,10 @@ if [ "$RUN_LINE" = 1 ]; then
   grep -q '^const RunUI = ' out/line-script.js || { echo 'LINE版に js_run.js が 入っていません' >&2; exit 1; }
   grep -q "script-src '$LHASH' $LINE_ORIGIN$RUN_FILE https://static.line-scdn.net;" out/line/index.html || { echo 'LINE版の CSP に ランの ファイルが 入っていません' >&2; exit 1; }
 fi
+if [ "$POME_LINE" = 1 ]; then
+  grep -q '^const PomeUI = ' out/line-script.js || { echo 'LINE版に js_pome.js が 入っていません' >&2; exit 1; }
+  grep -q "frame-src https://\*.line.me ${LINE_ORIGIN}games/pome/; base-uri" out/line/index.html || { echo 'LINE版の CSP に ゲームの フォルダが 入っていません' >&2; exit 1; }
+else ! grep -q -e "${LINE_ORIGIN}games/pome/" -e '^const PomeUI = ' out/line/index.html || { echo 'POME_LINE=0 なのに LINE版に ぼうけんが あります' >&2; exit 1; }; fi
 cp ../favicon-32.png ../favicon-64.png out/line/
 # うちのこカード（トークに送る メッセージ）の 下の行に出す LINEミニアプリの アイコン（https://uchinoko-biyori.pages.dev/line-icon.png）
 cp icons/line-icon-130.png out/line/line-icon.png
@@ -162,8 +189,20 @@ cat > out/line/_headers <<'HEADERS'
 HEADERS
 # うちのこランの ゲームの ファイルは 名前に 中身の ハッシュが あるので ずっと とっておいてよい（ひらく たびに たしかめの やりとりを しない。レビュー R6-2）
 if [ "$RUN_LINE" = 1 ]; then printf '/%s\n  Cache-Control: public, max-age=31536000, immutable\n' "$RUN_FILE" >> out/line/_headers; fi
+# ぼうけんの ゲームの フォルダだけ、同じ オリジンの 枠（うちのこ日和の ページの iframe）に 入れて よい（上の /* の 2つを はずして 入れなおす。Cloudflare Pages の
+# _headers は 上から 順に あてて「! 名前」で 前の 行の ヘッダーを はずせる＝はずしてから 同じ 名前を 入れなおす 書き方。2026-12-01 に 資料で 確かめた）。
+# ファイルの 名前に ハッシュが ないので、ひらく たびに 新しいかを たしかめる（no-cache。出した すぐあとに 古い モジュールと まざらない。診断 P-6）
+if [ "$POME_LINE" = 1 ]; then cat >> out/line/_headers <<'HEADERS'
+/games/pome/*
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  Cache-Control: no-cache
+HEADERS
+fi
 if [ "$DOCS" = true ]; then
   for f in privacy terms; do sed "s|__CONTACT__|$CONTACT|g" legal/$f.html > out/line/$f.html; done
   if grep -q '__CONTACT__' out/line/privacy.html out/line/terms.html; then echo 'お問い合わせ先が入っていません' >&2; exit 1; fi
 fi
-echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"
+echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$POME_LINE" = 1 ] && echo ' ＋LINE版にも ポメ' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"

@@ -1,5 +1,7 @@
-/* ===== ポメと風の帰り道：ホーム画面版だけ（2026-12-01） =====
- * build.sh の POME_HOME=1 の とき js_features.js（と js_run.js）の すぐあとに 入る。Claude版・LINE版には 入らない。
+/* ===== ポメと風の帰り道（2026-12-01 ホーム画面版・2026-12-01 LINE版にも） =====
+ * build.sh の POME_HOME=1・POME_LINE=1 の とき js_features.js（と js_run.js）の すぐあとに 入る（スイッチの ない 版には 入らない）。
+ * 版ごとの ちがいは build.sh が 入れる 定数 2つ：POME_DIR（ゲームの 場所。ホーム画面版は 'games/pome/'、LINE版は いちばん上の '/games/pome/'
+ * ＝審査用 /review/・開発用 /dev/ も 同じ もの）と POME_ADD（「ホーム画面に 追加」の ボタンと カードを 出すか。ホーム画面版だけ true）。
  * ゲームは 移植キット（オーナーが AI で 作った もの。仕様書・ためし・SHA256SUMS は _ref/pome-kit/）の dist/ が もとの ルートの games/pome/
  * （2026-12-01 から うちのこ日和で 直している＝直した ぶんは tools/pome/CHANGES.md。たしかめは python3 tools/pome_check.py）。
  * ログインなしで ひらける 独立した ページで、ホーム画面にも 追加できる（ゲームの manifest）。
@@ -16,11 +18,10 @@
  *   子が 入れかわったら（Game.start）とじる。よるの ひとこと（Nudge）は ゲームの あいだ まつ。
  * - 2026-12-01 診断：電波が ない ときは ひらかずに ひとこと・ひらいても ゲームが 出ない ときは 画面に 文（P-3）。カードが 画面より 高い ときは
  *   指で スクロール できる（P-2）。ひらいている あいだ うしろの おへやの うごきは とまる（P-4。js_app.js・head.html）。 */
-const POME_DIR = 'games/pome/';
 const POME_IDS = Array.from({ length:32 }, (_, i) => `${(i >> 2) + 1}-${(i & 3) + 1}`);   /* 1-1 〜 8-4（ゲームの コースID） */
 const POME_ICON = '<path d="M2.5 21h19" stroke="#7CC28F" stroke-width="2" stroke-linecap="round"/><path d="M5.5 11.5L12 6l6.5 5.5V20h-13z" fill="#F6E3BE"/><path d="M2.6 11.6L12 3.6l9.4 8-1.5 1.7L12 6.6l-7.9 6.7z" fill="#3E7CC9"/><rect x="10.1" y="14.4" width="3.8" height="5.6" rx="1.2" fill="#B97A3C"/><path d="M19.6 2.2c2.2.1 2.6 2.4 1.2 4.2-1.2 1.4-3.2 1.5-4 .5.3-2.2 1-4.8 2.8-4.7z" fill="#F0A04B"/>';
 const PomeUI = {
-  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null, offT:null,
+  page:null, back:null, onKey:null, onSize:null, obs:null, before:0, y:0, sizeT:null, offT:null, upOff:null,
   /* クリアした コースの 数（ゲームの 読み方と 同じ：一覧の 配列と 面ごとの しるしを あわせる。知らない ID・こわれた 値は 数えない） */
   clears(){
     const read = k => { try { return JSON.parse(localStorage.getItem('pome.' + k)); } catch(e){ return null; } };
@@ -47,6 +48,7 @@ const PomeUI = {
     closeSheet();
     /* 電波が ない ときは ひらかない（ゲームは とっておかない＝まっくらに なる。2026-12-01 診断 P-3） */
     if (navigator.onLine === false){ toast('ぼうけんは ネットに つないで あそんでね'); return; }
+    this.unflat();
     this.back = document.activeElement;
     this.before = this.clears();
     /* うしろの ページを いちばん上で とめる（iPhone で 親の ページが ずれていると、iframe の 中の タップの 位置が ずれる。2026-12-01 オーナーの 実機。
@@ -59,7 +61,7 @@ const PomeUI = {
     page.innerHTML = `<div class="pome-bar">
         <button class="closebtn pome-btn" type="button" data-p="x" aria-label="おへやに もどる">${ICON_X}</button>
         <h2 class="pome-title">ポメと風の帰り道</h2>
-        <button class="pome-add" type="button" data-p="add">ホーム画面に<br>追加</button></div>
+        ${POME_ADD ? '<button class="pome-add" type="button" data-p="add">ホーム画面に<br>追加</button>' : '<span class="pome-gap" aria-hidden="true"></span>'}</div>
       <div class="pome-stage"><iframe class="pome-frame" title="ポメと風の帰り道" src="${POME_DIR}" allow="fullscreen" allowfullscreen></iframe></div>
       <button class="closebtn pome-btn pome-x2" type="button" data-p="x" aria-label="おへやに もどる">${ICON_X}</button>`;
     document.body.appendChild(page);
@@ -67,7 +69,8 @@ const PomeUI = {
     document.documentElement.classList.add('pome-open');
     appInert(true, page);
     page.querySelectorAll('[data-p="x"]').forEach(b => b.addEventListener('click', () => this.close()));
-    page.querySelector('[data-p="add"]').addEventListener('click', () => this.add());
+    const addBtn = page.querySelector('[data-p="add"]');
+    if (addBtn) addBtn.addEventListener('click', () => this.add());
     const frame = page.querySelector('iframe');
     frame.addEventListener('load', () => this.watch(frame));
     /* 10秒 たっても ゲームが 出ない ときも 文を 出す（とちゅうで 電波が きれた など） */
@@ -150,7 +153,7 @@ const PomeUI = {
      アプリの 中では URL を コピーして Safari に はりつける 手順だけ、ブラウザ（Safari の タブ）では「ひとりで ひらく」＝新しい タブも */
   add(){
     const page = this.page;
-    if (!page || page.querySelector('.pome-over')) return;
+    if (!POME_ADD || !page || page.querySelector('.pome-over')) return;
     const url = new URL(POME_DIR, location.href).href, app = this.inApp();
     const steps = app
       ? '<li>下の「URLを コピー」を おす</li><li>Safari を ひらいて、上の アドレスの 欄に はりつけて ひらく</li><li>共有ボタン →「ホーム画面に追加」（Android は Chrome の ︙ →「ホーム画面に追加」）</li>'
@@ -161,6 +164,7 @@ const PomeUI = {
         <ol class="pome-steps">${steps}</ol>
         <input class="pome-url" type="text" readonly value="${esc(url)}" aria-label="ゲームの URL">
         <p class="pome-small">${app ? 'うちのこ日和の アプリの 中からは Safari を ひらけないので、コピーして はりつけてね。' : 'ひらけない ときは、URLを コピーして Safari に はりつけてね。'}</p>
+        <p class="pome-small">ホーム画面に 追加した ゲームの クリアの きろくは、ここの ぼうけんとは べつに なるよ。</p>
         <div class="pome-btns">${app ? '' : `<a class="btn primary" href="${POME_DIR}" target="_blank" rel="noopener">ひとりで ひらく</a>`}
           <button class="btn${app ? ' primary' : ''}" type="button" data-a="copy">URLを コピー</button><button class="btn" type="button" data-a="ok">とじる</button></div>
       </div></div>`);
@@ -199,11 +203,28 @@ const PomeUI = {
     appInert(false);
     const back = this.back && this.back.isConnected ? this.back : $('#actPlay');
     if (back && back.focus) try { back.focus({ preventScroll:true }); } catch(e){}
-    if (this.clears() > this.before && S && !Pet.busy){
+    /* よこむきの まま とじると おへやが よこむきで 出る（スマホ。たてむき用の 画面）→ うちのこが ひとこと（2026-12-01 オーナー決定。おせわの とちゅう・ねている ときは
+       おこさずに トースト）。たてに もどしたら、クリアが ふえていた ときの「おかえり！」を そこで */
+    const won = this.clears() > this.before;
+    const cheer = () => {
+      if (!won || !S || Pet.busy) return;
       Pet.wake(); Pet.wag(1600); hearts(3);
       Pet.say(isCat() ? 'おかえり！ クリア おめでとうにゃ' : 'おかえり！ クリア おめでとう');
-    }
+    };
+    if (!this.flat()) return cheer();
+    if (S && !Pet.busy && !Pet.sleeping) Pet.say('スマホを たてに もどしてね', 4000);
+    else toast('スマホを たてに もどしてね');
+    const mq = matchMedia('(orientation:portrait)');
+    const up = () => { if (!mq.matches) return; this.unflat(); if (!this.page) setTimeout(cheer, 400); };
+    this.unflat();
+    this.upOff = () => { try { mq.removeEventListener('change', up); } catch(e){} };
+    try { mq.addEventListener('change', up); } catch(e){}
   },
+  /* スマホを よこむきに 持っているか（ひくい よこ長の 画面。パソコン・タブレットの よこ長は ふつうの 形なので 数えない） */
+  flat(){
+    try { return matchMedia('(orientation:landscape) and (max-height:500px)').matches; } catch(e){ return false; }
+  },
+  unflat(){ if (this.upOff){ this.upOff(); this.upOff = null; } },
 };
 {
   /* 「あそぶ」：いままでの シート（ボール・パズル・ラン）に ぼうけん を 足す */

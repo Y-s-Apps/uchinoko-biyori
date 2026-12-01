@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- ぼうけん（games/pome/index.html）と 同じ CSP・同じ 読みこみ方（自分の フォルダの ES モジュール・CSS・.webp）の ためしの ページ -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ためしの わく</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="home"><img id="pic" src="pic.webp" alt="" width="64" height="64"><p id="mark">わくの 中：スクリプトは まだ</p><button id="tap" type="button">ここを おす</button></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

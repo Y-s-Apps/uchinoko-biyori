@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>うちのこ日和 ぼうけん ためし</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;padding:16px;font:15px/1.7 system-ui,-apple-system,"Hiragino Sans",sans-serif;background:#EDF3F0;color:#2B2438;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:520px;margin:0 auto}
+h1{font-size:20px;line-height:1.4;margin:0 0 6px}
+p{margin:0 0 12px}
+.card{background:#fff;border-radius:18px;padding:14px 16px;margin:0 0 14px;box-shadow:0 3px 0 rgba(0,0,0,.06)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #D9E2DE}
+li:last-child{border-bottom:0}
+li b{flex:none;width:1.6em;text-align:center;font-size:17px}
+li.ok b{color:#1F7A63} li.ng b{color:#B8324F} li.wait b{color:#8A8496}
+li small{display:block;color:#5E586B;font-size:12px;line-height:1.5}
+iframe{display:block;width:100%;height:96px;border:0;border-radius:14px;background:#192e38;margin:0 0 8px}
+#verdict{font-weight:700;font-size:16px}
+textarea{box-sizing:border-box;width:100%;height:150px;border:1.5px solid #C9D4CF;border-radius:12px;padding:8px;font:12px/1.5 ui-monospace,monospace;background:#F6F9F8;color:#2B2438}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:0;border-radius:14px;background:#4FB09B;color:#12372F}
+@media (prefers-color-scheme:dark){body{background:#1B1922;color:#EEE9F5}.card{background:#2A2734}li{border-color:#3D394A}li small{color:#B9B2C8}textarea{background:#221F2B;color:#EEE9F5;border-color:#4A4559}}
+</style>
+</head>
+<body>
+<main>
+  <h1>ぼうけんを Claude版に 入れる 前の ためし</h1>
+  <p>ひらくだけで、下に けっかが 出ます（3びょう ほど）。ぼうけんの ゲームと 同じ しくみの 小さな わくを ひらいて、Claude の アーティファクトで うごくかを 見ています。うちのこ日和の セーブには さわりません。</p>
+  <div class="card">
+    <p id="verdict">しらべています…</p>
+    <ul id="list"></ul>
+  </div>
+  <div class="card">
+    <p><b>ためしの わく</b>（こい あおの 中に、まるい 絵と 文と ボタンが 見えれば ○）</p>
+    <iframe id="f" src="frame/index.html" title="ためしの わく"></iframe>
+    <iframe id="g" src="frame/" title="ためしの わく（フォルダの URL）"></iframe>
+    <p><small>パソコンの 人は、上の わくの「ここを おす」を クリックしてから、キーボードの → を おして みてね（けっかの「キー」が ふえます）。</small></p>
+  </div>
+  <div class="card">
+    <p><b>けっか</b>（この 文を ソーイに おくってね。スクリーンショットでも OK）</p>
+    <textarea id="out" readonly></textarea>
+    <p><button id="copy" type="button">けっかを コピー</button></p>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const got = { file:null, dir:null }, loaded = { f:false, g:false }, types = {};
+  addEventListener('message', e => { const d = e.data; if (d && (d.probe === 'file' || d.probe === 'dir')){ got[d.probe] = d; draw(); } });
+  $('f').addEventListener('load', () => { loaded.f = true; draw(); });
+  $('g').addEventListener('load', () => { loaded.g = true; draw(); });
+  let store = 'だめ';
+  try { localStorage.setItem('uchinoko-probe:page', '1'); store = localStorage.getItem('uchinoko-probe:page') === '1' ? 'できる' : 'だめ'; } catch (e) { store = 'だめ（' + e.name + '）'; }
+  /* 自分の ファイルが どの 型（MIME）で 配られるか */
+  for (const [k, u] of [['js', 'frame/main.js'], ['webp', 'frame/pic.webp'], ['css', 'frame/style.css'], ['html', 'frame/index.html']]){
+    types[k] = '…';
+    fetch(u).then(r => { types[k] = r.status + ' ' + (r.headers.get('content-type') || '(型なし)'); }).catch(e => { types[k] = 'よめない（' + e.name + '）'; }).then(draw);
+  }
+  function inside(){   /* 親から わくの 中が 見えるか（同じ オリジンなら 見える） */
+    try { const d = $('f').contentDocument; if (!d) return 'みえない'; return d.getElementById('home') ? 'みえる' : 'みえるが #home なし'; } catch (e) { return 'みえない（' + e.name + '）'; }
+  }
+  function shared(){   /* わくが 書いた localStorage を 親が 読めるか */
+    try { return localStorage.getItem('uchinoko-probe:frame') ? 'よめる' : 'よめない'; } catch (e) { return 'よめない（' + e.name + '）'; }
+  }
+  let done = false;
+  function draw(){
+    const f = got.file || {}, rows = [
+      ['わくの 中の ページが ひらいた', loaded.f && !!got.file, 'frame/index.html（iframe）'],
+      ['わくの 中で スクリプトが うごいた', f.module === true, 'ES モジュール・ゲームと 同じ CSP（script-src \'self\'）'],
+      ['わくの 中で 絵（.webp）が 出た', f.img === true, types.webp],
+      ['わくの 中で CSS が きいた', f.css === true, types.css],
+      ['わくの 中で 記録（localStorage）が つかえる', f.store === 'できる', 'わく：' + (f.store || '…') + '／ページ：' + store + '／わくの 記録を ページが ' + shared()],
+      ['ページから わくの 中が 見える', inside() === 'みえる', inside() + '（見えなくても あそべます。×ボタンの 出し方が かわるだけ）'],
+    ];
+    const must = rows.slice(0, 4).every(r => r[1]);
+    $('list').innerHTML = rows.map(r => '<li class="' + (r[1] ? 'ok' : done ? 'ng' : 'wait') + '"><b>' + (r[1] ? '○' : done ? '×' : '…') + '</b><span>' + r[0] + '<small>' + String(r[2]).replace(/[<>&]/g, '') + '</small></span></li>').join('');
+    $('verdict').textContent = !done ? 'しらべています…' : must ? '○ ぼうけんは Claude版に 入れられそうです' : '× この ままでは 入れられません（べつの 入れ方を 考えます）';
+    $('out').value = ['ぼうけん ためし の けっか', '判定: ' + (!done ? 'まだ' : must ? 'OK' : 'NG')]
+      .concat(rows.map(r => (r[1] ? '○ ' : '× ') + r[0] + ' / ' + r[2]))
+      .concat(['フォルダの URL（frame/）: ' + (got.dir ? 'ひらく' : loaded.g ? 'ひらかない（読みこみは おわった）' : 'ひらかない'),
+               '型: js ' + types.js + ' / html ' + types.html,
+               'わく: ' + (f.size || '-') + ' / origin ' + (f.origin || '-') + ' / キー ' + (f.keys || 0) + ' / タップ ' + (f.taps || 0),
+               '画面: ' + innerWidth + '×' + innerHeight + ' / タッチ ' + (navigator.maxTouchPoints || 0) + ' / ' + (matchMedia('(orientation:landscape)').matches ? 'よこ' : 'たて'),
+               navigator.userAgent]).join('\n');
+  }
+  draw();
+  setTimeout(() => { done = true; draw(); }, 3000);
+  addEventListener('resize', draw);
+  $('copy').addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText($('out').value); ok = true; } catch (e) {}
+    if (!ok){ try { $('out').focus(); $('out').select(); ok = document.execCommand('copy'); } catch (e) {} }
+    $('copy').textContent = ok ? 'コピーしたよ' : 'えらんだよ（コピーしてね）';
+  });
+})();
+</script>
+</body>
+</html>

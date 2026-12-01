@@ -17,6 +17,10 @@ tools/pome/CHANGES.md、いまの 中身の ハッシュは tools/pome/SHA256SUM
                                         #    （manifest・アイコン 3つ・apple-touch-icon）・親へ もどる・CSP の 違反と ページの エラーが 0
   python3 tools/pome_check.py --app --url https://y-s-apps.github.io/uchinoko-biyori/
                                         #    4) を 公開 URL で（配信の MIME と リダイレクトも 見る）。--shots DIR で スクリーンショット
+  python3 tools/pome_check.py --app --line [--size 852x349] [--android-inset 48]
+                                        #    4) を LINE版で（2026-12-01。src/out/line/ を 手元で 出す＝ゲスト。ゲームは いちばん上の /games/pome/・カードは 出ない・
+                                        #    よこむきの iframe は セーフエリアの かわりの 値〈左右 44・下 21 と Android の すき間〉の 内がわ）。--size は よこむきの 大きさ
+                                        #    （LINE の 帯の 下：iPhone 852x349・小さい 端末 667x331）。公開 URL は --url https://uchinoko-biyori.pages.dev/（--mirror も）
   python3 tools/pome_check.py --app --url https://y-s-apps.github.io/uchinoko-biyori/ --mirror
                                         #    公開 URL に とどかない 作業環境 用：公開 URL の オリジン・パス・CSP の まま、手元の ファイル（公開中と
                                         #    md5 が 同じか 先に 確かめる）を ブラウザの 中で 配る（Service Worker は とめる。配信の MIME は 見ない）
@@ -32,7 +36,8 @@ GAME = os.path.join(ROOT, 'games', 'pome')
 KIT = os.path.join(ROOT, '_ref', 'pome-kit')
 OURS = os.path.join(ROOT, 'tools', 'pome')   # うちのこ日和で 直した ぶんの 記録・ハッシュ・入力・ためし
 # キットと ちがって よい ファイル（くわしくは tools/pome/CHANGES.md）
-CHANGED = {'campaign.js': 'W6 の 氷の しかけ（2026-12-01。診断 W-1・W-2 で 1 → 2 → 2 → 3 に）', 'render.js': 'W6 の 低い 天井の 絵（2026-12-01。診断 W-3 で ささえ・木の 形・かげ）', 'style.css': '左右・ジャンプの ボタンを 大きく（2026-12-01）'}
+CHANGED = {'campaign.js': 'W6 の 氷の しかけ（2026-12-01。診断 W-1・W-2 で 1 → 2 → 2 → 3 に）', 'render.js': 'W6 の 低い 天井の 絵（2026-12-01。診断 W-3 で ささえ・木の 形・かげ）', 'style.css': '左右・ジャンプの ボタンを 大きく（2026-12-01）',
+           'input.js': 'キーボードの 操作（← → A D・スペース ↑ W Z。2026-12-01 診断 P-11）', 'game.js': 'あそびかたに キーボードの 1行（タッチの ない 端末だけ。2026-12-01 P-11）'}
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 NODE_CHECKS = ['ice', 'terrain', 'recovery', 'falling', 'guardians', 'variety']
@@ -192,13 +197,17 @@ def touch_campaign(tmp):
 async def app_checks(args):
     from playwright.async_api import async_playwright
     from smoke import sample_state, serve, CHROMIUM_ARGS, poll
+    SITE = os.path.join(ROOT, 'src', 'out', 'line') if args.line else ROOT   # 配る フォルダ（LINE版は ビルドの 出力。games/pome/ は その 中の 写し）
     if args.url:
         base = args.url if args.url.endswith('/') else args.url + '/'
         if args.mirror:
             print('（--mirror：%s を 手元の ファイルで 配る）' % base)
     else:
-        httpd, port = serve(ROOT)
+        httpd, port = serve(SITE)
         base = 'http://127.0.0.1:%d/' % port
+    LW, LH = (int(x) for x in args.size.lower().split('x'))   # よこむきの 大きさ
+    # よこむきの iframe の まわり（左・上・右・下）：ホーム画面版は 画面いっぱい、LINE版は セーフエリアの かわりの 値（line_head.html）
+    EDGE = [44, 0, 44, max(21, args.android_inset)] if args.line else [0, 0, 0, 0]
     routes = json.load(open(os.path.join(OURS, 'routes.json'), encoding='utf-8'))
     results, errors, other_hosts, served = [], [], set(), {}
     if args.shots:
@@ -227,8 +236,8 @@ async def app_checks(args):
             path = route.request.url[len(base):].split('?')[0].split('#')[0]
             if path == '' or path.endswith('/'):
                 path += 'index.html'
-            f = os.path.normpath(os.path.join(ROOT, path))
-            if not f.startswith(ROOT + os.sep) or not os.path.isfile(f) or '/_' in '/' + path or path.startswith('.'):
+            f = os.path.normpath(os.path.join(SITE, path))
+            if not f.startswith(SITE + os.sep) or not os.path.isfile(f) or '/_' in '/' + path or path.startswith('.'):
                 return await route.fulfill(status=404, body=b'not found')
             await route.fulfill(body=open(f, 'rb').read(), content_type=mtype.get(os.path.splitext(f)[1], 'application/octet-stream'))
 
@@ -237,6 +246,11 @@ async def app_checks(args):
                                           locale='ja-JP', timezone_id='Asia/Tokyo', **kw)
             if args.mirror:
                 await c.route(base + '**', mirror)
+            if args.line:   # LIFF SDK は 読みに いかない（smoke.py --line と 同じ＝ゲストで あそぶ）
+                await c.route('https://static.line-scdn.net/**', lambda r: r.abort())
+            if args.android_inset:
+                await c.add_init_script("document.addEventListener('DOMContentLoaded',()=>{if(window.top!==window)return;for(const e of [document.documentElement,document.body])"
+                                        "e.style.setProperty('--android-safe-area-inset-bottom','%dpx')})" % args.android_inset)
             return c
 
         async def add_state(route):
@@ -244,18 +258,18 @@ async def app_checks(args):
                 res = await route.fetch()
                 body = await res.body()
             else:
-                body = open(os.path.join(GAME, 'game.js'), 'rb').read()
+                body = open(os.path.join(SITE, 'games', 'pome', 'game.js'), 'rb').read()
             await route.fulfill(body=body + STATE_LINE, content_type='text/javascript; charset=utf-8')
 
         def note(res):
             u = res.url
-            if not u.startswith(base) and not u.startswith('data:') and 'fonts.g' not in u:
+            if not u.startswith(base) and not u.startswith('data:') and 'fonts.g' not in u and not (args.line and 'static.line-scdn.net' in u):
                 other_hosts.add(u.split('/')[2] if '//' in u else u)
             if '/games/pome/' in u:
                 served[u.split('/games/pome/', 1)[1].split('?')[0] or '(index)'] = (res.status, res.headers.get('content-type', ''))
 
         # ---- A. 独立した URL を 匿名で（Cookie・保存なしの 新しい コンテキスト・よこむき）：タイトル → はじめから → 1-1 ----
-        ctx = await new_ctx(viewport={'width': 844, 'height': 390})
+        ctx = await new_ctx(viewport={'width': LW, 'height': LH})
         await ctx.route('**/games/pome/game.js', add_state)
         page = await ctx.new_page(); watch(page, 'ひとりで')
         page.on('response', note)
@@ -268,7 +282,7 @@ async def app_checks(args):
         # manifest と アイコンは ためしの 側から 読む（ゲームの CSP は connect-src 'none' なので ページの 中からは fetch しない）
         async def get(u):   # [状態, MIME, 中身]（--mirror は 手元の ファイル。page.request は ルートを とおらない）
             if args.mirror:
-                f = os.path.join(ROOT, u[len(base):].split('?')[0])
+                f = os.path.join(SITE, u[len(base):].split('?')[0])
                 return [200 if os.path.isfile(f) else 404, mtype.get(os.path.splitext(f)[1], ''), open(f, 'rb').read() if os.path.isfile(f) else b'']
             r = await page.request.get(u)
             return [r.status, (r.headers.get('content-type') or '').split(';')[0], await r.body()]
@@ -305,7 +319,7 @@ async def app_checks(args):
         await page.goto(base)
         await poll(page, "typeof S !== 'undefined' && !!S && typeof PomeUI !== 'undefined'", 15000)
         await page.evaluate("() => { clearTimeout(idleT); window.idleTick = () => {}; Modal.q = []; }")
-        if not args.url:
+        if not args.url and not args.line:
             # 手元（http）では ページが Service Worker を 入れないので 手で（smoke.py と 同じ）。games/ を とっておかないかを さいごに 見る
             await page.evaluate("async () => { await navigator.serviceWorker.register('sw.js'); for (let i = 0; i < 80 && !navigator.serviceWorker.controller; i++) await new Promise(r => setTimeout(r, 100)); }")
         await page.wait_for_timeout(1500)
@@ -322,40 +336,49 @@ async def app_checks(args):
         await page.click('[data-play="pome"]')
         frame_ok = await poll(page, '''() => { const f = document.querySelector('#pomePage iframe'); try { const d = f.contentDocument;
             return d.readyState === 'complete' && typeof f.contentWindow.state === 'function' && typeof f.contentWindow.elapse === 'function'; } catch(e){ return false; } }''', 15000)
-        ok(frame_ok, '入口：ページごと うつって ゲームの iframe（games/pome/）が ひらく')
+        ok(frame_ok, '入口：ページごと うつって ゲームの iframe（%sgames/pome/）が ひらく' % ('/' if args.line else ''))
         game = next(f for f in page.frames if '/games/pome/' in f.url)
         por = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), f = pg.querySelector('iframe'), d = f.contentDocument, r = f.getBoundingClientRect();
             return { inert: !!document.querySelector('#app').inert, bar: getComputedStyle(pg.querySelector('.pome-bar')).display, rotate: getComputedStyle(d.querySelector('#rotate')).display,
                      x2: getComputedStyle(pg.querySelector('.pome-x2')).display, frameTop: Math.round(r.top), src: f.getAttribute('src'), sandbox: f.hasAttribute('sandbox'), allow: f.getAttribute('allow') }; }''')
-        ok(por['inert'] and por['bar'] == 'flex' and por['rotate'] != 'none' and por['x2'] == 'none' and por['frameTop'] >= 64 and por['allow'] == 'fullscreen',
-           'たてむき：上に 帯（×・題・ホーム画面に 追加）、ゲームは「スマホを横向きにしてね」', por)
+        por['add'] = await page.evaluate("!!document.querySelector('#pomePage [data-p=\"add\"]')")
+        ok(por['inert'] and por['bar'] == 'flex' and por['rotate'] != 'none' and por['x2'] == 'none' and por['frameTop'] >= 64 and por['allow'] == 'fullscreen' and not por['sandbox']
+           and por['src'] == ('/games/pome/' if args.line else 'games/pome/') and por['add'] == (not args.line),
+           'たてむき：上に 帯（×・題%s）、ゲームは「スマホを横向きにしてね」' % ('。LINE版は「ホーム画面に 追加」なし' if args.line else '・ホーム画面に 追加'), por)
         await shot(page, 'c_portrait')
 
-        # ---- ホーム画面に 追加（たてむきの 帯）：カード・独立した URL（新しい タブ）----
-        await page.click('#pomePage [data-p="add"]'); await page.wait_for_timeout(300)
-        card = await page.evaluate('''() => { const o = document.querySelector('.pome-over'), a = o.querySelector('a.btn.primary'), i = o.querySelector('.pome-icon');
-            return { href: a.href, target: a.target, rel: a.rel, url: o.querySelector('.pome-url').value, icon: i.complete && i.naturalWidth }; }''')
-        want = base + 'games/pome/'
-        ok(card['href'] == want and card['url'] == want and card['target'] == '_blank' and card['icon'] == 180, 'ホーム画面に 追加：カードに ゲームの URL・夕焼けの ポメの アイコン', card)
-        await shot(page, 'd_add_card')
-        async with ctx.expect_page() as pop_info:
-            await page.click('.pome-over a.btn.primary')
-        pop = await pop_info.value
-        watch(pop, 'あたらしい タブ')
-        await pop.wait_for_load_state()
-        ok(pop.url == want and await pop.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href') === 'manifest.webmanifest'"),
-           'ホーム画面に 追加：「ひとりで ひらく」で ゲームだけの ページ（ゲームの manifest）', pop.url)
-        await pop.close()
-        await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
+        # ---- ホーム画面に 追加（たてむきの 帯。ホーム画面版だけ）：カード・独立した URL（新しい タブ）----
+        if args.line:
+            none = await page.evaluate("() => { PomeUI.add(); return !document.querySelector('.pome-over'); }")
+            ok(none, 'LINE版：「ホーム画面に 追加」の カードは 出ない（LIFF ブラウザは 対応していない・外へ さそわない）')
+        else:
+          await page.click('#pomePage [data-p="add"]'); await page.wait_for_timeout(300)
+          card = await page.evaluate('''() => { const o = document.querySelector('.pome-over'), a = o.querySelector('a.btn.primary'), i = o.querySelector('.pome-icon');
+              return { href: a.href, target: a.target, rel: a.rel, url: o.querySelector('.pome-url').value, icon: i.complete && i.naturalWidth }; }''')
+          want = base + 'games/pome/'
+          ok(card['href'] == want and card['url'] == want and card['target'] == '_blank' and card['icon'] == 180, 'ホーム画面に 追加：カードに ゲームの URL・夕焼けの ポメの アイコン', card)
+          await shot(page, 'd_add_card')
+          async with ctx.expect_page() as pop_info:
+              await page.click('.pome-over a.btn.primary')
+          pop = await pop_info.value
+          watch(pop, 'あたらしい タブ')
+          await pop.wait_for_load_state()
+          ok(pop.url == want and await pop.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href') === 'manifest.webmanifest'"),
+             'ホーム画面に 追加：「ひとりで ひらく」で ゲームだけの ページ（ゲームの manifest）', pop.url)
+          await pop.close()
+          await page.click('.pome-over [data-a="ok"]'); await page.wait_for_timeout(200)
 
         # ---- よこむき：帯が きえて iframe だけ。タイトルの ときだけ 左上に × ----
-        await page.set_viewport_size({'width': 844, 'height': 390}); await page.wait_for_timeout(500)
-        land = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), r = pg.querySelector('iframe').getBoundingClientRect(), d = pg.querySelector('iframe').contentDocument;
-            return { bar: getComputedStyle(pg.querySelector('.pome-bar')).display, x2: getComputedStyle(pg.querySelector('.pome-x2')).display, rect: [r.left, r.top, r.width, r.height],
+        await page.set_viewport_size({'width': LW, 'height': LH}); await page.wait_for_timeout(500)
+        land = await page.evaluate('''() => { const pg = document.querySelector('#pomePage'), r = pg.querySelector('iframe').getBoundingClientRect(), d = pg.querySelector('iframe').contentDocument, W = pg.querySelector('iframe').contentWindow;
+            const inside = sel => { const b = d.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= W.innerWidth && b.bottom <= W.innerHeight; };
+            const x = pg.querySelector('.pome-x2').getBoundingClientRect();
+            return { bar: getComputedStyle(pg.querySelector('.pome-bar')).display, x2: getComputedStyle(pg.querySelector('.pome-x2')).display, rect: [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round),
+                     fit: ['#begin', '#choose'].every(inside) && d.scrollingElement.scrollHeight <= W.innerHeight + 1, x2at: Math.round(x.left),
                      lock: [getComputedStyle(document.body).position, scrollY, getComputedStyle(pg).transform, getComputedStyle(pg.querySelector('.pome-stage')).transform],
                      rotate: getComputedStyle(d.querySelector('#rotate')).display, home: !d.querySelector('#home').hidden, begin: d.querySelector('#begin').textContent.trim() }; }''')
-        ok(land['bar'] == 'none' and land['x2'] == 'grid' and land['rect'] == [0, 0, 844, 390] and land['rotate'] == 'none' and land['home'] and land['begin'] == 'はじめから',
-           'よこむき：iframe だけ（画面いっぱい）・タイトルと「はじめから」・左上に ×', land)
+        ok(land['bar'] == 'none' and land['x2'] == 'grid' and land['rect'] == EDGE and land['rotate'] == 'none' and land['home'] and land['begin'] == 'はじめから' and land['fit'] and land['x2at'] == EDGE[0] + 10,
+           'よこむき %d×%d：iframe だけ（%s）・タイトルと「はじめから」が 入る・左上に ×' % (LW, LH, 'セーフエリアの かわりの 値の 内がわ：左右 44・下 %d' % EDGE[3] if args.line else '画面いっぱい'), land)
         ok(land['lock'] == ['fixed', 0, 'none', 'none'], 'よこむき：うしろの ページは いちばん上で 固定・iframe の 親に transform なし（iPhone の タップの ずれ 予防）', land['lock'])
         await shot(page, 'e_landscape_title')
 
@@ -401,7 +424,9 @@ async def app_checks(args):
         await tap('#begin'); await elapse(6)
         st = await state()
         x2 = await page.evaluate("getComputedStyle(document.querySelector('#pomePage .pome-x2')).display")
-        ok(st['mode'] == 'play' and st['id'] == '1-1' and x2 == 'none', 'よこむき：はじめから → 1-1（プレイ中は × を 出さない）', [st['mode'], st['id'], x2])
+        pads = await game.evaluate("""() => ['#left', '#right', '#jump'].map(s => { const b = document.querySelector(s).getBoundingClientRect();
+            return b.width >= 44 && b.height >= 44 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })""")
+        ok(st['mode'] == 'play' and st['id'] == '1-1' and x2 == 'none' and all(pads), 'よこむき：はじめから → 1-1（プレイ中は × を 出さない・← → ジャンプが 画面の 中）', [st['mode'], st['id'], x2, pads])
         await touch(1, '#right'); await elapse(48)
         jumps, x0 = [], (await state())['x']
         for _ in range(4):
@@ -423,6 +448,29 @@ async def app_checks(args):
         ok(all(j['air'] and j['right'] and j['land'] for j in jumps) and st['x'] > x0 + 150 and st['returns'] == 0, '2本の 指：右を おしたまま ジャンプ 4回（毎回 とんで 着地・右は そのまま）', [jumps, round(x0), round(st['x']), st['returns']])
         await shot(page, 'f_run_and_jump')
         await release(); await elapse(60)
+
+        # ---- C2. キーボード（2026-12-01 診断 P-11）：→ で 走る・スペースで ジャンプ・はなすと とまる・左右を かさねたら あとの キー・指が 勝つ ----
+        # （フォーカスは さっきの 指の タップで もう ゲームの 中。親から iframe.focus() を よぶと ゲームが blur で 一時停止する）
+        k0 = await state()
+        await page.keyboard.down('ArrowRight'); await elapse(36)
+        k1 = await state()
+        await page.keyboard.down('Space'); await elapse(12)
+        k2 = await state()
+        await page.keyboard.up('Space'); await page.keyboard.down('a'); await elapse(6)
+        k3 = await state()
+        await page.keyboard.up('a'); await elapse(6)
+        k4 = await state()
+        await touch(1, '#left'); await elapse(6)
+        k5 = await state()
+        await touch(1, None); await elapse(6)
+        k6 = await state()
+        await page.keyboard.up('ArrowRight'); await elapse(90)
+        k7 = await state()
+        held = {}
+        keys = {'→': [k1['direction'], k1['x'] > k0['x'] + 20], 'スペース': [k2['jump'], k2['vy'] < 0 or not k2['grounded']], 'A を かさねる': k3['direction'], 'A を はなす': k4['direction'],
+                '指（左）': k5['direction'], '指を はなす': k6['direction'], 'ぜんぶ はなす': [k7['direction'], k7['jump'], k7['vx']]}
+        ok(keys == {'→': [1, True], 'スペース': [True, True], 'A を かさねる': -1, 'A を はなす': 1, '指（左）': -1, '指を はなす': 1, 'ぜんぶ はなす': [0, False, 0]},
+           'キーボード：→ で 走る・スペースで ジャンプ・あとの キーと 指が 勝つ・はなすと とまる', keys)
 
         # ---- D. 6-1「雪原の足あと」：通常床と 氷で 指を 離した 停止・氷で 逆入力の 反転・氷から 通常床へ ----
         dist = {}
@@ -534,7 +582,7 @@ async def app_checks(args):
         bar = await page.evaluate("getComputedStyle(document.querySelector('#pomePage .pome-bar')).display")
         await release()
         await shot(page, 'i_rotated_portrait')
-        await page.set_viewport_size({'width': 844, 'height': 390}); await page.wait_for_timeout(400)
+        await page.set_viewport_size({'width': LW, 'height': LH}); await page.wait_for_timeout(400)
         dlg = await game.evaluate("({ open: document.querySelector('#dialog').open, title: document.querySelector('#dialogtitle').textContent })")
         await shot(page, 'j_paused')
         await game.get_by_role('button', name='つづける').tap(); await elapse(6)
@@ -579,11 +627,15 @@ async def app_checks(args):
         ok(t2 == ['grid', 'つづきから'], 'タイトルに もどると「つづきから」・左上に ×', t2)
         await page.click('#pomePage .pome-x2'); await page.wait_for_timeout(500)
         par = await page.evaluate('''() => ({ page: !!document.querySelector('#pomePage'), inert: !!document.querySelector('#app').inert, open: document.documentElement.classList.contains('pome-open'),
-            focus: document.activeElement && document.activeElement.id, say: document.querySelector('#bubble').textContent })''')
+            focus: document.activeElement && document.activeElement.id, say: document.querySelector('#bubble').textContent,
+            toast: document.querySelector('#toast').classList.contains('show') && document.querySelector('#toast').textContent })''')
         par['body'] = await page.evaluate("getComputedStyle(document.body).position")
-        ok(not par['page'] and not par['inert'] and not par['open'] and par['focus'] == 'actPlay' and 'おかえり' in par['say'] and par['body'] != 'fixed',
-           '親へ もどる：よこむきの × で おへやへ（うちのこが「おかえり！」）', par)
-        await page.set_viewport_size({'width': 390, 'height': 844}); await page.wait_for_timeout(300)
+        ok(not par['page'] and not par['inert'] and not par['open'] and par['focus'] == 'actPlay' and ('たてに もどしてね' in par['say'] or 'たてに もどしてね' in (par['toast'] or '')) and par['body'] != 'fixed',
+           '親へ もどる：よこむきの × で おへやへ（よこむきの まま なので「たてに もどしてね」）', par)
+        await shot(page, 'l0_back_landscape')
+        await page.set_viewport_size({'width': 390, 'height': 844}); await page.wait_for_timeout(900)
+        say = await page.evaluate("document.querySelector('#bubble').textContent")
+        ok('おかえり' in say, '親へ もどる：たてに もどすと うちのこが「おかえり！ クリア おめでとう」', say)
         await shot(page, 'l_back_home')
         await page.click('#actPlay'); await page.wait_for_timeout(500)
         txt = await page.evaluate("document.querySelector('#sheet [data-play=\"pome\"]').textContent.replace(/\\s+/g, ' ')")
@@ -593,7 +645,7 @@ async def app_checks(args):
         await page.wait_for_timeout(300)
         await page.click('#pomePage .pome-bar [data-p="x"]'); await page.wait_for_timeout(300)
         ok(not await page.evaluate("!!document.querySelector('#pomePage')"), '親へ もどる：たてむきの 帯の × でも とじる')
-        if not args.mirror:
+        if not args.mirror and not args.line:
             cached = await page.evaluate('''async () => { const out = [], ctl = !!navigator.serviceWorker.controller;
                 for (const k of (await caches.keys()).filter(k => k.startsWith('uchinoko-'))){ const c = await caches.open(k); for (const r of await c.keys()) out.push(r.url); }
                 return { ctl, urls: out }; }''')
@@ -622,6 +674,9 @@ def main():
     ap.add_argument('--url', help='--app を この 公開 URL で（例：https://y-s-apps.github.io/uchinoko-biyori/）')
     ap.add_argument('--mirror', action='store_true', help='--url の オリジン・パスの まま 手元の ファイルを 配る（公開 URL に とどかない 環境）')
     ap.add_argument('--shots', help='--app の スクリーンショットの 保存先')
+    ap.add_argument('--line', action='store_true', help='--app を LINE版（src/out/line/。sh src/build.sh の あとに）で。ゲスト')
+    ap.add_argument('--size', default='844x390', help='--app の よこむきの 大きさ（LINE の 帯の 下：852x349・667x331）')
+    ap.add_argument('--android-inset', type=int, default=0, help='Android版LINE の 下の すき間の まね（px）')
     args = ap.parse_args()
     good = sums(args.write_sums)
     good = words() and good
