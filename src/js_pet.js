@@ -80,6 +80,12 @@ const EARS = {
   fold:   { o:'M78 62C78 50 88 44 100 48C104 56 98 64 88 68C82 70 78 68 78 62Z' },
 };
 let PET_SEQ = 0;
+/* せなかだけ（2026-12-02 オーナー決定）：からだの 色が 頭（main）と ちがって、むね・足先が からだの 色で ない 子（41種では ヨークシャーテリアだけ。
+   AI が 読んだ 子では せなかだけ 黒い テリアや シェパードの ような もよう）は、からだの 色を せなか・わき・おしりだけに して、おなか・あしは 頭の 色に する
+   （からだ じゅうが 1色だと 全身タイツの ように 見える。3D の うちのこ〈src/run/pet3d.js の jacket〉は 2026-11-21 から）。
+   むね・足先を 見るのは、からだと あしが 同じ 色の 子（頭だけ 茶色で からだも 足先も 白い 子 など）の あしを かえない ため。「口もと・おなか」の 色を
+   かえても（setSub。むね・足先が かわる）せなかだけの まま。絵の 行より 下＝サーバーの game.js には 入らない */
+const backOnly = c => c.body !== c.main && c.chest !== c.body && c.paws !== c.body;
 
 /* ===== the chibi pet ===== */
 function renderPet(rawLook, opts = {}){
@@ -123,6 +129,7 @@ function renderPet(rawLook, opts = {}){
   const haunchCol = m.saddle || c.body;
   const legTop = L.legs === 'short' ? 196 : 176;
   const chestFill = c.chest === c.body ? lighten(c.body, lum(c.body) > .7 ? 0 : .1) : c.chest;
+  const jk = backOnly(c), lc = jk ? c.main : c.body;   /* せなかだけの 子：あしは 頭の 色 */
   let body = `<path d="${bodyD}" ${S(c.body)}/>`;
   body += `<g clip-path="url(#${id}b)">`;
   if (m.saddle) body += `<ellipse cx="120" cy="150" rx="62" ry="26" fill="${m.saddle}"/>`;
@@ -130,6 +137,7 @@ function renderPet(rawLook, opts = {}){
     if (m.patchR) body += `<ellipse cx="148" cy="174" rx="19" ry="15" fill="${m.patchR}"/>`;
     if (m.patchL) body += `<ellipse cx="90" cy="196" rx="16" ry="12" fill="${m.patchL}"/>`;
   }
+  if (jk) body += `<ellipse cx="120" cy="192" rx="31" ry="52" fill="${c.main}"/>`;
   body += `<ellipse cx="120" cy="164" rx="${cat ? 20 : 23}" ry="25" fill="${chestFill}"/>`;
   if (m.stripes) body += `<path d="M78 166q10 3 17-5M76 182q12 3 19-5M162 166q-10 3-17-5M164 182q-12 3-19-5" fill="none" stroke="${m.stripes}" stroke-width="5" stroke-linecap="round"/>`;
   if (m.spots) body += [[92,170,5],[148,166,6],[141,196,4.5],[99,199,5],[160,188,4],[82,186,3.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${m.spots}"/>`).join('');
@@ -139,7 +147,7 @@ function renderPet(rawLook, opts = {}){
   /* うしろあしの 先は 左右べつ（pv-footL・pv-footR。しぐさ「かく」で 上げる ほうを かくす） */
   const feet = `<g class="pv-feet"><g class="pv-footL"><ellipse cx="${hx1 - 6}" cy="219" rx="12" ry="6.5" ${S(c.paws)}/></g><g class="pv-footR"><ellipse cx="${hx2 + 6}" cy="219" rx="12" ry="6.5" ${S(c.paws)}/></g></g>`;
   /* 前あしは 腕（pv-arm*）と 足先（pv-paw*）に わける */
-  const legPart = (x, px, toes, sx, k) => `<g class="pv-arm${k}"><rect x="${x}" y="${legTop}" width="19" height="${218 - legTop}" rx="9.5" ${S(c.body)}/>` +
+  const legPart = (x, px, toes, sx, k) => `<g class="pv-arm${k}"><rect x="${x}" y="${legTop}" width="19" height="${218 - legTop}" rx="9.5" ${S(lc)}/>` +
     (m.stripes && L.legs !== 'short' ? `<path d="M${sx} 194h6M${sx} 202h6" stroke="${m.stripes}" stroke-width="3.5" stroke-linecap="round"/>` : '') +
     `</g><g class="pv-paw${k}"><ellipse cx="${px}" cy="217" rx="12" ry="7.5" ${S(c.paws)}/>` +
     `<path d="M${toes[0]} 213.5v5M${toes[1]} 213.5v5" stroke="${ol(c.paws)}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></g>`;
@@ -151,11 +159,11 @@ function renderPet(rawLook, opts = {}){
      pvx-down＝ふせる・ねる の 前に のばした 前あし、pvx-hind＝かく の うしろ足（頭の 前）、pvx-beg＝おねだり の 胸の 前で まげた 前あし、
      pvx-pawup＝けづくろい の 顔の 前の 前足（beg・pawup は 首の きせかえより 前＝いちばん うしろに かく）、pvx-tongue＝はぁはぁ の 舌、pvx-lick＝ぺろり の 舌 */
   const toes = (x, y) => `<path d="M${x - 4} ${y - 3.5}v5M${x + 4} ${y - 3.5}v5" stroke="${ol(c.paws)}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
-  const xDown = [108.5, 131.5].map(x => `<rect x="${x - 9.5}" y="198" width="19" height="18" rx="9.5" ${S(c.body)}/><ellipse cx="${x}" cy="215" rx="12.5" ry="8" ${S(c.paws)}/>${toes(x, 215)}`).join('');
-  const xBeg = [[101, -8, 'L'], [139, 8, 'R']].map(([x, r, k]) => `<g class="pvx-beg${k}"><g transform="rotate(${r} ${x} 150)"><rect x="${x - 9.5}" y="146" width="19" height="25" rx="9.5" ${S(c.body)}/><ellipse cx="${x}" cy="172" rx="12.5" ry="8.5" ${S(c.paws)}/>${toes(x, 173)}</g></g>`).join('');
-  const xHind = `<g class="pvx-hindleg">` + thick(`M${hx1 - 4} 204C${hx1 - 30} 196 ${hx1 - 34} 164 ${hx1 - 22} 134`, c.body, 17) +
+  const xDown = [108.5, 131.5].map(x => `<rect x="${x - 9.5}" y="198" width="19" height="18" rx="9.5" ${S(lc)}/><ellipse cx="${x}" cy="215" rx="12.5" ry="8" ${S(c.paws)}/>${toes(x, 215)}`).join('');
+  const xBeg = [[101, -8, 'L'], [139, 8, 'R']].map(([x, r, k]) => `<g class="pvx-beg${k}"><g transform="rotate(${r} ${x} 150)"><rect x="${x - 9.5}" y="146" width="19" height="25" rx="9.5" ${S(lc)}/><ellipse cx="${x}" cy="172" rx="12.5" ry="8.5" ${S(c.paws)}/>${toes(x, 173)}</g></g>`).join('');
+  const xHind = `<g class="pvx-hindleg">` + thick(`M${hx1 - 4} 204C${hx1 - 30} 196 ${hx1 - 34} 164 ${hx1 - 22} 134`, lc, 17) +
     `<ellipse cx="${hx1 - 21}" cy="128" rx="11" ry="8.5" transform="rotate(-24 ${hx1 - 21} 128)" ${S(c.paws)}/></g>`;
-  const xPawup = thick('M134 186C140 168 136 146 128 132', c.body, 17) + `<ellipse cx="126" cy="127" rx="11" ry="9.5" ${S(c.paws)}/>${toes(126, 124)}`;
+  const xPawup = thick('M134 186C140 168 136 146 128 132', lc, 17) + `<ellipse cx="126" cy="127" rx="11" ry="9.5" ${S(c.paws)}/>${toes(126, 124)}`;
 
   /* head */
   const backEar = ['pointy','big','small'].includes(L.ear);
@@ -321,7 +329,9 @@ function renderPetSide(rawLook, opts = {}){
   const BX = 108, BY = short ? 180 : 168, brx = cat ? 50 : 53, bry = cat ? 26 : 29;
   const bodyD = curly ? blob(BX, BY, brx, bry, 16, .06) : fluffy ? blob(BX, BY, brx + 1, bry + 1, 14, .05) : ellD(BX, BY, brx, bry);
   const chestFill = c.chest === c.body ? lighten(c.body, lum(c.body) > .7 ? 0 : .1) : c.chest;
+  const jk = backOnly(c), lc = jk ? c.main : c.body;   /* せなかだけの 子：おなか・あしは 頭の 色 */
   let body = `<path d="${bodyD}" ${S(c.body)}/><g clip-path="url(#${id}b)">`;
+  if (jk) body += `<ellipse cx="${BX + 8}" cy="${BY + 32}" rx="${brx + 12}" ry="34" fill="${c.main}"/>`;
   if (m.saddle) body += `<ellipse cx="${BX - 6}" cy="${BY - 22}" rx="58" ry="18" fill="${m.saddle}"/>`;
   if (m.bodyPatch){
     if (m.patchR) body += `<ellipse cx="${BX - 12}" cy="${BY - 6}" rx="24" ry="16" fill="${m.patchR}"/>`;
@@ -336,14 +346,14 @@ function renderPetSide(rawLook, opts = {}){
   const LT = short ? 196 : 178, LW = cat ? 13 : 15;
   const leg = (x, cls, col, pawCol, thigh) => {
     let s = `<g class="ps-leg ${cls}">`;
-    if (thigh) s += `<ellipse cx="${x + 3}" cy="${LT + 2}" rx="${short ? 15 : 17}" ry="${short ? 12 : 15}" ${S(col)}/>`;
+    if (thigh) s += `<ellipse cx="${x + 3}" cy="${LT + 2}" rx="${short ? 15 : 17}" ry="${short ? 12 : 15}" ${S(thigh)}/>`;
     s += `<rect x="${x - LW / 2}" y="${LT}" width="${LW}" height="${214 - LT}" rx="${LW / 2}" ${S(col)}/>`;
     if (m.stripes && !short) s += `<path d="M${x - 4} ${LT + 14}h8M${x - 4} ${LT + 21}h8" stroke="${m.stripes}" stroke-width="3" stroke-linecap="round"/>`;
     s += `<ellipse cx="${x + 2.5}" cy="215.5" rx="9.5" ry="5.8" ${S(pawCol)}/></g>`;
     return s;
   };
-  const legsFar = leg(85, 'ps-bf', far(c.body), far(c.paws)) + leg(133, 'ps-ff', far(c.body), far(c.paws));
-  const legsNear = leg(74, 'ps-bn', c.body, c.paws, true) + leg(144, 'ps-fn', c.body, c.paws);
+  const legsFar = leg(85, 'ps-bf', far(lc), far(c.paws)) + leg(133, 'ps-ff', far(lc), far(c.paws));
+  const legsNear = leg(74, 'ps-bn', lc, c.paws, c.body) + leg(144, 'ps-fn', lc, c.paws);
 
   /* しっぽ（こしの うしろ） */
   const tx = BX - brx + 7, ty = BY - 8, tc = c.tail;
@@ -604,17 +614,18 @@ function renderPetBack(rawLook, opts = {}){
   /* おしり・かかと・前あしの 先 */
   const hx1 = cat ? 84 : 80, hx2 = 240 - hx1, hrr = cat ? 19 : 22;
   const haunchCol = m.saddle || c.body;
+  const jk = backOnly(c), lc = jk ? c.main : c.body;   /* せなかだけの 子：あしは 頭の 色（せなか・おしりは からだの 色の まま） */
   const haunch = (x, k) => `<g class="pb-haunch pb-haunch${k}">` + (fluffy || curly ? `<path d="${blob(x, 206, hrr, 16, 9, .07)}" ${S(haunchCol)}/>` : `<ellipse cx="${x}" cy="206" rx="${hrr}" ry="16" ${S(haunchCol)}/>`) + '</g>';
   const feet = `<g class="pb-feet">` +
     `<ellipse cx="108" cy="220" rx="10" ry="5.5" ${S(far(c.paws))}/><ellipse cx="132" cy="220" rx="10" ry="5.5" ${S(far(c.paws))}/>` +
     `<g class="pb-footL"><ellipse cx="${hx1 - 2}" cy="219" rx="12" ry="6.5" ${S(c.paws)}/></g><g class="pb-footR"><ellipse cx="${hx2 + 2}" cy="219" rx="12" ry="6.5" ${S(c.paws)}/></g></g>`;
   /* 立つ・あるく ときの うしろ足（ふだんは 見えない）。おくに 前足 */
   const LT = short ? 198 : 184;
-  const standLeg = (x, k) => `<g class="pb-leg pb-leg${k}"><rect x="${x - 10}" y="${LT}" width="20" height="${216 - LT}" rx="10" ${S(haunchCol === c.body ? c.body : haunchCol)}/>` +
+  const standLeg = (x, k) => `<g class="pb-leg pb-leg${k}"><rect x="${x - 10}" y="${LT}" width="20" height="${216 - LT}" rx="10" ${S(haunchCol === c.body ? lc : haunchCol)}/>` +
     (m.stripes && !short ? `<path d="M${x - 5} ${LT + 12}h10M${x - 5} ${LT + 19}h10" stroke="${m.stripes}" stroke-width="3" stroke-linecap="round"/>` : '') +
     `<ellipse cx="${x}" cy="217" rx="11.5" ry="6.5" ${S(c.paws)}/></g>`;
   const legs = `<g class="pb-legs" display="none">` +
-    `<rect x="${103}" y="${LT}" width="15" height="${214 - LT}" rx="7.5" ${S(far(c.body))}/><rect x="${122}" y="${LT}" width="15" height="${214 - LT}" rx="7.5" ${S(far(c.body))}/>` +
+    `<rect x="${103}" y="${LT}" width="15" height="${214 - LT}" rx="7.5" ${S(far(lc))}/><rect x="${122}" y="${LT}" width="15" height="${214 - LT}" rx="7.5" ${S(far(lc))}/>` +
     standLeg(97, 'L') + standLeg(143, 'R') + '</g>';
 
   /* からだと せなかの もよう */

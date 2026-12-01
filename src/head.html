@@ -39,6 +39,13 @@
   --berry:#FF8BA6;--mint:#6CCBB6;--honey:#F5C562;--sky:#8EC1F2;--lilac:#B8A6EC;--scrim:rgba(8,6,14,.6);--lift:0 6px 0 rgba(0,0,0,.28);
   color-scheme:dark;
 }
+/* ダークの ブルーベリー（P5-4。2026-12-02）：おやつの 絵（js_data2.js の treatIcon）の こい あおが ダークの 地と 見わけにくかった → ダークの ときだけ
+   実を すこし 明るく・ふちを 明るい あおに。絵の データは サーバーの game.js と 共通なので かえず、色の 属性で えらぶ（treatIcon の ブルーベリーの
+   色を かえたら ここも）。おへやに 出る おやつ（.treatpop）は そのまま */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) :not(.treatpop) > svg > g[fill="#5A6FC2"][stroke="#33427E"]{fill:#6C82D8;stroke:#8FA2EA}
+}
+:root[data-theme="dark"] :not(.treatpop) > svg > g[fill="#5A6FC2"][stroke="#33427E"]{fill:#6C82D8;stroke:#8FA2EA}
 html,body{height:100%}
 body{background:var(--ground);color:var(--ink);font-family:var(--f-body);font-weight:500;font-size:15px;line-height:1.6;-webkit-tap-highlight-color:transparent}
 /* 改行：日本語の文が ことばの まんなかで 切れないように、文節の あいだの スペースと 句読点で 切る（とても長くて 1行に入らないときだけ どこでも切る）。

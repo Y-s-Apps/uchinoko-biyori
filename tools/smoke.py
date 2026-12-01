@@ -303,6 +303,14 @@ async def main(args):
             for c in clicks:
                 await page.click(c); await page.wait_for_timeout(300)
             await snap(name)
+            if name == 'treats':
+                # ダークの ブルーベリー（P5-4。2026-12-02）：head.html が おやつの 絵（treatIcon）の 色の 属性で えらんで、ダークの ときだけ 明るく する。
+                # treatIcon の ブルーベリーの 色を かえると その 決まりが だまって 効かなく なるので ここで 見る（ライトは もとの 色の まま。猫の 子には ない）
+                bb = await page.evaluate("""() => { const g = document.querySelector('#sheet [data-t="blueberry"] svg > g'); return g ? [getComputedStyle(g).fill, getComputedStyle(g).stroke] : null; }""")
+                want = ['rgb(108, 130, 216)', 'rgb(143, 162, 234)'] if args.dark else ['rgb(90, 111, 194)', 'rgb(51, 66, 126)']
+                if bb is not None and bb != want:
+                    errors.append('ブルーベリーの 色が %s（%s の はず。head.html の ダークの 決まりと treatIcon の 色）' % (bb, want))
+                print('blueberry:', bb)
             if args.line and name == 'profile':
                 st = await page.evaluate("(document.querySelector('#sheet .line-status') || {}).textContent || ''")
                 print('line status:', st or '(なし)')

@@ -12,14 +12,14 @@
 | 場所 | 中身 |
 | --- | --- |
 | `docs/PROJECT.md`・`docs/HANDOFF.md` | 仕様・数値・決めたこと・さいきんの 更新履歴（`PROJECT.md`）と、いまの 状況の 引き継ぎ（`HANDOFF.md`。チャットの おわりに 毎回 書きなおす）。レビューの プロンプトを 作る ときは `docs/REVIEW_PROMPT.md` に 作り、使いおわったら `_archive/` へ |
-| `src/head.html` | `<title>`、フォント、すべてのCSS（色はトークン＋ダークモード） |
+| `src/head.html` | `<title>`、フォント、すべてのCSS（色はトークン＋ダークモード。ダークの ブルーベリーだけ おやつの 絵の 色の 属性 `g[fill="#5A6FC2"][stroke="#33427E"]` で えらんで 明るく する＝`js_data2.js` の `treatIcon` の ブルーベリーの 色を かえたら ここも。2026-12-02） |
 | `src/body.html` | 画面のHTML（ヘッダー、おへや、メーター、下の5ボタン、シート、オンボーディング） |
 | `src/home_head.html` | ホーム画面版だけの `<head>`（manifest、apple-touch-icon、safe-area） |
 | `src/line_head.html` | LINE版だけの `<head>`（LIFF SDK、CSP〈うちのこランの ファイルの URL は `build.sh` が `__RUN_CSP__` に〉、Android版LINEの下のすき間〈うちのこランの 下の ゲージ・メニューも〉、ぼうけんの `frame-src`〈`__POME_CSP__`〉と ゲームの iframe の 下の すき間・よこむきの セーフエリアの かわりの 値〈2026-12-01〉） |
 | `src/js_data.js` | 犬種・猫種（41種）、毛色スウォッチ、名前候補 |
 | `src/js_data2.js` | Lv上限・関係の呼び名、おやつ（犬猫各18）とアイコン、きせかえ（38＋イベント14） |
 | `src/js_data3.js` | げい、季節イベント（14。2026-11-27 に もみじがり・としこし・せつぶん・ひなまつり を 足した。期間は かさならない。**足すなら はじまる 前に 出す**＝サーバーの デプロイも。2026-11-28 診断 C3-1）、おみやげ（22）、もようがえ（5カテゴリ） |
-| `src/js_pet.js` | ペットのSVG描画 `renderPet(look, {wear})`・よこむきの 絵 `renderPetSide(look, {wear})`（2026-11-27 だんかい 2）・うしろすがた `renderPetBack(look, {wear})` と その きせかえ `wearBack`（2026-11-27 だんかい 4。よこむき・うしろは おへやの うちのこ だけ）と色ユーティリティ。**「ここから 下は 絵」の 行より 下（`renderPet` など）は サーバーの `game.js` に 入れない**（2026-11-26。絵を かえても デプロイ いらない。サーバーで つかう `normalizeLook`・`hasId`・色は その 行より 上に）。体勢・しぐさ用の 部品 `pvx-*` は ふだん `display="none"`（`opacity="0"` に しない＝ほかの 線の ふちが かわる） |
+| `src/js_pet.js` | ペットのSVG描画 `renderPet(look, {wear})`・よこむきの 絵 `renderPetSide(look, {wear})`（2026-11-27 だんかい 2）・うしろすがた `renderPetBack(look, {wear})` と その きせかえ `wearBack`（2026-11-27 だんかい 4。よこむき・うしろは おへやの うちのこ だけ）と色ユーティリティ。**「ここから 下は 絵」の 行より 下（`renderPet` など）は サーバーの `game.js` に 入れない**（2026-11-26。絵を かえても デプロイ いらない。サーバーで つかう `normalizeLook`・`hasId`・色は その 行より 上に）。体勢・しぐさ用の 部品 `pvx-*` は ふだん `display="none"`（`opacity="0"` に しない＝ほかの 線の ふちが かわる）。**せなかだけ `backOnly(c)`（2026-12-02）：** からだの 色が 頭と ちがって むね・足先が からだの 色で ない 子（41種では ヨークシャーテリア）は、3つの むき とも からだの 色を せなか・わき・おしりだけに して おなか・あしは 頭の 色（あしを かく 部品を 足したら `lc` を つかう） |
 | `src/js_wear.js` | きせかえの描画 `wearSvg()` |
 | `src/js_rules.js` | おせわのルール `Rules`（画面にさわらない。セーブ `st` を変えて、できごと `ev` を返す）と時計 `Clock`（`now()`・`dayKey()`・乱数）、パズル「おやつならべ」の盤 `Puzzle`（たねと 手順から 再生して クリアと 点数を 決める。2026-11-15）、うちのこランの ほうびと ベスト `RUN`・`Rules.run`（2026-11-22 P3。LINE版の サーバーは P6 から `runStart`・`run`）。LINE版のサーバーでも同じものを使う |
 | `src/js_app.js` | 状態 `S`、保存、ペットの動き、おせわの画面（`Act.run` で判定をたのみ、`playEvents` で出す）、シート、引っこしコード、`Game.start` |
