@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ななめの おへや 見本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#EDF3F0;--card:#FFFFFF;--card2:#F3F7F5;--ink:#3A3147;--soft:#6E657E;--line:#DCE4E1;--mint:#4FAE9A;--onmint:#163029;--berry:#B93B5E;--pill:#E4EFEA;--lift:0 6px 0 rgba(58,49,71,.07);--out:#D9E8F2}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--bg:#1B1922;--card:#27242F;--card2:#211E29;--ink:#EFEBF6;--soft:#A9A1B9;--line:#3A3546;--mint:#6CCBB6;--onmint:#1B1922;--berry:#FF8BA6;--pill:#322E3B;--lift:0 6px 0 rgba(0,0,0,.28);--out:#2A3140}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1B1922;--card:#27242F;--card2:#211E29;--ink:#EFEBF6;--soft:#A9A1B9;--line:#3A3546;--mint:#6CCBB6;--onmint:#1B1922;--berry:#FF8BA6;--pill:#322E3B;--lift:0 6px 0 rgba(0,0,0,.28);--out:#2A3140}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{max-width:430px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:"Mochiy Pop One","Zen Maru Gothic",sans-serif;font-weight:400;line-height:1.2;margin:0}
+h1{font-size:26px}
+h2{font-size:19px;margin:30px 0 6px}
+.lead{color:var(--soft);margin:6px 0 14px;font-size:15px}
+button{font:inherit;color:inherit}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.opts b{font-size:13px;width:100%;color:var(--soft)}
+.opt{min-height:40px;padding:6px 14px;border:0;border-radius:999px;background:var(--card);box-shadow:inset 0 0 0 2px var(--line);font-weight:700;font-size:14px;cursor:pointer}
+.opt[aria-pressed=true]{background:var(--mint);color:var(--onmint);box-shadow:none}
+.opt:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
+/* スマホの 画面の まね */
+.phone{background:var(--card2);border-radius:30px;padding:10px 10px 12px;box-shadow:var(--lift)}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-weight:900}
+.hd .nm{font-family:"Mochiy Pop One",sans-serif;font-weight:400;font-size:18px}
+.hd .lv{background:var(--pill);border-radius:999px;padding:2px 10px;font-size:13px}
+.stage{position:relative;aspect-ratio:400/420;border-radius:28px;overflow:hidden;isolation:isolate;background:var(--out);user-select:none;-webkit-user-select:none}
+.stage>svg.bg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .it{position:absolute;transform:translate(-50%,-100%);pointer-events:none}
+.stage .it svg{display:block;width:100%;overflow:visible}
+.stage.edit .it{pointer-events:auto;cursor:pointer}
+.stage.edit .it.sel{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 0 5px var(--berry))}
+.stage .pet{position:absolute;width:44%;aspect-ratio:1;transform:translate(-50%,-93%);cursor:pointer;transition:left var(--t,1s) linear,top var(--t,1s) linear}
+.stage .pet .art{position:relative}
+.stage .pet .sh{position:absolute;left:50%;top:93%;width:56%;height:11%;transform:translate(-50%,-50%);border-radius:50%;background:rgba(58,40,60,.18)}
+.stage .pet .pv-shadow,.stage .pet .ps-shadow{display:none}
+.stage .pet.hop .art{animation:hop .45s ease-out}
+@keyframes hop{50%{transform:translateY(-9%)}}
+.stage .tint{position:absolute;inset:0;pointer-events:none;z-index:900;transition:background 1s}
+.stage[data-tod=evening] .tint{background:rgba(255,140,80,.18)}
+.stage[data-tod=night] .tint{background:rgba(40,44,100,.4)}
+.stage .glow{opacity:0;transition:opacity 1s}
+.stage[data-tod=night] .glow{opacity:1}
+.stage .cells{display:none}
+.stage.edit .cells{display:inline}
+.stage.edit .it.sel,.stage.edit .pet{pointer-events:none}
+.say{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 14px;font-size:13px;font-weight:700;z-index:950;white-space:nowrap;display:none}
+.stage.edit .say{display:block}
+.meters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 2px 8px}
+.meters div{background:var(--card);border-radius:14px;padding:5px 8px;font-size:12px;font-weight:700}
+.meters i{display:block;height:7px;border-radius:9px;background:var(--pill);margin-top:3px;overflow:hidden}
+.meters i::after{content:"";display:block;height:100%;width:var(--w);background:var(--c);border-radius:9px}
+.btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.btns span{background:var(--card);border-radius:16px;padding:12px 0;text-align:center;font-size:12px;font-weight:900;box-shadow:var(--lift)}
+.plan{background:var(--card);border-radius:20px;padding:12px 14px;margin:10px 0;box-shadow:var(--lift)}
+.plan h3{margin:0;font-size:16px}
+.plan p{margin:4px 0 0;font-size:14px;color:var(--soft)}
+.plan .rec{display:inline-block;background:var(--mint);color:var(--onmint);border-radius:10px;padding:0 8px;font-size:12px;font-weight:900;margin-left:6px;vertical-align:2px}
+/*PET_CSS*/
+</style></head><body><div class="wrap">
+<h1>ななめの おへや 見本</h1>
+<p class="lead">いまの うちのこの 絵と、いまの もようがえの 色の まま、おへやだけ ななめ上から 見た 箱庭に した ところ。うちのこは かってに あるきます（さわると ぴょん）。</p>
+<div class="phone">
+  <div class="hd"><span class="nm">だいず</span><span class="lv">なかよし Lv.12</span></div>
+  <div class="stage" id="stage" data-tod="day"><div class="say">家具を さわって、おきたい マスを さわってね</div><div class="tint"></div></div>
+  <div class="meters"><div style="--c:#F0B95A;--w:72%">おなか<i></i></div><div style="--c:#F0728E;--w:88%">ごきげん<i></i></div><div style="--c:#4FAE9A;--w:40%">なかよし<i></i></div></div>
+  <div class="btns"><span>ごはん</span><span>おやつ</span><span>あそぶ</span><span>げい</span><span>きせかえ</span></div>
+</div>
+<div class="opts" id="oTod"><b>じかん</b></div>
+<div class="opts" id="oWall"><b>かべがみ（いまの もようがえ）</b></div>
+<div class="opts" id="oFloor"><b>ゆか（いまの もようがえ）</b></div>
+<div class="opts" id="oEdit"><b>案 B の おためし</b><button class="opt" id="bEdit" aria-pressed="false">家具を うごかす</button></div>
+
+<h2>3つの 案</h2>
+<div class="plan"><h3>A　見た目だけ ななめに<span class="rec">おすすめ</span></h3><p>かべ・ゆか・まど・家具を ななめの 絵に。おせわ・もようがえ・セーブは いまの まま。上の 見本が これ。</p></div>
+<div class="plan"><h3>B　A ＋ 家具を すきな マスに おける</h3><p>「家具を うごかす」で ためせます。セーブに 家具の 場所が ふえるので、移行・引っこしコード・LINE版の サーバーも 直します。A の あとから 足せます。</p></div>
+<div class="plan"><h3>C　ほんものの 3D の おへや</h3><p>うちのこランの 3D を つかう 案。いまの こまかい しぐさ・表情・きせかえの 絵を 作りなおす ことに なり、古い スマホで おもく なるので おすすめ しません。</p></div>
+</div>
+<script>
+/*PET_JS*/
+</script>
+<script>
+/*MAIN_JS*/
+</script>
+</body></html>
