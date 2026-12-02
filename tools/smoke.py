@@ -252,7 +252,7 @@ async def main(args):
             if any('つけてみる' in t for t in clicked):
                 await poll(page, "() => document.querySelector('#bubble').textContent === 'にあう？'", timeout=8000)
                 await poll(page, "() => !document.querySelector('#bubble').classList.contains('show')", timeout=4000)
-            await page.evaluate("() => { clearTimeout(idleT); Pet.el.style.transition = 'none'; Pet.x = 80; Pet.y = 84; Pet.apply(); }")
+            await page.evaluate("() => { clearTimeout(idleT); Pet.el.style.transition = 'none'; Pet.x = BED.x; Pet.y = BED.y; Pet.apply(); }")
             await page.wait_for_timeout(300)
             await page.evaluate("() => { window.__hour = Clock.hour; Clock.hour = () => 21; localStorage.removeItem('uchinoko-biyori:nudge-day'); Nudge.shown = ''; Nudge.check(); }")
             await page.wait_for_timeout(900)
@@ -563,7 +563,8 @@ async def gesture_checks(page, snap, errors):
         errors.append(f'しぐさが ちがいます：できない {bad}・{info}')
 
 
-POSE_STATE_JS = r'''() => { const s = document.querySelector('#stage').getBoundingClientRect(), h = Pet.headPoint();
+POSE_STATE_JS = r'''() => { const s = document.querySelector('#stage').getBoundingClientRect(), h0 = Pet.headPoint();
+  const wr = document.querySelector('#world').getBoundingClientRect(), k0 = Room.scale(), h = { x: wr.left - s.left + h0.x * k0, y: wr.top - s.top + h0.y * k0 };
   const vis = sel => { const e = Pet.el.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
   return { pose: Pet.pose, view: Pet.view, side: Pet.el.classList.contains('view-side'), dirl: Pet.el.classList.contains('dir-l'),
            turning: Pet.el.classList.contains('turning'), front: vis('.view-f'), sideShown: vis('.view-s'),
@@ -577,7 +578,7 @@ async def pose_checks(page, snap, errors):
     あるく（よこむきで 行く ほうを むく → 着いたら たつ／すわる・くるっが おわる）、なでなで 8回（いぬは ふせる・ねこは ごろん → 手を とめて 3秒で すわる）、
     おせわの 前に すわる、タップの おねだり"""
     bad = []
-    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     want = {'sit': False, 'stand': True, 'walk': True, 'down': False, 'sleep': False, 'side': False, 'beg': False, 'cheer': False, 'lean': False, 'bow': True}
     for p, side in want.items():
         await page.evaluate('p => p === "sleep" ? Pet.sleep() : Pet.setPose(p, true)', p)
@@ -590,13 +591,13 @@ async def pose_checks(page, snap, errors):
         if p == 'sleep':
             await page.evaluate('() => Pet.wake()')
     # あるく：右へ → よこむき・右むき → 着いたら たつ。左へ（すわって おわる）→ くるっと 左むき → 正面で すわる
-    await page.evaluate("() => { Pet.setPose('sit'); window.__w = Pet.moveTo(78, 84, 1, 'stand'); }")
+    await page.evaluate("() => { Pet.setPose('sit'); window.__w = Pet.moveTo(OUTFIT_SPOT.x + Room.len(26), OUTFIT_SPOT.y + Room.len(3), 1, 'stand'); }")
     await page.wait_for_timeout(250)
     mid = await page.evaluate(POSE_STATE_JS)
     await snap('pose_walk')
     await page.evaluate('async () => await window.__w'); await page.wait_for_timeout(450)
     end1 = await page.evaluate(POSE_STATE_JS)
-    await page.evaluate("() => { window.__w = Pet.moveTo(30, 80, 1.4, 'sit'); }")
+    await page.evaluate("() => { window.__w = Pet.moveTo(OUTFIT_SPOT.x - Room.len(22), OUTFIT_SPOT.y, 1.4, 'sit'); }")
     await page.wait_for_timeout(250)
     mid2 = await page.evaluate(POSE_STATE_JS)
     await page.evaluate('async () => await window.__w'); await page.wait_for_timeout(450)
@@ -627,7 +628,7 @@ async def pose_checks(page, snap, errors):
     print('おせわの 前に すわる：', pre, '／ タップ：', tap, '→', tap2)
     if not pre or tap != ['beg', 'beg'] or tap2 != 'sit':
         bad.append(f'おせわの 前・タップ：{pre} {tap} {tap2}')
-    await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
+    await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('体勢が ちがいます：' + ' / '.join(bad))
 
@@ -637,7 +638,7 @@ async def stage4_checks(page, snap, errors):
     奥へ あるく（うしろすがたで → 着いたら 正面で すわる）、まどの 下（IDLE の win：うしろで すわる → 見あげる）・雨（うしろで ふせる）・
     雪（まどの 下で 見あげて ぴょん）、うしろの ときに タップ（ふりかえって へんじ → 2.2秒で もどる）、おせわの 前は 正面で すわる"""
     bad = []
-    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     for p in ('bsit', 'bup', 'bdown', 'bwalk'):
         await page.evaluate('p => Pet.setPose(p, true)', p)
         await page.wait_for_timeout(700)
@@ -647,9 +648,9 @@ async def stage4_checks(page, snap, errors):
         if p in ('bup', 'bdown'):
             await snap('pose_' + p)
     # 奥へ（上へ）あるく → うしろすがた → 着いたら 正面で すわる
-    await page.evaluate("() => { Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 54; Pet.y = 88; Pet.apply(); }")
+    await page.evaluate("() => { Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x + Room.len(4); Pet.y = OUTFIT_SPOT.y + Room.len(10); Pet.apply(); }")
     await page.wait_for_timeout(100)
-    await page.evaluate("() => { window.__w = Pet.moveTo(46, 70, 1, 'sit'); }")
+    await page.evaluate("() => { window.__w = Pet.moveTo(OUTFIT_SPOT.x - Room.len(4), OUTFIT_SPOT.y - Room.len(10), 1, 'sit'); }")
     await page.wait_for_timeout(350)
     w1 = await page.evaluate(POSE_STATE_JS)
     await snap('pose_bwalk')
@@ -661,15 +662,15 @@ async def stage4_checks(page, snap, errors):
     run_idle = """async id => { const a = IDLE.find(x => x.id === id); const r = Math.random; Math.random = () => .99;
         const done = a.run(); const seen = []; let fin = false; done.then(() => { fin = true; });
         for (let i = 0; i < 90 && !fin; i++){ await sleep(80); if (seen[seen.length - 1] !== Pet.pose) seen.push(Pet.pose); }
-        await done; Math.random = r; return { seen, pose: Pet.pose, x: Pet.x, back: Pet.el.classList.contains('view-back') }; }"""
+        await done; Math.random = r; return { seen, pose: Pet.pose, x: Pet.x, atWin: Pet.x === WIN.x && Pet.y === WIN.y, back: Pet.el.classList.contains('view-back') }; }"""
     win = await page.evaluate(run_idle, 'win')
     await snap('pose_win')
-    if not ('bsit' in win['seen'] and win['pose'] == 'bup' and win['back'] and win['x'] == 22):
+    if not ('bsit' in win['seen'] and win['pose'] == 'bup' and win['back'] and win['atWin']):
         bad.append(f'まどの 下：{win}')
     rain = await page.evaluate(run_idle, 'rainwin')
     if not (rain['pose'] == 'bdown' and rain['back']):
         bad.append(f'雨：{rain}')
-    await page.evaluate("() => { Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 60; Pet.y = 84; Pet.apply(); }")
+    await page.evaluate("() => { Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x + Room.len(10); Pet.y = OUTFIT_SPOT.y + Room.len(4); Pet.apply(); }")
     snow = await page.evaluate(run_idle, 'catch')
     if not ('bsit' in snow['seen'] and snow['pose'] == 'bup' and snow['back']):
         bad.append(f'雪：{snow}')
@@ -682,7 +683,7 @@ async def stage4_checks(page, snap, errors):
         bad.append(f'うしろで タップ：{tap}')
     if not pre:
         bad.append('おせわの 前に 正面で すわらない')
-    await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
+    await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
 
@@ -692,7 +693,7 @@ async def stage3_checks(page, snap, errors):
     くるっと 1回転（Pet.spin：よこ → 反対の よこ → 正面）、ばんざいの 前あし（すわると ふわっと けす）、きせかえを とじると くるっと「にあう？」、
     げい「おすわり」（たって まって → くるっと すわる）、パズルの ばんざい → ふだん・のこり 3手で 前のめり"""
     bad = []
-    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     sh = await page.evaluate('''() => { const f = Pet.el.querySelector('.pet-floor i'), s = Pet.el.querySelector('.pv-shadow');
         Pet.el.classList.add('tr-roll'); const fl = Pet.el.querySelector('.pet-floor');
         const anim = document.getAnimations().some(a => a.effect && a.effect.target === fl); Pet.el.classList.remove('tr-roll');
@@ -712,16 +713,16 @@ async def stage3_checks(page, snap, errors):
     await page.wait_for_timeout(1100); said = await page.evaluate("document.querySelector('#bubble').textContent")
     await page.wait_for_timeout(1500)
     # すみに いたら、まんなかへ あるいて こっちを むいて すわってから くるっ（2026-11-27 オーナーの 声）
-    await page.evaluate("() => { clearTimeout(idleT); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 24; Pet.y = 72; Pet.apply(); document.querySelector('#bubble').textContent = ''; }")
+    await page.evaluate("() => { clearTimeout(idleT); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x - Room.len(24); Pet.y = OUTFIT_SPOT.y - Room.len(5); Pet.apply(); document.querySelector('#bubble').textContent = ''; }")
     await page.wait_for_timeout(100)
     await page.evaluate("() => { dressShow = true; closeSheet(); }")
     await page.wait_for_timeout(700); w1 = await page.evaluate("({ pose: Pet.pose, side: Pet.el.classList.contains('view-side'), spin: Pet.el.classList.contains('tr-spin2') })")
-    await page.wait_for_timeout(1250); w2 = await page.evaluate("({ pose: Pet.pose, x: Pet.x, y: Pet.y, spin: Pet.el.classList.contains('tr-spin2') })")
+    await page.wait_for_timeout(1250); w2 = await page.evaluate("({ pose: Pet.pose, mid: Pet.x === OUTFIT_SPOT.x && Pet.y === OUTFIT_SPOT.y, spin: Pet.el.classList.contains('tr-spin2') })")
     await snap('stage3_outfit_center')
     await page.wait_for_timeout(1300); w3 = await page.evaluate("document.querySelector('#bubble').textContent")
     await page.wait_for_timeout(1500)
-    await page.evaluate("() => { clearTimeout(idleT); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = 50; Pet.y = 80; Pet.apply(); }")
-    walk_ok = (w1['pose'] == 'walk' and w1['side'] and not w1['spin'] and w2['x'] == 50 and w2['y'] == 82
+    await page.evaluate("() => { clearTimeout(idleT); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
+    walk_ok = (w1['pose'] == 'walk' and w1['side'] and not w1['spin'] and w2['mid']
                and w2['pose'] == 'sit' and w2['spin'] and w3 == 'にあう？')
     trick = await page.evaluate('''async () => { const t = (TRICKS[S.pet.species] || []).find(x => x.anim === 'sit'); if (!t) return 'none';
         const orig = Act.run; Act.run = function(type){ if (type === 'trick'){ Act.run = orig; return Promise.resolve({ ok:true, success:true, known:true, ev:[], after:[] }); } return orig.apply(this, arguments); };

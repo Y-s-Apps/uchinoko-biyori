@@ -79,12 +79,20 @@ button{font:inherit;color:inherit}
 .lvpill{margin-left:6px;background:color-mix(in srgb,var(--berry) 16%,var(--surface));color:var(--berry-ink);border-radius:999px;padding:1px 8px;font-size:12px;font-variant-numeric:tabular-nums}
 
 /* stage */
-.stage{position:relative;flex:1 1 auto;min-height:340px;max-height:560px;border-radius:28px;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;
-  --wall:#E1EFE9;--dot:rgba(255,255,255,.6);--sky1:#9ED2F4;--sky2:#DDF2FF;--floor1:#EACFA6;--floor2:#DDB98C}
-.stage[data-tod="morning"]{--sky1:#FFC4A3;--sky2:#CFE9FF}
-.stage[data-tod="evening"]{--sky1:#F3906A;--sky2:#F9D29C}
-.stage[data-tod="night"]{--sky1:#141A3A;--sky2:#323A74}
-.tint{position:absolute;inset:0 0 40% 0;pointer-events:none;transition:background-color 1s}
+/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章「ななめの おへや」）：.stage＝見える まど（はみだした ぶんは かくす）。うしろの 色 --out1・--out2 は 時間帯で。
+   #world＝ましかくの わく（はば＝高さ＝N マス × --cw。js_app.js の Room.layout）。translate と scale（1 より 小さく＝ひいて 見る。Room.camera）で うごかす。
+   --cw は 1マスの はば（ちかくで 見た ときに うちのこが 前と 同じ 大きさ＝おへやの はばの 46%・250px まで）。中の ものの 大きさは --cw の 何倍か で 決める。
+   かべは skewY（左 −26.565°・右 ＋26.565°＝よこ 2 に たて 1）で ななめに、ゆかは ましかくを 45° まわして たてを 半分に（左上の かどが 奥の かど）。
+   奥の かどは わくの 50%・46%、手前の かどは 50%・96%。ゆかの 上の もの（家具・うちのこ）の 場所は Room.pt(u, v) の %（js_app.js） */
+.stage{position:relative;flex:1 1 auto;min-height:340px;max-height:560px;border-radius:28px;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y;
+  --wall:#E1EFE9;--dot:rgba(255,255,255,.6);--sky1:#9ED2F4;--sky2:#DDF2FF;--floor1:#EACFA6;--floor2:#DDB98C;--out1:#D9ECF6;--out2:#F4EEDF;--ik:1;
+  background:radial-gradient(rgba(255,255,255,.5) 2px,transparent 2.6px) 0 0/26px 26px,linear-gradient(var(--out1),var(--out2))}
+.stage[data-tod="morning"]{--sky1:#FFC4A3;--sky2:#CFE9FF;--out1:#FFE2D2;--out2:#F4EEDF}
+.stage[data-tod="evening"]{--sky1:#F3906A;--sky2:#F9D29C;--out1:#F7CBAF;--out2:#F8E6CB}
+.stage[data-tod="night"]{--sky1:#141A3A;--sky2:#323A74;--out1:#252A54;--out2:#3A3F70}
+.stage[data-tod="night"]{background:radial-gradient(rgba(255,255,255,.28) 1.4px,transparent 2px) 0 0/26px 26px,linear-gradient(var(--out1),var(--out2))}
+.world{position:absolute;left:0;top:0;width:600px;height:600px;transform-origin:0 0;--cw:120px;--wh:calc(var(--cw) * 2.2)}
+.tint{position:absolute;inset:0;pointer-events:none;transition:background-color 1s}
 .stage[data-tod="morning"] .tint{background:rgba(255,190,150,.16)}
 .stage[data-tod="evening"] .tint{background:rgba(255,140,80,.18)}
 .stage[data-tod="night"] .tint{background:rgba(40,44,100,.42)}
@@ -102,22 +110,32 @@ button{font:inherit;color:inherit}
 @keyframes fallPetals{to{background-position:0 120px,13px 123px}}
 @keyframes fallLeaves{to{background-position:0 140px,12px 116px}}
 @keyframes rain{to{background-position:0 40px}}
-.evdeco{position:absolute;inset:0;pointer-events:none;z-index:1}
-.evdeco .gl{position:absolute;left:1%;right:1%;top:1.5%;height:7%}
-.evdeco .garland{width:100%;height:100%;display:block;overflow:visible}
-.evdeco .evitem{position:absolute;left:63%;top:64.5%;width:16%;transform:translateY(calc(-100% + var(--gap,0%)));isolation:isolate}
+/* 季節の かざり：ガーランドは かべ 2まいの 上（.gl）、置きものは ゆかの 上（#evDeco＝場所だけの 点。Room.place が おく） */
+.evdeco{position:absolute;width:0;height:0;pointer-events:none}
+.wall .gl{position:absolute;left:5%;right:5%;top:calc(var(--cw) * .05);height:calc(var(--cw) * .3);pointer-events:none}
+.wall .garland{width:100%;height:100%;display:block;overflow:visible}
+.evdeco .evitem{position:absolute;left:0;top:0;width:calc(var(--cw) * .74);transform:translate(-50%,calc(-100% + var(--gap,0%)));isolation:isolate}
 /* 2026-12-01 N-3：置きものは ゆかの 上（はばきより 手前）に・ゆかに のこる かげ（うちのこの .pet-floor と 同じ 色）。--gap は 絵の 下の よはく（floorItem） */
 .evdeco .evitem::before{content:"";position:absolute;z-index:-1;left:10%;right:10%;bottom:calc(var(--gap,0%) - 3.5%);height:8%;border-radius:50%;background:rgba(58,40,60,.16)}
 .evdeco .evitem svg,.evhang svg{display:block;width:100%;height:auto}
-.evhang{position:absolute;left:30%;top:8%;width:7%;z-index:2;pointer-events:none;animation:sway 3s ease-in-out infinite;transform-origin:50% 0}
+.evhang{position:absolute;left:calc(50% + var(--cw) * .6);top:calc(var(--cw) * .3);width:calc(var(--cw) * .21);z-index:2;pointer-events:none;animation:sway 3s ease-in-out infinite;transform-origin:50% 0}
 @keyframes sway{50%{transform:rotate(6deg)}}
-.wall{position:absolute;inset:0 0 40% 0;background:radial-gradient(var(--dot) 2px,transparent 2.6px) 0 0/22px 22px,var(--wall);transition:background-color 1s}
-.floor{position:absolute;inset:60% 0 0 0;background:repeating-linear-gradient(90deg,rgba(120,80,40,.10) 0 2px,transparent 2px 64px),linear-gradient(var(--floor1),var(--floor2))}
-.floor::before{content:"";position:absolute;left:0;right:0;top:0;height:9px;background:#FFFFFF;opacity:.75}
-.rug{position:absolute;left:50%;top:80%;width:76%;aspect-ratio:3/1;transform:translate(-50%,-50%);border-radius:50%;
+/* かべ：上の ふちは 白い あつみ、外がわの はしも。下の 白い 帯は はばき。左の かべは 少し くらく（かげ） */
+.wall{position:absolute;top:calc(46% - var(--wh));width:calc(50% + .5px);height:var(--wh);box-sizing:border-box;border-top:7px solid #FFFFFF;background:radial-gradient(var(--dot) 2px,transparent 2.6px) 0 0/22px 22px,var(--wall);transition:background-color 1s}
+.wall.wl{left:0;transform-origin:100% 100%;transform:skewY(-26.565deg);border-left:7px solid #F1EBE2}
+.wall.wr{left:calc(50% - .5px);transform-origin:0 100%;transform:skewY(26.565deg);border-right:7px solid #F1EBE2}
+.wall::before{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;background:#FFFFFF;opacity:.8;z-index:1}
+.wall.wl::after{content:"";position:absolute;inset:0;background:rgba(40,30,60,.07);pointer-events:none}
+.floor{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(45deg);background:repeating-linear-gradient(90deg,rgba(120,80,40,.10) 0 2px,transparent 2px 64px),linear-gradient(var(--floor1),var(--floor2))}
+/* ゆかの あつみ（手前の 2つの ふち）と、下に おちる かげ */
+.slab{position:absolute;top:71%;width:calc(50% + .5px);height:calc(var(--cw) * .13);background:var(--slab,#C9AE8B)}
+.slab.sl{left:0;transform-origin:0 0;transform:skewY(26.565deg)}
+.slab.sr{left:calc(50% - .5px);transform-origin:100% 0;transform:skewY(-26.565deg);filter:brightness(.88)}
+.gshadow{position:absolute;left:50%;top:calc(71% + var(--cw) * .3);width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(45deg);background:rgba(58,40,60,.10)}
+.rug{position:absolute;left:50%;top:71%;width:calc(var(--cw) * 2.7);aspect-ratio:2/1;transform:translate(-50%,-50%);border-radius:50%;z-index:2;
   background:radial-gradient(ellipse closest-side,#CFDDF5 0 58%,#FFFFFF 58% 63%,#B9CBEF 63% 100%)}
 .stage[data-tod="night"] .rug{filter:brightness(.72)}
-.win{position:absolute;z-index:1;left:7%;top:8%;width:31%;aspect-ratio:4/5;box-sizing:border-box;border:7px solid #FFFFFF;border-radius:18px 18px 8px 8px;background:linear-gradient(var(--sky1),var(--sky2));overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.06)}
+.win{position:absolute;z-index:1;left:50%;bottom:calc(var(--cw) * .52);width:calc(var(--cw) * 1.02);height:calc(var(--cw) * 1.16);transform:translateX(-50%);box-sizing:border-box;border:7px solid #FFFFFF;border-radius:18px 18px 8px 8px;background:linear-gradient(var(--sky1),var(--sky2));overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.06)}
 .win::before,.win::after{content:"";position:absolute;background:#FFFFFF;z-index:2}
 .win::before{left:50%;top:0;bottom:0;width:6px;transform:translateX(-50%)}
 .win::after{top:50%;left:0;right:0;height:6px}
@@ -129,26 +147,30 @@ button{font:inherit;color:inherit}
 .stage[data-tod="night"] .stars{opacity:.8}
 .stage[data-tod="night"] .cloud{opacity:.15}
 @keyframes drift{to{transform:translateX(330%)}}
-.clock{position:absolute;left:47%;top:11%;width:13%;aspect-ratio:1;border-radius:50%;background:#FFFFFF;box-shadow:inset 0 0 0 4px #F2B8C6,0 3px 0 rgba(0,0,0,.06)}
+.clock{position:absolute;z-index:1;left:26%;bottom:calc(var(--cw) * 1.2);width:calc(var(--cw) * .42);margin-left:calc(var(--cw) * -.21);aspect-ratio:1;border-radius:50%;background:#FFFFFF;box-shadow:inset 0 0 0 4px #F2B8C6,0 3px 0 rgba(0,0,0,.06)}
 .clock i{position:absolute;left:50%;bottom:50%;width:3px;border-radius:3px;background:#3A3147;transform-origin:50% 100%;margin-left:-1.5px}
 .clock .h{height:24%}.clock .m{height:34%;width:2px;margin-left:-1px}
 .clock::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#EC6C8A}
-.frame{position:absolute;right:8%;top:9%;width:22%;aspect-ratio:1;box-sizing:border-box;padding:5px;background:#FFFFFF;border-radius:6px;transform:rotate(4deg);box-shadow:0 4px 0 rgba(0,0,0,.07)}
+.frame{position:absolute;z-index:1;left:58%;bottom:calc(var(--cw) * .8);width:calc(var(--cw) * .62);margin-left:calc(var(--cw) * -.31);aspect-ratio:1;box-sizing:border-box;padding:5px;background:#FFFFFF;border-radius:6px;transform:rotate(4deg);box-shadow:0 4px 0 rgba(0,0,0,.07)}
 .frame img{display:block;width:100%;height:100%;object-fit:cover;border-radius:3px}
 .frame::before{content:"";position:absolute;left:50%;top:-12px;width:2px;height:12px;background:#B9A79A;transform:translateX(-50%)}
-.plant{position:absolute;left:2%;top:63.2%;width:15%;transform:translateY(-92%);z-index:2;overflow:visible}
-.lamp{position:absolute;right:3%;top:63.3%;width:12%;transform:translateY(-94%);z-index:2;overflow:visible}
+.plant{position:absolute;width:calc(var(--cw) * .46);transform:translate(-50%,-95%);overflow:visible}
+.lamp{position:absolute;width:calc(var(--cw) * .38);transform:translate(-50%,-94.5%);overflow:visible}
 .lamp .glow{opacity:0;transition:opacity 1s}
 .stage[data-tod="night"] .lamp .glow{opacity:1}
-.shade{position:absolute;inset:0;z-index:300;pointer-events:none;opacity:0;transition:opacity 1.2s;background:radial-gradient(circle at 92% 49%,rgba(255,206,130,.32),transparent 38%),rgba(22,24,64,.26)}
+/* よるの くらさ：おへやの 中（#world）に 大きく しく（fx は その 上）。ライトの あかりは ライトの 場所（--lx・--ly。Room.place）に */
+.shade{position:absolute;inset:0;z-index:300;pointer-events:none;opacity:0;transition:opacity 1.2s;background:rgba(22,24,64,.26)}
 .stage[data-tod="night"] .shade{opacity:1}
-.bowl{position:absolute;left:24%;top:93%;width:21%;transform:translate(-50%,-100%);z-index:200}
+/* よるの ライトの あかり：#world の 中の 小さな まる（.shade は わくに じかに＝大きな 絵を ズームで うごかさない） */
+.lampglow{position:absolute;width:calc(var(--cw) * 2.6);aspect-ratio:1;transform:translate(-50%,-50%);z-index:397;pointer-events:none;opacity:0;transition:opacity 1.2s;border-radius:50%;background:radial-gradient(circle,rgba(255,206,130,.44),rgba(255,206,130,0) 68%)}
+.stage[data-tod="night"] .lampglow{opacity:1}
+.bowl{position:absolute;width:calc(var(--cw) * .64);transform:translate(-50%,-78%)}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .bowl.filled .food{opacity:1;transform:none}
-.cushion{position:absolute;left:76%;top:84%;width:40%;transform:translate(-50%,-62%);z-index:3}
+.cushion{position:absolute;width:calc(var(--cw) * 1.3);transform:translate(-50%,-52%);z-index:3}
 
 /* pet */
-.pet{position:absolute;left:50%;top:78%;width:46%;max-width:250px;aspect-ratio:1;--s:1;transform:translate(-50%,-93%) scale(var(--s));transform-origin:50% 93%;touch-action:none;cursor:grab;transition:transform .4s ease}
+.pet{position:absolute;left:50%;top:71%;width:calc(var(--cw) * 1.35);aspect-ratio:1;--s:1;transform:translate(-50%,-93%) scale(var(--s));transform-origin:50% 93%;touch-action:none;cursor:grab;transition:transform .4s ease}
 .pet .pet-svg{display:block;width:100%;height:100%;overflow:visible}
 .pet-svg .pv-all{transform-box:view-box;transform-origin:120px 224px;animation:breathe 3.4s ease-in-out infinite}
 /* うちのこの グループ（js_pet.js の renderPet。docs/MOTION_DESIGN.md 4-1）：外がわ＝体勢（pose-*。止まった transform ＋ transition）、
@@ -603,9 +625,9 @@ button{font:inherit;color:inherit}
 .tiles .tile.hop .pet-svg .pv-all{animation:tileHop .5s ease-out!important}
 @keyframes tileHop{40%{transform:translateY(-22px) scaleY(1.03)}70%{transform:translateY(0) scaleY(.95)}}
 
-.bubble{position:absolute;left:50%;bottom:calc(92% - var(--by,0px));z-index:2;transform:translateX(calc(-50% + var(--bx,0px))) scale(.6);transform-origin:50% 100%;opacity:0;pointer-events:none;background:#FFFFFF;color:#3A3147;font-weight:700;font-size:14px;line-height:1.4;padding:7px 13px;border-radius:16px;white-space:nowrap;box-shadow:0 3px 0 rgba(58,49,71,.12);transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.5,1)}
+.bubble{position:absolute;left:50%;bottom:calc(92% - var(--by,0px));z-index:2;transform:translateX(calc(-50% + var(--bx,0px))) scale(calc(var(--ik,1) * .6));transform-origin:50% 100%;opacity:0;pointer-events:none;background:#FFFFFF;color:#3A3147;font-weight:700;font-size:14px;line-height:1.4;padding:7px 13px;border-radius:16px;white-space:nowrap;box-shadow:0 3px 0 rgba(58,49,71,.12);transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.5,1)}
 .bubble::after{content:"";position:absolute;left:clamp(14px,calc(50% - var(--bt,var(--bx,0px))),calc(100% - 14px));top:100%;border:7px solid transparent;border-top-color:#FFFFFF;transform:translateX(-50%)}
-.bubble.show{opacity:1;transform:translateX(calc(-50% + var(--bx,0px))) scale(1)}
+.bubble.show{opacity:1;transform:translateX(calc(-50% + var(--bx,0px))) scale(var(--ik,1))}
 
 /* fx */
 .fx{position:absolute;pointer-events:none;z-index:400}
@@ -617,15 +639,23 @@ button{font:inherit;color:inherit}
 @keyframes zz{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translate(26px,-60px) scale(1.2);opacity:0}}
 @keyframes crumb{to{transform:translate(var(--dx,0px),22px);opacity:0}}
 @keyframes spark{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(260deg);opacity:0}}
-.toy{position:absolute;width:9%;aspect-ratio:1;transform:translate(-50%,-100%);pointer-events:none}
+.toy{position:absolute;width:calc(var(--cw) * .27);aspect-ratio:1;transform:translate(-50%,-100%);pointer-events:none}
 .toy svg{display:block;width:100%;height:100%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.treatpop{position:absolute;width:13%;aspect-ratio:1;transform:translate(-50%,-50%);z-index:420;pointer-events:none;animation:bob .7s ease-in-out infinite alternate;transition:top .45s ease-in,left .45s ease-in,opacity .3s}
+.treatpop{position:absolute;width:calc(var(--cw) * .38);aspect-ratio:1;transform:translate(-50%,-50%);z-index:420;pointer-events:none;animation:bob .7s ease-in-out infinite alternate;transition:top .45s ease-in,left .45s ease-in,opacity .3s}
 .treatpop svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 0 rgba(0,0,0,.12))}
 @keyframes bob{to{margin-top:-6px}}
 .toast{position:absolute;left:50%;top:12px;z-index:500;opacity:0;width:max-content;max-width:86%;box-sizing:border-box;transform:translate(-50%,-160%);background:#FFFFFF;color:#3A3147;font-weight:700;font-size:13px;padding:8px 14px;border-radius:999px;box-shadow:0 4px 0 rgba(58,49,71,.12);transition:transform .35s cubic-bezier(.3,1.4,.5,1);text-align:center;white-space:pre-line}
 .toast.show{transform:translate(-50%,0);opacity:1}
 .hint{position:absolute;left:50%;bottom:10px;z-index:450;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#3A3147;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+/* ぜんたい ⇔ ちかく の ボタン（ななめの おへや。2本の 指で ひろげる・つまむ でも） */
+.zoombtn{position:absolute;right:10px;bottom:10px;z-index:460;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer}
+.zoombtn[hidden]{display:none}
+.zoombtn svg{width:24px;height:24px}
+.zoombtn[aria-pressed="true"] .zb-plus{display:none}
+.zoomhint{position:absolute;right:10px;bottom:66px;z-index:460;background:rgba(255,255,255,.94);color:#3A3147;font-size:12px;font-weight:700;padding:6px 12px;border-radius:14px;white-space:nowrap;pointer-events:none;box-shadow:0 3px 0 rgba(58,49,71,.12);animation:fadein .3s ease}
+.zoomhint::after{content:"";position:absolute;right:16px;bottom:-6px;width:12px;height:12px;background:inherit;transform:rotate(45deg);border-radius:0 0 3px 0}
+.zoomhint[hidden]{display:none}
 
 .levelup{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;background:var(--scrim);padding-inline:16px;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));animation:fadein .25s ease}
 .levelup.closing{opacity:0;transition:opacity .2s}

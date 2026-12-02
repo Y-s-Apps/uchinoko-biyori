@@ -10,7 +10,7 @@ const STORE_KEY = 'uchinoko-biyori:v1';
 const BACKUP_KEY = 'uchinoko-biyori:backup';          /* the last good save from an earlier day */
 const BACKUP_DAY_KEY = 'uchinoko-biyori:backup-day';  /* the day that backup was taken */
 const BROKEN_KEY = 'uchinoko-biyori:broken';          /* an unreadable save, kept as it was found */
-const BOWL = { x:24, y:93 }, BED = { x:76, y:84 };
+const BOWL = { x:30, y:79 }, BED = { x:74, y:69 };   /* ごはん皿・ベッドの 場所（#world の %）。Room.layout が おへやの ひろさに 合わせて 入れなおす */
 let S = null;
 
 const CL = window.claude && typeof window.claude.use === 'function' ? window.claude : null;
@@ -28,6 +28,7 @@ function nextReward(lv){
   WEAR.forEach(w => { if (w.lv > lv) items.push({ lv:w.lv, ja:'きせかえ「' + w.ja + '」' }); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > lv) items.push({ lv:d.lv, ja:'もようがえ「' + d.ja + '」' }); }));
   (TRICKS[S.pet.species] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'げい「' + t.ja + '」' }); });
+  ROOM_SIZES.forEach(([l, n]) => { if (l > lv) items.push({ lv:l, ja:'ひろい おへや（' + n + '×' + n + 'マス）' }); });
   items.sort((a, b) => a.lv - b.lv);
   return items[0] || null;
 }
@@ -173,11 +174,130 @@ const Persist = {
   },
 };
 
-/* ----- small fx ----- */
-const stage = $('#stage');
+/* ----- ななめの おへや（2026-12-03。docs/PROJECT.md 5章「ななめの おへや」）-----
+   ゆかは N×N マス（N は なかよしLv で ふえる＝ROOM_SIZES。セーブには 持たない）。ゆかの 上の 場所は マス (u, v)：奥の かどが (0,0)、
+   u は 右の かべに そって 手前へ、v は 左の かべに そって 手前へ。画面では #world（ましかくの わく）の %：x = 50 + 50(u−v)/N、y = 46 + 25(u+v)/N。
+   うちのこの 場所 Pet.x・Pet.y、家具の 場所は この %（よこ・たて とも わくの はばの %＝同じ 長さ）。
+   カメラ：z＝0 は おへや ぜんたい、1 は ちかく（うちのこが 前と 同じ 大きさ）。ちかくでは うちのこを おいかける。見た目だけ（ルール・セーブに さわらない）。
+   ズームは 端末に おぼえる（ZOOM_KEY。うちのこ日和の キー。消す 処理は 書かない） */
+const stage = $('#stage'), world = $('#world');
+const ROOM_SIZES = [[1, 5], [12, 6], [30, 7], [55, 8]];   /* [なかよしLv, マスの 数] */
+const ZOOM_KEY = 'uchinoko-biyori:room-zoom';
+const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
+const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 };   /* まどの 下・まんなか（Room.layout が 入れなおす） */
+const Room = {
+  n:5, cw:0, z:0, k:1, pinching:false, ro:null,
+  Y0:46,        /* 奥の かどの たての 場所（わくの %） */
+  PET:1.35,     /* うちのこの わくの はば（マス） */
+  WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
+  sizeFor(lv){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return n; },
+  /* マス (u, v) → わくの % */
+  pt(u, v){ return { x:50 + 50 * (u - v) / this.n, y:this.Y0 + 25 * (u + v) / this.n }; },
+  /* 前の おへやの 長さ（うちのこの はば＝46 だった ころの 数）と いまの % を かえる。うごきの 速さ・近さの しきいを 前と 同じに する ため */
+  len(old){ return old * this.PET * 100 / (46 * this.n); },
+  old(d){ return d * 46 * this.n / (this.PET * 100); },
+  /* 奥ゆきの かさなり：手前（y が 大きい）ほど 上。fx（400〜）より 下 */
+  zi(y){ return 10 + Math.round(y * 4); },
+  /* たての 場所 y で ゆかの 上に いられる よこの はば（まんなかから の %）。m は ふちから あける ぶん */
+  half(y, m = 0){ return Math.max(0, 50 - Math.abs(y - (this.Y0 + 25)) * 2 - m); },
+  /* ゆかの 上の でたらめな 場所。a・b は 0〜1 の 乱数（よこ・たての 順）、pad は かべ・ふちから あける マス */
+  rand(a, b, pad = .7){ const s = this.n - pad * 2; return this.pt(pad + a * s, pad + b * s); },
+  setLevel(lv){
+    const n = this.sizeFor(lv);
+    if (n === this.n && this.cw) return false;
+    this.n = n;
+    return this.layout();
+  },
+  /* 大きさを 決めて、家具を おく。おへやの はばが まだ 0（かくれている）なら なにも しない（見えた ときに ResizeObserver から） */
+  layout(){
+    const W = stage.clientWidth;
+    if (!this.ro && window.ResizeObserver){ this.ro = new ResizeObserver(() => this.layout()); this.ro.observe(stage); }
+    if (!W) return false;
+    const n = this.n;
+    this.cw = Math.min(250, W * .46) / this.PET;
+    const D = n * this.cw;
+    world.style.width = world.style.height = D.toFixed(2) + 'px';
+    world.style.setProperty('--cw', this.cw.toFixed(3) + 'px');
+    Object.assign(BOWL, this.pt(1, n - 1.5));
+    Object.assign(BED, this.pt(n - 1.5, 1.1));
+    Object.assign(WIN, this.pt(.85, n / 2));
+    Object.assign(OUTFIT_SPOT, this.pt(n / 2 + .3, n / 2 + .3));
+    this.place();
+    this.camera(0);
+    return true;
+  },
+  place(){
+    const n = this.n, put = (sel, p, flat) => {
+      const el = world.querySelector(sel); if (!el) return;
+      el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%';
+      if (!flat) el.style.zIndex = String(this.zi(p.y));
+    };
+    const lamp = this.pt(n - .5, .5);
+    put('.rug', this.pt(n / 2, n / 2), true);
+    put('.cushion', BED, true);
+    put('.bowl', BOWL);
+    put('.plant', this.pt(.5, n - .5));
+    put('.lamp', lamp);
+    put('#evDeco', this.pt(n * .4, .55));   /* 季節の 置きもの：右の かべぎわ（まんなかに すわる うちのこの うしろに かさならない） */
+    /* よるの ライトの あかり（かさの 高さに） */
+    put('.lampglow', { x:lamp.x, y:lamp.y - 100 * .62 / n }, true);
+  },
+  /* おへやの 絵が ある ところ（#world の px）。かべの 上の ふち・ゆかの あつみまで */
+  bounds(){
+    const D = this.n * this.cw, y0 = this.Y0 / 100 * D;
+    return { x0:-2, x1:D + 2, y0:y0 - this.WH * this.cw - 4, y1:y0 + D / 2 + .13 * this.cw + 6 };
+  },
+  fitK(){
+    const b = this.bounds();
+    return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - 20) / (b.y1 - b.y0));
+  },
+  /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
+  camera(ms, ease){
+    if (!this.cw) return;
+    const W = stage.clientWidth, H = stage.clientHeight, b = this.bounds(), kf = this.fitK();
+    const k = kf + (1 - kf) * clamp(this.z, 0, 1), D = this.n * this.cw, m = 8;
+    const px = Pet.x / 100 * D, py = Pet.y / 100 * D - .5 * this.cw;
+    const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
+    const tx = bw + m * 2 <= W ? (W - bw) / 2 - b.x0 * k : clamp(W / 2 - px * k, W - m - b.x1 * k, m - b.x0 * k);
+    const ty = bh + m * 2 <= H ? (H - bh) / 2 - b.y0 * k : clamp(H * .56 - py * k, H - m - b.y1 * k, m - b.y0 * k);
+    world.style.transition = ms && !calmMotion() ? `transform ${Math.round(ms)}ms ${ease || 'linear'}` : 'none';
+    world.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
+    this.k = k;
+    stage.style.setProperty('--ik', (1 / k).toFixed(4));
+    const btn = $('#zoomBtn'), near = this.z > .75;
+    btn.hidden = kf > .98;
+    btn.setAttribute('aria-pressed', String(near));
+    btn.setAttribute('aria-label', near ? 'おへや ぜんたいを 見る' : this.z > .25 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
+  },
+  /* 虫めがねの つぎの だんかい：ぜんたい →（ひろい おへやは まんなか →）ちかく → ぜんたい */
+  nextZoom(){ return this.z > .75 ? 0 : this.z > .25 || this.fitK() >= .5 ? 1 : .5; },
+  /* いま 画面に 出ている 倍率（カメラが うごいている とちゅうでも） */
+  scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },
+  setZoom(z, ms){
+    this.z = clamp(z, 0, 1);
+    this.camera(ms == null ? 360 : ms, 'cubic-bezier(.3,.8,.3,1)');
+  },
+  saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.z.toFixed(2)); } catch(e){} this.hintOff(); },
+  /* 虫めがねの ひとこと：ななめの おへやに なって はじめて ひらいた ときに 1回だけ（ズームを つかったら もう 出さない） */
+  hint(){
+    let seen = true;
+    try { seen = !!localStorage.getItem(ROOM_HINT_KEY) || localStorage.getItem(ZOOM_KEY) != null; } catch(e){}
+    if (seen || $('#zoomBtn').hidden) return;
+    /* ポップアップ・シート・あそびの 画面が 出ている あいだは まつ（かくれて 見えないまま きえない ように） */
+    if (document.hidden || Nudge.busy()){ clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hint(), 2500); return; }
+    $('#zoomHint').hidden = false;
+    try { localStorage.setItem(ROOM_HINT_KEY, '1'); } catch(e){}
+    clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hintOff(), 7000);
+  },
+  hintOff(){ clearTimeout(this.hintT); $('#zoomHint').hidden = true; },
+  loadZoom(){
+    try { const v = localStorage.getItem(ZOOM_KEY), z = v == null ? NaN : parseFloat(v); if (z >= 0 && z <= 1) this.z = z; } catch(e){}
+  },
+};
+/* 画面の 点 → #world の 中の px（ズームで わった もの）。fx・おやつ・ハートは #world の 中に おく＝ズームと いっしょに 大きさが かわる */
 function stageXY(clientX, clientY){
-  const r = stage.getBoundingClientRect();
-  return { x:clientX - r.left, y:clientY - r.top };
+  const r = world.getBoundingClientRect(), k = Room.scale();
+  return { x:(clientX - r.left) / k, y:(clientY - r.top) / k };
 }
 function fx(cls, x, y, html, style){
   const el = document.createElement('div');
@@ -185,7 +305,7 @@ function fx(cls, x, y, html, style){
   el.style.left = x + 'px'; el.style.top = y + 'px';
   if (style) for (const k in style) el.style.setProperty(k, style[k]);
   if (html) el.innerHTML = html;
-  stage.appendChild(el);
+  world.appendChild(el);
   setTimeout(() => el.remove(), 2600);
   return el;
 }
@@ -250,8 +370,7 @@ const POSE = {
   bdown: { head:.5, mouth:.64, bubble:20, back:true },
   bwalk: { head:.33, mouth:.47, bubble:-6, back:true },
 };
-/* まどの 下（だんかい 4：うしろを むいて 外を 見る ところ） */
-const WIN = { x:22, y:70 };
+/* まどの 下（だんかい 4：うしろを むいて 外を 見る ところ）＝WIN（上の Room の ところ） */
 /* しぐさ（4-4・10章。2026-11-26 だんかい 1）：{ ms, poses:[できる 体勢], sp:'dog'|'cat'|'both', calm:true＝ねていても よい }。
    クラス g-<id> を ms だけ つける（CSS は head.html）。のび（stretch）・くんくん（sniff）は よこむきの 絵で「たつ」の ときだけ（2026-11-27 だんかい 2） */
 const GESTURE = {
@@ -275,12 +394,13 @@ const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-mo
 const Pet = {
   el: $('#pet'), x:50, y:80, busy:false, sleeping:false, expr:null, tok:0, sayT:null, wakeUntil:0, pose:'sit', gest:null, gtok:0, ateAt:0, playedAt:0,
   view:'front', dir:'r', ttok:0, ptok:0, rub:null, stok:0,
-  scaleAt(y){ return .84 + clamp((y - 66) / 24, 0, 1) * .22; },
-  apply(){
+  /* 場所（#world の %）と 奥ゆきの かさなり。ななめの おへやは 奥でも 大きさを かえない（--s は 1 の まま）。
+     ms は あるく 長さ：カメラが 同じ 長さで いっしょに うごく（Room.camera） */
+  apply(ms){
     this.el.style.left = this.x + '%';
     this.el.style.top = this.y + '%';
-    this.el.style.zIndex = String(10 + Math.round(this.y));
-    this.el.style.setProperty('--s', this.scaleAt(this.y).toFixed(3));
+    this.el.style.zIndex = String(Room.zi(this.y) + 1);
+    Room.camera(ms || 0);
   },
   /* 絵は 3まい：正面（renderPet）・よこむき（renderPetSide）・うしろ（renderPetBack。だんかい 4）。見せるのは どれか 1つ（.pet の view-side・view-back。head.html） */
   mount(){
@@ -302,13 +422,14 @@ const Pet = {
   poseAt(){ return hasId(POSE, this.pose) ? POSE[this.pose] : POSE.sit; },
   /* 頭の よこの 位置（わくの 左から の 割合）。よこむきは 頭が 前に ある */
   poseX(){ const P = this.poseAt(); return P.hx ? (this.dir === 'l' ? 1 - P.hx : P.hx) : .5; },
+  /* 頭・口の 場所（#world の 中の px。fx・おやつを おく ところ） */
   headPoint(){
-    const r = this.el.getBoundingClientRect(), s = stage.getBoundingClientRect();
-    return { x:r.left - s.left + r.width * this.poseX(), y:r.top - s.top + r.height * this.poseAt().head };
+    const r = this.el.getBoundingClientRect();
+    return stageXY(r.left + r.width * this.poseX(), r.top + r.height * this.poseAt().head);
   },
   mouthPoint(){
-    const r = this.el.getBoundingClientRect(), s = stage.getBoundingClientRect();
-    return { x:r.left - s.left + r.width * this.poseX(), y:r.top - s.top + r.height * this.poseAt().mouth };
+    const r = this.el.getBoundingClientRect();
+    return stageXY(r.left + r.width * this.poseX(), r.top + r.height * this.poseAt().mouth);
   },
   /* 体勢を かえる（見た目だけ。セーブ・ルールに さわらない）。知らない 体勢は すわる。
      正面と よこむきが かわる ときは turn なら くるっと まわる（またない＝おせわの 長さは かわらない）。ほかの 体勢へは 0.5秒で なめらかに（CSS の transition） */
@@ -423,14 +544,15 @@ const Pet = {
     const b = $('#bubble');
     b.textContent = text; b.style.removeProperty('--bx'); b.style.removeProperty('--bt'); b.classList.add('show');
     /* ふきだしは 頭の 上（よこむきは 頭が 前に ある）。おへやの はしで 切れないように、ふきだしだけ 内がわへ ずらす
-       （しっぽ〈--bt〉は 頭を さしたまま。うちのこは --s で 大きさが かわる） */
+       （しっぽ〈--bt〉は 頭を さしたまま）。ふきだしは ズームしても 同じ 大きさ（--ik＝1/倍率 で もどす）：
+       よこの ずれ --bx は #world の px（倍率で わる）、しっぽの --bt は ふきだしの 中の px（画面と 同じ） */
     try {
-      const sc = Number(getComputedStyle(this.el).getPropertyValue('--s')) || 1;
+      const k = Room.scale();
       const pr = this.el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-      const half = b.offsetWidth * sc / 2, cx = pr.left + pr.width * this.poseX(), pad = 6;
+      const half = b.offsetWidth / 2, cx = pr.left + pr.width * this.poseX(), pad = 6;
       const dx = cx - half < sr.left + pad ? sr.left + pad - (cx - half) : cx + half > sr.right - pad ? sr.right - pad - (cx + half) : 0;
       const base = cx - (pr.left + pr.width / 2);
-      if (dx || base){ b.style.setProperty('--bx', ((base + dx) / sc).toFixed(1) + 'px'); b.style.setProperty('--bt', (dx / sc).toFixed(1) + 'px'); }
+      if (dx || base){ b.style.setProperty('--bx', ((base + dx) / k).toFixed(1) + 'px'); b.style.setProperty('--bt', dx.toFixed(1) + 'px'); }
     } catch(e){}
     clearTimeout(this.sayT); this.sayT = setTimeout(() => b.classList.remove('show'), ms);
   },
@@ -438,8 +560,12 @@ const Pet = {
      （end なし：おせわの とちゅうは すわる＝正面で たべる・げい、ひまな ときは たつ）。かかる 時間は 前と 同じ（くるっは あるきながら）。
      ちいさな うごき（2.5 より 近い）は むきを かえない（end が あれば その 体勢に） */
   moveTo(x, y, speed = 1, end){
-    const d = Math.hypot(x - this.x, (y - this.y) * 1.6);
-    const ms = Math.max(260, d * 36 / speed);
+    /* 長さは 前の おへやの 数に なおして はかる（速さ・しきいは 前と 同じ）。たては ゆかの 上では 2倍の 道のり */
+    const d = Room.old(Math.hypot(x - this.x, (y - this.y) * 2));
+    /* ひろい おへやでは 道のりが 長く なる：おせわの とちゅうは 1.7秒、ひまな ときは 5秒より 長く ならない ように はやあしに */
+    let ms = Math.max(260, d * 36 / speed);
+    const cap = this.busy ? 1700 : 5000;
+    if (ms > cap){ speed *= ms / cap; ms = cap; }
     const tok = ++this.tok;
     const walk = d >= 2.5;
     this.el.style.transition = `left ${ms}ms linear, top ${ms}ms linear, transform ${ms}ms linear`;
@@ -453,7 +579,7 @@ const Pet = {
       if ((this.y - y) * 1.6 > Math.abs(x - this.x)){ this.dir = x < this.x ? 'l' : 'r'; this.setPose('bwalk', true); }
       else { this.face(x < this.x, true); this.setPose('walk', true); }
     }
-    this.x = x; this.y = y; this.apply();
+    this.x = x; this.y = y; this.apply(ms);
     return sleep(ms).then(() => {
       if (tok !== this.tok) return;
       if (end || walk) this.setPose(end || (this.busy ? 'sit' : 'stand'), true);
@@ -513,17 +639,17 @@ function idleTick(delay){
    行き先：ベッドで ふせる、ごはん皿の 前で すわる、まどの 下で たつ、ラグの まんなかで ごろん（ねこは 多め）、ゆかの においを かぐ */
 const SIT_POSES = ['sit','stand'];
 const IDLE = [
-  { id:'walk',  w:() => 20, run:() => Pet.moveTo(22 + Math.random() * 56, 70 + Math.random() * 18, .7 + Math.random() * .4, Math.random() < .5 ? 'sit' : 'stand') },
+  { id:'walk',  w:() => 20, run:() => { const p = Room.rand(Math.random(), Math.random()); return Pet.moveTo(p.x, p.y, .7 + Math.random() * .4, Math.random() < .5 ? 'sit' : 'stand'); } },
   { id:'sit',   w:c => c.pose === 'stand' ? 24 : c.pose === 'sit' ? 0 : POSE[c.pose] && POSE[c.pose].back ? 14 : 30, run:() => Pet.setPose('sit', true) },
   { id:'tilt',  w:c => ['sit','stand','down','bsit','bup'].indexOf(c.pose) >= 0 ? 8 : 0, run:() => Pet.tilt() },
   { id:'hop',   w:c => c.mood > 60 && SIT_POSES.indexOf(c.pose) >= 0 ? 6 : 0, run:() => { Pet.jump(); Pet.flash('happy', 1000); Pet.wag(1200); } },
   { id:'chat',  w:c => c.chat ? 14 : 0, run:() => { lastChat = now(); Pet.say(ambientLine()); } },
   /* おなかが すいたら ごはん皿の 前へ 行って すわって まわりを 見る */
-  { id:'bowl',  w:c => c.full < 25 && Math.hypot(Pet.x - BOWL.x - 12, Pet.y - BOWL.y + 4) > 6 ? 14 : 0,
-    run:async () => { await Pet.moveTo(BOWL.x + 12, BOWL.y - 4, .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
+  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
+    run:async () => { await Pet.moveTo(BOWL.x + Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
   /* ベッドで ふせる（夕方・夜・おなか いっぱいは 多め） */
   { id:'bed',   w:c => c.pose === 'down' ? 0 : (c.tod === 'evening' || c.tod === 'night' || c.full > 85) ? 8 : 4,
-    run:() => Pet.moveTo(BED.x, BED.y - 1, .8, 'down') },
+    run:() => Pet.moveTo(BED.x, BED.y - Room.len(.5), .8, 'down') },
   /* その場で ふせる・おねだり（すわっている とき） */
   { id:'lie',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.setPose('down', true) },
   { id:'beg',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.poseFor('beg', 2400) },
@@ -538,9 +664,9 @@ const IDLE = [
       if (at('bup') && Math.random() < .5) await lookBack('なあに？');
     } },
   /* ラグの まんなかで ごろん（おなかを 見せる） */
-  { id:'rug',   w:c => c.pose === 'side' ? 0 : c.cat ? 5 : 2, run:() => Pet.moveTo(50, 84, .8, 'side') },
+  { id:'rug',   w:c => c.pose === 'side' ? 0 : c.cat ? 5 : 2, run:() => Pet.moveTo(50, Room.Y0 + 25 + Room.len(2), .8, 'side') },
   /* ゆかの においを かぐ（よこむきで 鼻を 床へ） */
-  { id:'sniffwalk', w:() => 5, run:async () => { await Pet.moveTo(28 + Math.random() * 44, 74 + Math.random() * 14, .7, 'stand'); if (!Pet.busy) await Pet.gesture('sniff'); } },
+  { id:'sniffwalk', w:() => 5, run:async () => { const p = Room.rand(Math.random(), Math.random(), 1.2); await Pet.moveTo(p.x, p.y, .7, 'stand'); if (!Pet.busy) await Pet.gesture('sniff'); } },
   { g:'sniff',   w:() => 8 },
   { g:'stretch', w:() => 5 },
   { g:'ear',     w:() => 8 },
@@ -570,7 +696,7 @@ const IDLE = [
   { id:'rainwin', w:c => c.weather === 'rain' && c.pose !== 'bdown' ? 7 : 0,
     run:async () => {
       const at = () => !Pet.busy && !Pet.sleeping && Pet.pose === 'bdown';
-      await Pet.moveTo(WIN.x + 2, WIN.y + 2, .8, 'bdown');
+      await Pet.moveTo(WIN.x + Room.len(2), WIN.y + Room.len(1), .8, 'bdown');
       if (at()) await Pet.gesture('ear');
       if (at()) await Pet.gesture('look');
       if (at() && now() - lastChat > 30000){ lastChat = now(); Pet.say('あめ、やまないね', 1800); }
@@ -602,7 +728,7 @@ async function idleStep(){
   }
   if (now() > Pet.wakeUntil && (night ? Math.random() < .55 : Math.random() < .05)){
     /* ベッドへ 行って ふせて から ねる（あごを 前あしに のせる） */
-    await Pet.moveTo(BED.x, BED.y - 1, .8, 'down');
+    await Pet.moveTo(BED.x, BED.y - Room.len(.5), .8, 'down');
     if (!Pet.busy && Pet.pose === 'down') await sleep(900);
     if (!Pet.busy && Pet.pose === 'down') Pet.sleep();
     return idleTick(night ? 20000 : 14000 + Math.random() * 10000);
@@ -640,6 +766,7 @@ function renderStats(){
   $('#lvNum').textContent = 'Lv' + L.lv;
   $('#bLove').style.width = Math.round(L.into / L.need * 100) + '%';
   $('#sLove').textContent = L.max ? 'なかよしMAX' : 'つぎのLvまで あと' + Math.ceil(L.need - L.into);
+  Room.setLevel(L.lv);   /* なかよしLv が 上がって おへやが ひろがる とき（かわらなければ なにも しない） */
   if (!Pet.busy) Pet.setExpr(Pet.expr);
 }
 function renderHeader(){
@@ -762,7 +889,7 @@ async function feed(){
   Pet.wag(4000);
   /* お皿の 前で おねだり（前あしを ふって まつ）してから すわって たべる（だんかい 3。おねだりは 1.2秒＝オーナー「もう少し 長く」。
      たべる 長さ・かけらの 数は 前と 同じ） */
-  await Pet.moveTo(BOWL.x, BOWL.y - 3.5, 1.3, 'beg');
+  await Pet.moveTo(BOWL.x, BOWL.y - Room.len(2), 1.3, 'beg');
   await sleep(1200);
   Pet.setPose('sit', true);
   Pet.setExpr('eat');
@@ -787,13 +914,13 @@ async function giveTreat(t){
   if (why){ careRefused({ why }); return; }
   begin();
   const job = Act.run('treat', { id:t.id });
-  await Pet.moveTo(50, 82, 1.2);
+  await Pet.moveTo(OUTFIT_SPOT.x, OUTFIT_SPOT.y, 1.2);
   const h = Pet.headPoint();
   const pop = document.createElement('div');
   pop.className = 'treatpop';
   pop.innerHTML = `<svg viewBox="0 0 48 48">${treatIcon(t)}</svg>`;
-  pop.style.left = h.x + 'px'; pop.style.top = (h.y - stage.clientHeight * .22) + 'px';
-  stage.appendChild(pop);
+  pop.style.left = h.x + 'px'; pop.style.top = (h.y - Room.cw * .95) + 'px';
+  world.appendChild(pop);
   /* おやつを 見あげて おねだり → さいごに ぴょんと とる（だんかい 3。前は 2回 はねた。長さは 同じ） */
   Pet.setExpr('happy'); Pet.wag(4000);
   Pet.setPose('beg', true);
@@ -853,15 +980,18 @@ async function play(){
   const toy = document.createElement('div');
   toy.className = 'toy';
   toy.innerHTML = TOY[S.pet.species] || TOY.dog;
-  toy.style.left = Pet.x + '%'; toy.style.top = '96%'; toy.style.zIndex = '150';
-  stage.appendChild(toy);
+  toy.style.left = Pet.x + '%'; toy.style.top = (Room.Y0 + 52) + '%'; toy.style.zIndex = '399';
+  world.appendChild(toy);
   Pet.setExpr('happy'); Pet.wag(9000);
   /* はじめに「あそぼ！」の ポーズ（前足を のばして おしりを 上げる。1つめの ボールの ほうを むく）。おいかけて 着いたら よこむきの まま
      前足で とびつく（前は 着く たびに 正面で すわって はねた）。さいごに すわる（だんかい 3。0.6秒 ながく なる。乱数を つかう 順と 数は 前と 同じ） */
+  /* ボールの 行き先（ゆかの ひし形の 中。乱数は 前と 同じ よこ → たて の 順に 2つ）。うちのこから よこに はなす */
   const aim = () => {
-    let tx = 18 + Math.random() * 64;
-    if (Math.abs(tx - Pet.x) < 18) tx = Pet.x > 50 ? tx - 28 : tx + 28;
-    return [clamp(tx, 16, 84), 72 + Math.random() * 18];
+    const a = Math.random(), ty = Room.Y0 + 25 + (Math.random() - .45) * 26;
+    const w = Room.half(ty, Room.len(9));
+    let tx = 50 + (a * 2 - 1) * w;
+    if (Math.abs(tx - Pet.x) < Room.len(18)) tx = Pet.x > 50 ? tx - Room.len(28) : tx + Room.len(28);
+    return [clamp(tx, 50 - w, 50 + w), ty];
   };
   let next = aim();
   Pet.face(next[0] < Pet.x, false); Pet.setPose('bow', true);
@@ -871,8 +1001,8 @@ async function play(){
     const [tx, ty] = i ? aim() : next;
     toy.style.transition = 'left .8s cubic-bezier(.3,.7,.4,1), top .8s cubic-bezier(.3,.7,.4,1)';
     await sleep(30);
-    toy.style.left = tx + '%'; toy.style.top = (ty + 1) + '%';
-    toy.style.zIndex = String(11 + Math.round(ty));
+    toy.style.left = tx + '%'; toy.style.top = (ty + Room.len(1)) + '%';
+    toy.style.zIndex = String(Room.zi(ty + Room.len(1)) + 2);
     await sleep(220);
     await Pet.moveTo(tx, ty, 2.2, 'stand');
     Pet.cls('g-pounce', 420);
@@ -994,7 +1124,7 @@ Pet.el.addEventListener('pointerdown', e => {
   try { Pet.el.setPointerCapture(e.pointerId); } catch(_){}
 });
 Pet.el.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || Room.pinching) return;
   const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
   drag.x = e.clientX; drag.y = e.clientY; drag.dist += d; drag.acc += d;
   if (drag.dist >= 12) Pet.lean(e.clientX);   /* なでている あいだ 目と 頭が 指の ほうへ */
@@ -1015,6 +1145,35 @@ Pet.el.addEventListener('touchstart', petStill, { passive:false });
 Pet.el.addEventListener('touchmove', petStill, { passive:false });
 Pet.el.addEventListener('pointerup', endDrag);
 Pet.el.addEventListener('pointercancel', () => { drag = null; dragging = false; Pet.lean(null); });
+/* ズーム：右下の ボタン（ぜんたい ⇔ ちかく）、2本の 指で ひろげる・つまむ、パソコンは Ctrl＋ホイール（トラックパッドの ピンチ）。
+   2本目の 指が ついたら なでるのを やめる。ゆびを はなしたら 端末に おぼえる */
+$('#zoomBtn').addEventListener('click', () => { Room.setZoom(Room.nextZoom()); Room.saveZoom(); });
+{
+  let pinch = null;
+  const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const zoomTo = k => { const kf = Room.fitK(); Room.setZoom(kf < 1 ? (k - kf) / (1 - kf) : 0, 0); };
+  stage.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2 || !Room.cw) return;
+    pinch = { d:Math.max(1, gap(e.touches)), k:Room.scale() };
+    Room.pinching = true; drag = null; dragging = false; Pet.lean(null);
+  }, { passive:true });
+  stage.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    if (e.cancelable) e.preventDefault();
+    zoomTo(pinch.k * gap(e.touches) / pinch.d);
+  }, { passive:false });
+  const end = e => { if (pinch && e.touches.length < 2){ pinch = null; Room.pinching = false; Room.saveZoom(); } };
+  stage.addEventListener('touchend', end); stage.addEventListener('touchcancel', end);
+  /* iPhone の Safari：2本指で ページごと 大きく ならない ように（touch-action が きかない 版の ために） */
+  ['gesturestart', 'gesturechange'].forEach(t => stage.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); }, { passive:false }));
+  let wheelT = null;
+  stage.addEventListener('wheel', e => {
+    if (!e.ctrlKey || !Room.cw) return;
+    e.preventDefault();
+    zoomTo(Room.scale() * Math.exp(-e.deltaY * .01));
+    clearTimeout(wheelT); wheelT = setTimeout(() => Room.saveZoom(), 400);
+  }, { passive:false });
+}
 Pet.el.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' '){
     e.preventDefault();
@@ -1030,6 +1189,7 @@ function unlocksBetween(from, to){
   WEAR.forEach(w => { if (w.lv > from && w.lv <= to) list.push('きせかえ「' + w.ja + '」'); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > from && d.lv <= to && d.lv > 1) list.push('もようがえ「' + d.ja + '」'); }));
   (TRICKS[S.pet.species] || []).forEach(t => { if (t.lv > from && t.lv <= to && t.lv > 1) list.push('げい「' + t.ja + '」'); });
+  ROOM_SIZES.forEach(([l, n]) => { if (l > from && l <= to && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
   return list;
 }
 function celebrate(lv, before){
@@ -1053,13 +1213,12 @@ let sheetReturn = null;
    「にあう？」（はずしたら「すっきり！」）と かしげる。dressShow は シートで 着がえた しるし（null＝着がえていない）。
    まんなか（OUTFIT_SPOT）から はなれて いたら、先に まんなかへ あるいて こっちを むいて すわってから まわる（2026-11-27 オーナーの 声） */
 let dressShow = null;
-const OUTFIT_SPOT = { x:50, y:82 };
 async function showOutfit(wore){
   if (!S || Pet.busy || Pet.sleeping) return;
   clearTimeout(idleT);
   await sleep(250);   /* シート・ポップアップが しまる あいだ */
   if (Pet.busy || Pet.sleeping) return;
-  if (Math.hypot(OUTFIT_SPOT.x - Pet.x, (OUTFIT_SPOT.y - Pet.y) * 1.6) >= 6){
+  if (Room.old(Math.hypot(OUTFIT_SPOT.x - Pet.x, (OUTFIT_SPOT.y - Pet.y) * 2)) >= 6){
     clearTimeout(idleT);
     const go = Pet.moveTo(OUTFIT_SPOT.x, OUTFIT_SPOT.y, 1.2, 'sit'), tok = Pet.tok;
     await go;
@@ -1352,7 +1511,9 @@ const Game = {
     Pet.sleeping = false; clearInterval(Pet.zz); Pet.stopGesture(); Pet.rub = null; Pet.setPose('sit');
     /* あるいている とちゅうでも まんなかへ すぐ（moveTo の ゆっくりした left・top の transition を けす。のこると すわった まま すべる＝診断 C5-1） */
     Pet.tok++; Pet.el.style.transition = '';
-    Pet.x = 50; Pet.y = 80; Pet.mount();
+    Room.loadZoom();
+    Room.setLevel(levelInfo(S.stats.love).lv);   /* おへやの ひろさは なかよしLv から */
+    Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.mount();
     renderStats();
     updateClock();
     Persist.restoredNotice();   /* before the other popups, so it is read first */
@@ -1374,6 +1535,7 @@ const Game = {
     Features.start(away || 0);
     this.drawn = this.keys();
     if (S.counts.pets === 0) $('#hint').hidden = false;
+    else setTimeout(() => Room.hint(), 1600);
     if (greet){ setTimeout(() => { Pet.jump(); Pet.wag(2000); Pet.say(greet); }, 500); }
     idleTick(2500);
   },

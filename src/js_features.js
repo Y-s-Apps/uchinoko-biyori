@@ -466,8 +466,9 @@ function applyRoom(){
   if (!S) return;
   const R = S.room;
   const W = findDecor('wall', R.wall), F = findDecor('floor', R.floor), G = findDecor('rug', R.rug), B = findDecor('bed', R.bed), V = findDecor('view', R.view);
-  $('.wall').style.background = wallBg(W);
-  $('.floor').style.background = floorBg(F);
+  $('#wallL').style.background = $('#wallR').style.background = wallBg(W);
+  $('#floor').style.background = floorBg(F);
+  stage.style.setProperty('--slab', mix(F.c2, '#6A4A34', .28));   /* ゆかの あつみの 色（ゆかより 少し こく） */
   const rug = $('.rug');
   rug.hidden = !!G.none;
   rug.style.background = rugBg(G);
@@ -490,10 +491,12 @@ function floorItem(it){
   } catch(e){}
 }
 function renderSeason(){
-  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather');
+  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather'), gl1 = $('#evGl1'), gl2 = $('#evGl2');
   const ev = S && S.room.season ? activeEvent() : null;
   const sd = ev ? SEASON_DECOR[ev.decor] : null;
-  box.innerHTML = sd ? `${sd.g ? `<div class="gl">${garland(sd.g[0], sd.g[1])}</div>` : ''}<div class="evitem">${sd.item}</div>` : '';
+  /* ガーランドは かべ 2まいに 1本ずつ、置きものは ゆかの 上（場所は Room.place） */
+  gl1.innerHTML = gl2.innerHTML = sd && sd.g ? garland(sd.g[0], sd.g[1]) : '';
+  box.innerHTML = sd ? `<div class="evitem">${sd.item}</div>` : '';
   hang.innerHTML = sd && sd.hang ? sd.hang : (ev && ev.decor === 'tsuyu' ? SEASON_DECOR.tsuyu.item : '');
   if (ev && ev.decor === 'tsuyu'){ box.querySelector('.evitem') && box.querySelector('.evitem').remove(); }
   floorItem(box.querySelector('.evitem'));
@@ -574,7 +577,7 @@ async function doTrick(tk){
   if (why){ careRefused({ why }); return; }
   begin();
   const job = Act.run('trick', { id:tk.id });   /* the rules decide whether it works (on the LINE server: the server) */
-  await Pet.moveTo(50, 80, 1.2, TRICK_WAIT[tk.anim]);
+  await Pet.moveTo(OUTFIT_SPOT.x, OUTFIT_SPOT.y, 1.2, TRICK_WAIT[tk.anim]);
   Pet.say(tk.cue, 1100);
   await sleep(800);
   const r = await job;
