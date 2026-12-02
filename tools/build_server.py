@@ -32,7 +32,8 @@ PICK = {
     'js_onboard.js': ['buildPrompt', 'parseAI'],
 }
 EXPORTS = ['cleanText', 'ensureState', 'carryExtras', 'readMoveCode', 'safePhoto', 'levelInfo', 'normalizeLook', 'dayKey', 'MOVE_MAX',
-           'Rules', 'Clock', 'newState', 'wearFrom', 'buildPrompt', 'parseAI', 'Puzzle', 'PUZZLE', 'RUN']
+           'Rules', 'Clock', 'newState', 'wearFrom', 'buildPrompt', 'parseAI', 'Puzzle', 'PUZZLE', 'RUN',
+           'ROOM_SIZES', 'roomSize', 'FURN', 'furnDefault', 'furnPlace']
 
 DAYKEY_JST = '''/* サーバーの時計：日付は日本時間（UTC+9。夏時間はない）、偶然は crypto */
 Clock.dayKey = function(t){

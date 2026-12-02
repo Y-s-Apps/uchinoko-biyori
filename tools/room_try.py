@@ -43,7 +43,7 @@ AFTER = '''<style>
   var bar = document.createElement('div'); bar.className = 'trybar';
   bar.innerHTML = '<b>ためし版：おへやの ひろさ</b>' + ROOM_SIZES.map(function(r){ return '<button type="button" data-lv="' + r[0] + '">' + r[1] + '×' + r[1] + '</button>'; }).join('');
   var st = document.getElementById('stage'); st.parentNode.insertBefore(bar, st);
-  function mark(){ if (!S) return; var n = Room.sizeFor(levelInfo(S.stats.love).lv);
+  function mark(){ if (!S) return; var n = roomSize(levelInfo(S.stats.love).lv);
     Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.setAttribute('aria-pressed', String(b.textContent === n + '×' + n)); }); }
   bar.addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b || !S) return;
     var want = +b.dataset.lv, lv = 1, acc = 0; while (lv < want){ acc += 20 + (lv - 1) * 5; lv++; }

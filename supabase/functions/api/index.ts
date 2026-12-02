@@ -2,7 +2,7 @@
  *
  *   POST /login   { idToken }        LINE の IDトークンを検証 → 会員ID → 自前のセッション（とセーブ）を返す
  *   GET  /save                       セーブを読む
- *   POST /act     { type, … }        おせわ（open・feed・treat・play・pet・trick・dress・room・season・puzzle・runStart・run）を、
+ *   POST /act     { type, … }        おせわ（open・feed・treat・play・pet・trick・dress・room・season・place・puzzle・runStart・run）を、
  *                                    サーバーの時刻（日付は日本時間）と乱数で判定して、できごととセーブを返す。
  *                                    adopt { pet } は新しい子（まっさら）をむかえる
  *   POST /save    { pet }            名前・みため（種類・毛色・顔つき）だけを書く。数字や記録は受けとらない
@@ -499,7 +499,8 @@ async function act(req: Request, member: string) {
     const p: Record<string, unknown> = {};
     /* seed・moves：パズル（ルールが 再生して 決める）。course・ms・misses・rank：うちのこラン（タイムは ルールが min〜1時間に 切る） */
     /* ルールに わたすのは 文字・数字・真偽・null と、それらの 配列（2だんまで）だけ（2026-12-01 診断 D-5。オブジェクトは わたさない＝ないのと 同じ） */
-    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank']) if (k in body && plainValue(body[k], 2)) p[k] = body[k];
+    /* at：家具を おく マス [u, v]（place。2026-12-03。はんい・かさなりは ルールが 見る） */
+    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'at']) if (k in body && plainValue(body[k], 2)) p[k] = body[k];
     /* うちのこランの ゴール：走りだし（srv.run）から いちばん はやい タイムより はやい・走りだしが ない・ちがう コースなら ほうびなし。
        ルールには「きょうの ほうびは もう 3回」と みせて わたし（ほうびの ところを とおらない）、あとで きょうの 回数を もとに もどす */
     let held: { n: number } | null = null, noreward: string | null = null;

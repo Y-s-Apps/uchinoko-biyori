@@ -271,6 +271,7 @@ async def main(args):
         await pose_checks(page, snap, errors)
         await stage3_checks(page, snap, errors)
         await stage4_checks(page, snap, errors)
+        await room_checks(page, snap, errors)
         if args.line:
             info = await page.evaluate('''() => ({
                 sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
@@ -686,6 +687,112 @@ async def stage4_checks(page, snap, errors):
     await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
+
+
+async def room_checks(page, snap, errors):
+    """ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：虫めがねで ズーム（ぜんたい → ちかく。端末に おぼえる・ふきだしは 画面の 大きさの まま・
+    おへやは わくの 中）、Lv で ひろがる マスの 数、家具を うごかす（きせかえ →「おへや」→「家具を うごかす」：マス目と 帯・えらんで マスを タップ・
+    かさなる ところは ことわる・マウス／指で ひっぱる・「もとの ばしょに」・「おわる」で おせわに もどる・セーブに 5つの 場所）"""
+    bad = []
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); Room.hintOff(); }")
+    geo = """() => { const s = document.querySelector('#stage').getBoundingClientRect(), w = document.querySelector('#world').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect(),
+        p = Pet.el.getBoundingClientRect(), b = document.querySelector('#zoomBtn');
+        return { n: Room.n, want: roomSize(levelInfo(S.stats.love).lv), z: Room.z, k: +Room.scale().toFixed(3), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
+                 pet: +(p.width).toFixed(1), petIn: p.left >= s.left - 2 && p.right <= s.right + 2, btn: !b.hidden && b.getBoundingClientRect().width >= 44, label: b.getAttribute('aria-label'),
+                 saved: localStorage.getItem('uchinoko-biyori:room-zoom'), ik: getComputedStyle(document.querySelector('#stage')).getPropertyValue('--ik').trim() }; }"""
+    await page.evaluate("() => { Room.setZoom(0, 0); }")
+    a = await page.evaluate(geo)
+    steps = [a]
+    for _ in range(3):
+        await page.click('#zoomBtn'); await page.wait_for_timeout(500)
+        steps.append(await page.evaluate(geo))
+        if steps[-1]['z'] == 0:
+            break
+    near = max(steps, key=lambda x: x['z'])
+    await page.evaluate("() => { Room.setZoom(1, 0); Pet.say('ズームの ためし', 1500); }")
+    await page.wait_for_timeout(450)
+    bub = await page.evaluate("() => { const b = document.querySelector('#bubble').getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect(); return { h: +b.height.toFixed(1), inside: b.left >= s.left && b.right <= s.right }; }")
+    await snap('room_near')
+    await page.evaluate("() => { Room.setZoom(0, 0); Pet.say('ズームの ためし', 1500); }")
+    await page.wait_for_timeout(450)
+    bub0 = await page.evaluate("() => +document.querySelector('#bubble').getBoundingClientRect().height.toFixed(1)")
+    print('おへやの ズーム：', [(x['z'], x['k'], x['pet']) for x in steps], 'ふきだしの 高さ', bub0, bub['h'])
+    if not (a['n'] == a['want'] and a['fit'] and a['btn'] and a['petIn'] and near['z'] == 1 and near['k'] == 1 and near['saved'] == '1.00' and near['petIn']
+            and steps[-1]['z'] == 0 and steps[-1]['saved'] == '0.00' and abs(bub0 - bub['h']) < 1.5 and bub['inside'] and a['label'] == 'ちかくで 見る' and near['label'] == 'おへや ぜんたいを 見る'):
+        bad.append(f'ズーム：{steps} {bub} {bub0}')
+    # Lv で ひろがる（セーブは かえずに 画面だけ ためす）
+    sizes = await page.evaluate("() => { const out = ROOM_SIZES.map(([lv, n]) => { Room.setLevel(lv); return [n, Room.n, Math.round(parseFloat(document.querySelector('#world').style.width) / Room.cw)]; }); Room.setLevel(levelInfo(S.stats.love).lv); return out; }")
+    if any(x[0] != x[1] or x[0] != x[2] for x in sizes):
+        bad.append(f'Lv で ひろがる：{sizes}')
+    # 家具を うごかす
+    await page.evaluate("() => { window.idleTick = window.__idle; }")
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.evaluate("() => document.querySelector('#furnGo').scrollIntoView({ block: 'center' })")
+    await snap('room_tab_furn')
+    await page.click('#furnGo')
+    # とじた シートの 中の スクロールを もどす（見た目の 確かめが、とじた シートの 上の ほうの 文字を 画面の 中と かぞえない ように）
+    await page.evaluate("() => { const sh = document.querySelector('#sheetWrap .sheet'); if (sh) sh.scrollTop = 0; }")
+    await poll(page, '() => RoomEdit.on', timeout=6000)
+    await page.wait_for_timeout(500)
+    ed = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), bar = document.querySelector('#roomEdit').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect();
+        return { on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: !document.querySelector('#fgrid').hidden, z: Room.z,
+                 bar: bar.bottom <= s.bottom && bar.left >= s.left && bar.right <= s.right, clear: f.bottom <= bar.top + 2, zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display,
+                 items: [...document.querySelectorAll('#reItems button')].map(b => b.textContent), hit: [...document.querySelectorAll('#reItems button, #roomEdit .re-btn')].every(b => b.getBoundingClientRect().height >= 40),
+                 reset: document.querySelector('#reReset').disabled, hint: document.querySelector('#reHint').textContent, place: S.room.place || null }; }""")
+    await snap('room_edit')
+    # えらんで マスを タップ（画面の 点で）
+    spot = "([u, v]) => { const p = Room.pt(u, v), r = document.querySelector('#world').getBoundingClientRect(); return [r.left + p.x / 100 * r.width, r.top + p.y / 100 * r.width]; }"
+    await page.click('#reItems [data-f="bowl"]'); await page.wait_for_timeout(150)
+    sel = await page.evaluate("() => [RoomEdit.sel, document.querySelector('#reHint').textContent, document.querySelector('.bowl').classList.contains('furn-sel')]")
+    n = a['n']
+    x, y = await page.evaluate(spot, [2.5, n - 1])
+    await page.mouse.click(x, y); await page.wait_for_timeout(500)
+    t1 = await page.evaluate("() => S.room.place && S.room.place.bowl")
+    # かさなる ところ（ベッドの 上）は ことわる
+    bx, by = await page.evaluate("() => Rules.furn(S).bed")
+    x, y = await page.evaluate(spot, [bx, by])
+    await page.evaluate("() => RoomEdit.put('bowl', RoomEdit.snap('bowl', { u: Rules.furn(S).bed[0], v: Rules.furn(S).bed[1] }))"); await page.wait_for_timeout(300)
+    t2 = await page.evaluate("() => [S.room.place.bowl, document.querySelector('#reHint').textContent]")
+    # ひっぱる：うえきを つかんで まんなかの 右へ
+    px, py = await page.evaluate("() => { const r = document.querySelector('.plant').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .8]; }")
+    tx, ty = await page.evaluate(spot, [n - 1.5, n - 1])
+    await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move((px + tx) / 2, (py + ty) / 2, steps=4); await page.mouse.move(tx, ty, steps=4)
+    await page.wait_for_timeout(120)
+    mid = await page.evaluate("() => ({ mark: !document.querySelector('#fmark').hidden, sel: RoomEdit.sel, drag: document.querySelector('.plant').classList.contains('furn-drag') })")
+    await snap('room_edit_drag')
+    await page.mouse.up(); await page.wait_for_timeout(500)
+    t3 = await page.evaluate("() => ({ plant: S.room.place.plant, mark: document.querySelector('#fmark').hidden, keys: Object.keys(S.room.place).sort().join(), saved: JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room })")
+    # キーボード：おさらを えらんで ↑（奥へ 半マス）
+    await page.click('#reItems [data-f="bowl"]'); l0 = await page.evaluate("() => Rules.furn(S).bowl")
+    await page.keyboard.press('ArrowUp'); await page.wait_for_timeout(400)
+    l1 = await page.evaluate("() => Rules.furn(S).bowl")
+    # もとの ばしょに → おわる
+    await page.click('#reReset'); await page.wait_for_timeout(500)
+    t4 = await page.evaluate("() => [S.room.place || null, document.querySelector('#reReset').disabled]")
+    await page.evaluate("() => RoomEdit.put('bed', RoomEdit.snap('bed', { u: 1, v: 3 }))"); await page.wait_for_timeout(500)
+    await page.click('#reDone'); await page.wait_for_timeout(700)
+    end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden,
+        cls: document.querySelector('#stage').classList.contains('editing'), bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: Room.pt(1, 3),
+        left: document.querySelector('.cushion').style.left, saved: (JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room || {}).place || null })""")
+    await snap('room_edit_done')
+    # 置いた ベッドへ ねに いく（行き先が 家具の 場所に ついて くる）→ もとの ばしょに もどして おく（つぎの ためしの ため）
+    await page.evaluate("() => { clearTimeout(idleT); window.idleTick = () => {}; }")
+    went = await page.evaluate("async () => { await IDLE.find(x => x.id === 'bed').run(); return [Pet.x === BED.x, Pet.pose]; }")
+    await page.evaluate("async () => { await Act.run('place', { id: 'reset' }); applyRoom(); commit(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }")
+    print('家具を うごかす：', ed['items'], '／ おさら', t1, '／ かさなる', t2, '／ ひっぱる', t3['plant'], '／ キー', l0, '→', l1, '／ もとに', t4, '／ おわり', end['bed'], went)
+    line = await page.evaluate("() => !!(window.Act && Act.remote)")
+    if not (ed['on'] and ed['busy'] and ed['dock'] and ed['grid'] and ed['z'] == 0 and ed['bar'] and ed['clear'] and ed['zoomBtn'] == 'none' and ed['items'] == ['ラグ', 'ベッド', 'おさら', 'うえき', 'ライト']
+            and ed['hit'] and ed['reset'] and ed['place'] is None and sel[0] == 'bowl' and 'おさら' in sel[1] and sel[2]
+            and t1 == [2.5, n - 1] and t2[0] == [2.5, n - 1] and 'かさなる' in t2[1]
+            and mid['mark'] and mid['sel'] == 'plant' and mid['drag'] and t3['plant'] == [n - 1.5, n - 1] and t3['mark'] and t3['keys'] == 'bed,bowl,lamp,plant,rug'
+            and (line or (t3['saved'] and t3['saved'].get('place', {}).get('plant') == [n - 1.5, n - 1]))
+            and l1 == [l0[0] - .5, l0[1] - .5] and t4 == [None, True]
+            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['bed'] == [1, 3]
+            and abs(end['BED'][0] - end['want']['x']) < .01 and went == [True, 'down']):
+        bad.append(f'家具を うごかす：{ed} {sel} {t1} {t2} {mid} {t3} {l0} {l1} {t4} {end} {went}')
+    if bad:
+        errors.append('ななめの おへやが ちがいます：' + ' / '.join(bad))
 
 
 async def stage3_checks(page, snap, errors):
