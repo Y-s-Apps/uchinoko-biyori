@@ -1414,21 +1414,23 @@ async def claude_cloud(args):
         await ctx.close()
 
         print('D. クラウドの 返事が とても おそい（8秒より あと）')
-        ctx, page = await open_page(cloud_pet, 10000, 'D')
+        # クラウドの 返事は 13秒（前は 10秒：おそい 作業環境では ボタンを おすまでに 1.5秒より かかり、8秒 まつ 前に 返事が 届いて まちがえた。2026-12-03）
+        ctx, page = await open_page(cloud_pet, 13000, 'D')
         await new_child(page)
         await page.wait_for_timeout(8600)
         s = await state(page)
         ok(not s['onboard'] and s['name'] == 'あたらしい', '8秒 まって 新しい子で はじめる', s)
-        await page.wait_for_timeout(2500)
+        await page.wait_for_timeout(5500)
         s = await state(page)
         ok(s['name'] == 'クラウド' and 'あたらしい' not in s['sets'] and s['cloud'] == 'クラウド', 'あとから 届いても クラウドの子が 先（クラウドは 上書きしない）', s)
         await ctx.close()
 
         print('E. この端末に セーブが ある（いままでどおり）')
-        ctx, page = await open_page(cloud_pet, 500, 'E')
+        # クラウドの 返事は 1.5秒（前は 0.5秒：おそい 作業環境では 端末の セーブを 入れる 前に クラウドの子が 届き、ひらきなおす ときに その子で 上書きして まちがえた。2026-12-03）
+        ctx, page = await open_page(cloud_pet, 1500, 'E')
         st = sample_state(); st['pet']['name'] = 'たんまつ'; st['updated'] = cloud_pet['updated'] + 3600e3
         await page.evaluate("v => { localStorage.setItem('uchinoko-biyori:v1', v); }", json.dumps(st))
-        await page.reload(); await page.wait_for_timeout(2500)
+        await page.reload(); await page.wait_for_timeout(3500)
         s = await state(page)
         ok(s['name'] == 'たんまつ' and s['cloud'] == 'たんまつ', 'この端末の 新しい セーブを クラウドに 書く', s)
         await ctx.close()

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2hEcrOBQ+zk6i2gFIx4uoSAor7PZRteBLMgXjgH2AK4=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IADITM5hapyrjRz+bT23SNs8NgT2mtqmi1yJNyKQP8M=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -186,8 +186,11 @@ button{font:inherit;color:inherit}
 .lamp .glow{opacity:0;transition:opacity 1s}
 .stage[data-tod="night"] .lamp .glow{opacity:1}
 /* よるの くらさ：おへやの 中（#world）に 大きく しく（fx は その 上）。ライトの あかりは ライトの 場所（--lx・--ly。Room.place）に */
-.shade{position:absolute;inset:-300%;z-index:398;pointer-events:none;opacity:0;transition:opacity 1.2s;background:radial-gradient(circle at var(--lx,50%) var(--ly,50%),rgba(255,206,130,.34),transparent calc(var(--cw) * 1.25)),rgba(22,24,64,.26)}
+.shade{position:absolute;inset:0;z-index:300;pointer-events:none;opacity:0;transition:opacity 1.2s;background:rgba(22,24,64,.26)}
 .stage[data-tod="night"] .shade{opacity:1}
+/* よるの ライトの あかり：#world の 中の 小さな まる（.shade は わくに じかに＝大きな 絵を ズームで うごかさない） */
+.lampglow{position:absolute;width:calc(var(--cw) * 2.6);aspect-ratio:1;transform:translate(-50%,-50%);z-index:397;pointer-events:none;opacity:0;transition:opacity 1.2s;border-radius:50%;background:radial-gradient(circle,rgba(255,206,130,.44),rgba(255,206,130,0) 68%)}
+.stage[data-tod="night"] .lampglow{opacity:1}
 .bowl{position:absolute;width:calc(var(--cw) * .64);transform:translate(-50%,-78%)}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .bowl.filled .food{opacity:1;transform:none}
@@ -1298,8 +1301,9 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
         <path d="M44 42c-2-3 2-6 6-3 4-3 8 0 6 3l-6 5z" fill="#FFFFFF" opacity=".85"/>
       </svg>
       <div class="pet" id="pet" role="button" tabindex="0" aria-label="なでる"><div class="pet-floor" aria-hidden="true"><i></i></div><div id="petArt"></div><div class="bubble" id="bubble"></div></div>
-      <div class="shade"></div>
+      <div class="lampglow" aria-hidden="true"></div>
     </div>
+    <div class="shade"></div>
     <div class="toast" id="toast" role="status"></div>
     <div class="hint" id="hint" hidden>なでなでしてみてね</div>
     <div class="zoomhint" id="zoomHint" hidden>ここを おすと ちかくで 見られるよ</div>
@@ -3772,9 +3776,8 @@ const Room = {
     put('.plant', this.pt(.5, n - .5));
     put('.lamp', lamp);
     put('#evDeco', this.pt(n * .4, .55));   /* 季節の 置きもの：右の かべぎわ（まんなかに すわる うちのこの うしろに かさならない） */
-    /* よるの ライトの あかり（.shade は わくの 7倍の 大きさ） */
-    const sh = world.querySelector('.shade');
-    if (sh){ sh.style.setProperty('--lx', ((300 + lamp.x) / 7).toFixed(3) + '%'); sh.style.setProperty('--ly', ((300 + lamp.y - 100 * .62 / n) / 7).toFixed(3) + '%'); }
+    /* よるの ライトの あかり（かさの 高さに） */
+    put('.lampglow', { x:lamp.x, y:lamp.y - 100 * .62 / n }, true);
   },
   /* おへやの 絵が ある ところ（#world の px）。かべの 上の ふち・ゆかの あつみまで */
   bounds(){
