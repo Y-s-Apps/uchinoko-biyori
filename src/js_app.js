@@ -186,7 +186,7 @@ const ZOOM_KEY = 'uchinoko-biyori:room-zoom';
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 };   /* まどの 下・まんなか（Room.layout が 入れなおす） */
 const Room = {
-  n:5, cw:0, z:0, k:1, pinching:false, ro:null,
+  n:5, cw:0, z:0, k:1, tx:0, pinching:false, ro:null,
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
@@ -262,7 +262,7 @@ const Room = {
     const ty = bh + m * 2 <= H ? (H - bh) / 2 - b.y0 * k : clamp(H * .56 - py * k, H - m - b.y1 * k, m - b.y0 * k);
     world.style.transition = ms && !calmMotion() ? `transform ${Math.round(ms)}ms ${ease || 'linear'}` : 'none';
     world.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
-    this.k = k;
+    this.k = k; this.tx = tx;
     stage.style.setProperty('--ik', (1 / k).toFixed(4));
     const btn = $('#zoomBtn'), near = this.z > .75;
     btn.hidden = kf > .98;
@@ -547,11 +547,13 @@ const Pet = {
        （しっぽ〈--bt〉は 頭を さしたまま）。ふきだしは ズームしても 同じ 大きさ（--ik＝1/倍率 で もどす）：
        よこの ずれ --bx は #world の px（倍率で わる）、しっぽの --bt は ふきだしの 中の px（画面と 同じ） */
     try {
-      const k = Room.scale();
-      const pr = this.el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-      const half = b.offsetWidth / 2, cx = pr.left + pr.width * this.poseX(), pad = 6;
+      /* 場所は いまの 見え方では なく 行き先（Pet.x と カメラの 行き先 Room.tx・Room.k）で はかる：
+         あるいている とちゅうで しゃべっても、着いた ところで ふきだしが おへやの わくから はみださない（2026-12-03） */
+      const k = Room.k || 1, sr = stage.getBoundingClientRect(), pw = Room.PET * Room.cw * k;
+      const mid = sr.left + (Room.tx || 0) + this.x / 100 * Room.n * Room.cw * k;
+      const half = b.offsetWidth / 2, cx = mid + (this.poseX() - .5) * pw, pad = 6;
       const dx = cx - half < sr.left + pad ? sr.left + pad - (cx - half) : cx + half > sr.right - pad ? sr.right - pad - (cx + half) : 0;
-      const base = cx - (pr.left + pr.width / 2);
+      const base = cx - mid;
       if (dx || base){ b.style.setProperty('--bx', ((base + dx) / k).toFixed(1) + 'px'); b.style.setProperty('--bt', dx.toFixed(1) + 'px'); }
     } catch(e){}
     clearTimeout(this.sayT); this.sayT = setTimeout(() => b.classList.remove('show'), ms);
