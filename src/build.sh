@@ -185,8 +185,9 @@ fi
 # 入れる ページには、アプリの 側（js_room3d.js。js_features.js〈と js_run.js・js_pome.js〉の すぐあと＝js_onboard.js の さいごの boot より 前）・CSS（room3d.css）・
 # ファイルの 名前と integrity（ROOM3D_SRC・ROOM3D_SRI）。3D の 絵の ファイル（room3d_bundle.js。tools/room3d/build_room3d.mjs が 作る）は いちばん上に 1つ
 # （out/line/room3d-<ハッシュ>.js。ページは '/room3d-….js' を integrity つきで、3D に した ときだけ 読む）。CSP の script-src には その URL だけ（パスまで）。
-# 本番に 出す ときは ここの 既定を かえる（Cloudflare Pages は main を そのまま ビルドする）。ためしに 作る ときは ROOM3D_LINE=dev sh src/build.sh
-ROOM3D_LINE="${ROOM3D_LINE-0}"
+# いまの 既定は dev（2026-12-04 オーナー決定：LINE の 開発用の ページ /dev/ だけに 入れる＝本番用 /・審査用 /review/ は 入れない ときと 1バイトも ちがわない）。
+# みんなに 出す ときは ここの 既定を 1 に かえる（Cloudflare Pages は main を そのまま ビルドする）。入れない 形を 作る ときは ROOM3D_LINE=0 sh src/build.sh
+ROOM3D_LINE="${ROOM3D_LINE-dev}"
 case "$ROOM3D_LINE" in 0|dev|1) ;; *) echo 'ROOM3D_LINE は 0・dev・1 の どれかに' >&2; exit 1;; esac
 R3D_FILE=''; R3D_SRI=''; R3D_AFTER='js_features'
 if [ "$ROOM3D_LINE" != 0 ]; then

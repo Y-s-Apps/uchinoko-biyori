@@ -8,7 +8,8 @@
   1. はじめて ひらいた ときだけ、見本の 子（クリームの ポメラニアン「ためしのこ」）の セーブを その ページの localStorage に 入れる
      （アーティファクトは ページごとに べつの オリジン＝だいずの セーブには さわらない。権限〈capabilities〉なしで 出す＝クラウドにも つながない）
   2. 3D の おへや：CSS（src/room3d.css）と アプリの 側の コード（src/js_room3d.js）を うしろに 足す。3D の 絵の ファイル（src/room3d_bundle.js）は
-     となりの room3d-<ハッシュ>.js（integrity つきで 読む＝LINE版と 同じ 読み方）
+     となりの room3d-<ハッシュ>.js（integrity つきで 読む＝LINE版と 同じ 読み方）。切りかえは 右上の メニューの スイッチ「3D の おへや」
+     （その 見た目の CSS〈.nrow・.nsw〉は src/line_head.html から 写す）
   3. 上に「おへやの ひろさ」の ボタン（5×5〜8×8）：その 広さに なる Lv の なかよしに 入れかえる（ためし版だけ）
   4. きせかえは Lv・イベントに かかわらず ぜんぶ えらべる（ためし版だけ。3D の きせかえを ぜんぶ 見て もらう ため。2026-12-04 だんかい 2）
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
@@ -70,6 +71,12 @@ def main():
     name = 'room3d-%s.js' % hashlib.sha256(raw).hexdigest()[:12]
     sri = 'sha256-' + base64.b64encode(hashlib.sha256(raw).digest()).decode()
     css = open(os.path.join(ROOT, 'src', 'room3d.css'), encoding='utf-8').read()
+    # プロフィールの スイッチ（#m3d）の 見た目は LINE版の「よるの おしらせ」と 同じ クラス（.nrow・.nsw）＝CSS は src/line_head.html に ある。
+    # ためし版は Claude版の 中身なので、その 行だけ ここで 足す（1か所に 書いた ものを つかう）
+    lh = open(os.path.join(ROOT, 'src', 'line_head.html'), encoding='utf-8').read().split('\n')
+    sw = [l for l in lh if re.match(r'\.(nrow|nsw)\b', l) or ('.nsw:not(' in l and 'data-theme' in l)]
+    assert len(sw) >= 12 and any(l.startswith('.nsw[aria-checked="true"]::after') for l in sw), 'スイッチの CSS（.nrow・.nsw）が line_head.html に 見つかりません'
+    css += '\n'.join(sw) + '\n'
     js = open(os.path.join(ROOT, 'src', 'js_room3d.js'), encoding='utf-8').read()
     assert '</script' not in js and '</style' not in css
     room3d = "<style>\n%s</style>\n<script>\nconst ROOM3D_SRC = '%s', ROOM3D_SRI = '%s';\n%s</script>\n" % (css, name, sri, js)

@@ -8,7 +8,7 @@ import { makeCamera, FOV, PET_H } from './camera.js';
 import { makeDirector, supports, PET } from './director.js';
 import { RAD, clamp } from './util.js';
 
-export const VERSION = 'r2';   // r2＝きせかえ（あたま・かお・くび）
+export const VERSION = 'r3';   // r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき
 export { supports };
 
 /* opts：{ canvas, onLost() }。WebGL 2 が つかえなければ 例外を 出す（アプリは 2D の まま）。

@@ -20,7 +20,7 @@ const ROOM = { n:6, wall:{ id:'mint_dots', lv:1, base:'#E1EFE9', pat:'dots', pc:
   spots:{ rug:{ u:3, v:3 }, bed:{ u:4.5, v:1.1 }, bowl:{ u:1, v:4.5 }, plant:{ u:.5, v:5.5 }, lamp:{ u:5.5, v:.5 }, deco:{ u:2.4, v:.55 } } };
 // むき：az＝うちのこの 正面から 左まわり（ラジアン）・el＝見おろす 角度
 const VIEWS = { front:{ az:0, el:.06 }, q:{ az:.62, el:.2 }, side:{ az:Math.PI / 2, el:.06 }, sideL:{ az:-Math.PI / 2, el:.06 }, bq:{ az:2.5, el:.2 }, back:{ az:Math.PI, el:.06 }, top:{ az:.3, el:.75 }, low:{ az:.4, el:-.12 } };
-let api = null, cv = null;
+let api = null, cv = null, base = null;
 function make(size){
   if (api){ api.dispose(); api = null; }
   cv = document.createElement('canvas');
@@ -31,16 +31,23 @@ function make(size){
   // カメラ：うちのこの まわりを まわる（おへやの カメラの かわり）
   const { C, P } = api._, tgt = new T.Vector3(), pos = new T.Vector3();
   window.view = { az:0, el:.06, d:7.2, ty:.74, tz:.1 };
+  base = null;
   C.update = () => {
     if (!P.m) return false;
     P.m.updateWorldMatrix(true, false);
     const v = window.view;
-    tgt.set(0, v.ty, v.tz); P.m.localToWorld(tgt);
-    pos.set(v.d * Math.sin(v.az) * Math.cos(v.el), v.ty + v.d * Math.sin(v.el), v.tz + v.d * Math.cos(v.az) * Math.cos(v.el)); P.m.localToWorld(pos);
+    tgt.set(0, v.ty, v.tz);
+    pos.set(v.d * Math.sin(v.az) * Math.cos(v.el), v.ty + v.d * Math.sin(v.el), v.tz + v.d * Math.cos(v.az) * Math.cos(v.el));
+    {
+      // うちのこの 足もとと むき（からだの ころがり・ゆれは 入れない）から 見る。うごきを ならべる とき（base）は、はじめの 場所と むきに とめる
+      // （うちのこが まわっても ころがっても カメラは ついて いかない）
+      const B = base || { x:P.u, z:P.v, yaw:P.yaw }, c = Math.cos(B.yaw), s = Math.sin(B.yaw), put = q => q.set(B.x + (q.x * c + q.z * s) * P.S, q.y * P.S, B.z + (-q.x * s + q.z * c) * P.S);
+      put(tgt); put(pos);
+    }
     C.cam.position.copy(pos); C.cam.lookAt(tgt); C.cam.updateMatrixWorld();
     return false;
   };
-  C.yawFrom = () => P.yaw; C.elevFrom = () => .12;
+  C.yawFrom = () => base ? base.yaw : P.yaw; C.elevFrom = () => .12;
   api.moveTo(ROOM.n / 2, ROOM.n / 2, 0);
 }
 window.wearIds = () => WEAR.map(w => ({ id:w.id, slot:w.slot, kind:w.kind }));
@@ -67,6 +74,53 @@ window.render = async function(o){
     await new Promise(ok => setTimeout(ok, 0));
   }
   return o.rows.length;
+};
+/* うごきを 時間の じゅんに ならべる（げい・しぐさ・体勢の うつりかわり）：よこ＝時間（o.times 秒）・たて＝むき（o.views）。
+   window.strip({ times:[…], views:[…], size, wear:[id…], pose〈はじめの 体勢〉, to〈0秒で なる 体勢〉, back〈もとの 体勢に もどる 秒〉,
+                  trick〈げいの うごき。アプリと 同じ：はじめに 合図・end 秒で おわりの 合図＋すわる＋うれしい 顔〉, gest〈しぐさ。end 秒まで〉, expr, end, d, ty }) */
+const TRICK_S = { sit:1.1, paw:1.6, down:1.5, spin:1, bigjump:.9, high:1.6, roll:1.3, bow:1.4, dance:1.8, bang:2.2, stretch:1.6, punch:1.5 };
+const GEST_S = { ear:.75, look:1.8, yawn:1.6, shake:.8, scratch:1.7, groom:2.4, sway:2.4, tailup:1.4, pant:1.6, lick:1, stretch:1.9, sniff:1.6, lookup:1.3 };
+window.strip = async function(o){
+  const size = o.size || 220, views = o.views || ['q'], times = o.times || [0], pose0 = o.pose || (o.trick === 'sit' || o.trick === 'stretch' || o.gest === 'stretch' || o.gest === 'sniff' ? 'stand' : 'sit');
+  make(size);
+  const sheet = document.getElementById('sheet'), g = sheet.getContext('2d');
+  sheet.width = size * times.length; sheet.height = size * views.length;
+  const wear = { head:null, face:null, neck:null };
+  for (const id of o.wear || []) if (id && hasId(WEAR_BY_ID, id)) wear[WEAR_BY_ID[id].slot] = WEAR_BY_ID[id];
+  api.setPet(o.look ? normalizeLook(o.look) : LOOK, wear);
+  const end = o.end != null ? o.end : o.trick ? TRICK_S[o.trick] || 1.5 : o.gest ? GEST_S[o.gest] || 1.5 : null;
+  const at = t => {
+    const going = end == null || t < end;
+    let pose = pose0, expr = o.expr || null, wag = false;
+    if (o.to && t >= 0 && (o.back == null || t < o.back)) pose = o.to;
+    if (o.trick){ if (o.trick === 'sit' && t >= 0) pose = 'sit'; expr = going ? (o.trick === 'bang' ? 'sleep' : 'happy') : 'happy'; if (!going){ pose = 'sit'; wag = true; } }
+    return { pose, expr, sleeping:pose === 'sleep', busy:!!o.trick, gest:o.gest && going && t >= 0 ? o.gest : null, wag, calm:false };
+  };
+  window.view = Object.assign({ d:o.d || 7.2, ty:o.ty != null ? o.ty : .74, tz:.1 }, VIEWS.front);
+  for (let i = 0; i < 60; i++) api.frame(.05, at(-1), false);   // はじめの 体勢に おちつく まで
+  { const p = api.pet(); base = { x:p.u, z:p.v, yaw:p.yaw }; }
+  let t = 0, started = false, ended = false;
+  const tick = dt => {
+    if (o.trick && !started){ api.event('trick', o.trick); started = true; }
+    t += dt;
+    if (o.trick && !ended && end != null && t >= end){ api.event('trickEnd', o.trick); ended = true; }
+    api.frame(dt, at(t), false);
+  };
+  for (let c = 0; c < times.length; c++){
+    while (t < times[c] - 1e-6) tick(Math.min(1 / 30, times[c] - t));
+    if (o.trick && !started){ api.event('trick', o.trick); started = true; }
+    for (let r = 0; r < views.length; r++){
+      Object.assign(window.view, VIEWS[views[r]] || VIEWS.front);
+      // 手前の かべは すぐ しずめる（うちのこの うごきは すすめない＝calm に しない）
+      api._.C.update(); api._.R.update(0, 0, api._.C.cam, true, true);
+      api.frame(0, at(t));
+      g.drawImage(cv, c * size, r * size, size, size);
+    }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(c * size, 0, 50, 16);
+    g.fillStyle = '#333'; g.font = '11px sans-serif'; g.fillText(times[c].toFixed(2) + 's', c * size + 4, 12);
+    await new Promise(ok => setTimeout(ok, 0));
+  }
+  return times.length;
 };
 })();
 </script>

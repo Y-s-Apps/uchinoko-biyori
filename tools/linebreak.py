@@ -452,8 +452,15 @@ def scenes(line, run=False, home=False, claude=False, room3d=False):
         for t in ['よるの おしらせを オンに したよ。\n21時に LINEで おしらせします', 'よるの おしらせを オフに したよ', 'いまは かえられませんでした。\nすこし あとで ためしてね']:
             add('toast', 'toast(%s)' % json.dumps(t), '#toast', 450)
     if room3d:
-        # 3D の おへや（2026-12-03）：「3D」ボタンの ひとこと（トーストは 下で ぜんぶ）
-        add('room3d_hint', "document.getElementById('zoomHint').hidden = true; Room3D.btn.hidden = false; Room3D.tip.hidden = false", '#r3dHint', 300)
+        # 3D の おへや（2026-12-03）：スイッチの ひとこと（おへやの 右上）と、メニュー（プロフィール）の スイッチ「3D の おへや」（2026-12-04。「よるの おしらせ」の すぐ 下。
+        # ふだん・読みこみ中・読めなかった・できなかった）。トーストは 下で ぜんぶ
+        r3 = "Room3D.ok = true; Room3D.busy = false; Room3D.note = ''; "
+        add('room3d_hint', r3 + "document.getElementById('zoomHint').hidden = true; Room3D.tip.hidden = false", '#r3dHint', 300)
+        ln = "LineSync.state='on'; LineServer.member={id:'x'}; LineSync.created=1; LineApp.state='ready'; LineApp.inClient=true; LineServer.notify={on:true,ready:true,hour:21}; "
+        add('room3d_menu', r3 + ln + "openMenu(); LineApp.paint(); Room3D.paint()", '#sheet')
+        add('room3d_menu_busy', r3 + "openMenu(); Room3D.paint(); Room3D.busy = true; Room3D.paint()", '#sheet')
+        for why in ('load', 'make'):
+            add('room3d_menu_' + why, r3 + "openMenu(); Room3D.paint(); Room3D.note = '%s'; Room3D.paint()" % why, '#sheet')
     # トースト
     for t in toast_texts():
         add('toast', 'toast(%s)' % json.dumps(t), '#toast', 450)
@@ -569,6 +576,7 @@ async def run(args, width):
             if name.startswith('room3d'):   # 3D の おへやの 場面は 3D が 入っている ページで（開発用だけの ビルドでは /dev/）
                 await load(pet, sub3d)
                 await check(name, js, root, wait)
+                cur['pet'] = None   # LINE に つながった ふり などを のこさない（つぎの 場面は ひらきなおす）
                 continue
             # 子がいない画面と いる画面で ページを ひらきなおす。LINE版の「つれてくる？」なども 状態を変えるので 毎回
             fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep')

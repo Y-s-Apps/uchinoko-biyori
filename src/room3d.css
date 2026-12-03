@@ -8,14 +8,9 @@
 .stage.r3d .world > .gshadow,.stage.r3d .world > .slab,.stage.r3d .world > .wall,.stage.r3d .world > .floor,.stage.r3d .world > .rug,.stage.r3d .world > .evdeco,
 .stage.r3d .world > .cushion,.stage.r3d .world > .plant,.stage.r3d .world > .lamp,.stage.r3d .world > .bowl,.stage.r3d .world > .lampglow,.stage.r3d .world > .toy,
 .stage.r3d #petArt,.stage.r3d .pet-floor,.stage.r3d > .shade{display:none !important}
-/* 「3D」ボタン：虫めがね（.zoombtn。右 10px）の 左どなり。おしてある（3D）あいだは ミント。読みこみの あいだは 文字が ゆっくり 明滅 */
-.r3dbtn{position:absolute;right:66px;bottom:10px;z-index:460;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;
-  box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer;font-family:var(--f-display);font-weight:800;font-size:15px;line-height:1;letter-spacing:.02em}
-.r3dbtn[hidden]{display:none}
-.stage.editing .r3dbtn,.stage.editing .r3dhint{display:none}   /* 家具を うごかす あいだ（ななめの おへや だんかい 2）は 虫めがね・回転ボタンと いっしょに かくす */
-.r3dbtn[aria-pressed="true"]{background:var(--mint);color:var(--on-mint)}
-.r3dbtn[aria-busy="true"] span{animation:r3dWait .8s ease-in-out infinite alternate}
-@keyframes r3dWait{to{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.r3dbtn[aria-busy="true"] span{animation:none;opacity:.5}}
-/* ボタンの ひとこと（虫めがねの ひとこと .zoomhint と 同じ 形。しっぽは「3D」ボタンの 上） */
-.r3dhint::after{right:73px}
+/* 切りかえは 右上の メニュー（プロフィールの シート）の スイッチ #m3d（2026-12-04。見た目は「よるの おしらせ」と 同じ クラス .nrow・.nsw＝line_head.html）。
+   その ひとこと（虫めがねの ひとこと .zoomhint と 同じ 形）：おへやの 右上。しっぽは 上むき＝すぐ 上の メニューの ボタンを さす（よこの 場所は js_room3d.js が --r3d-tail に）。
+   家具を うごかす あいだ（ななめの おへや だんかい 2）は 虫めがね・回転ボタンと いっしょに かくす */
+.r3dhint{top:14px;bottom:auto;right:6px}
+.r3dhint::after{top:-6px;bottom:auto;right:var(--r3d-tail,9px);border-radius:3px 0 0 0}
+.stage.editing .r3dhint{display:none}

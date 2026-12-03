@@ -16,11 +16,14 @@ const WALL_PAD = .62;       // かべから あける
 const TURN_UP = .6;          // その場で これより 大きく むきを かえる ときは 立ちあがる（ラジアン）
 /* しぐさ・げいの 長さ（秒。アプリの GESTURE・CSS の 長さと 同じ くらい。おわりは アプリの クラスが きえた とき） */
 const TRICK_MS = { sit:1.1, paw:1.6, down:1.5, spin:1, bigjump:.9, high:1.6, roll:1.3, bow:1.4, dance:1.8, bang:2.2, stretch:1.6, punch:1.5 };
+/* ごろん（おなかを 見せる）：あおむけより 少し 手前まで ころがる（うちのこの 左へ）。ばたんきゅー：よこむきより 少し 先まで たおれる */
+const SIDE_ROLL = -(Math.PI - .28), BANG_ROLL = -1.66;
 
 export function makeDirector(scene, room, cam){
   const P = { g:new T.Scene(), m:null, S:1, u:2.5, v:2.5, yaw:0, want:0, move:null, pose:null, sit:1, lie:0, sleep:0, beg:0, bow:0, drop:0, sad:0,
     jump:-1, jumpDur:.62, jumpH:1, land:0, spin:0, spinning:false, lookAt:0, pitch:0, roll:0, ear:0, earAt:5, bedY:0, mv:[0, 0, 0], tilt:-1, lean:0, leanTo:0, req:null, air:0,
-    gest:null, gestT:0, trick:null, trickT:0, eatT:0, ball:null, shake:0, faceCam:0, first:true, tint:null, wasBusy:false, wasHappy:false };
+    gest:null, gestT:0, trick:null, trickT:0, eatT:0, ball:null, shake:0, faceCam:0, first:true, tint:null, wasBusy:false, wasHappy:false,
+    rollA:0, free:0, curl:0, pawUp:0, pawHigh:0, scr:0, tailUp:0, tailBack:0, side:0, ro:{ x:0, y:0, head:[0, 0, 0] } };
   scene.add(P.g);
   const v3 = new T.Vector3(), v3b = new T.Vector3();
 
@@ -208,14 +211,17 @@ export function makeDirector(scene, room, cam){
     /* --- 体勢 → からだの 数 --- */
     let sitT = 0, lieT = 0, begT = 0, bowT = 0, dropT = 0, pitchT = null, pawT = 0, happy = inp.expr === 'happy' ? 1 : 0, wag = inp.wag ? 1 : 0;
     let chew = inp.expr === 'eat' ? 1 : 0, sadT = inp.expr === 'sad' ? 1 : 0, mouth = 0, eyes = null, pant = 0, rollAdd = 0, yawAdd = 0, sleepT = 0, look = true;
+    // からだを ころがす 角（rollT＝そこへ なめらかに・rollNow＝その 角に すぐ）・足を ゆかから はなす・前あしを 上げる・かく・しっぽ・よこへ ずれる・ゆれる・はねる・べろ
+    let rollT = 0, rollNow = null, freeT = 0, curlT = 0, pawUpT = 0, pawHighT = 0, scrT = 0, tailUpT = 0, tailBackT = 0, sideT = 0, sway = 0, hop = 0, lick = 0, tongue = 0, pitchAdd = 0;
     switch (pose){
-      case 'sit': case 'lean': sitT = 1; break;
+      case 'sit': case 'lean': sitT = 1; break;                         // lean（前のめり）・cheer（ばんざい）は パズルの ページ（2D）だけの 体勢＝おへやでは 出ない
       case 'down': lieT = 1; break;
       case 'bdown': lieT = 1; look = false; break;
       case 'sleep': lieT = 1; sleepT = 1; break;
-      case 'side': lieT = 1; happy = 1; wag = 1; break;                 // ごろん（だんかい 2 で おなかを 見せる）
+      // ごろん：あおむけに なって おなかを 見せる（2D は 正面の 絵を さかさに＝顔は さかさで こちらを 見る・前あしを ぱたぱた）
+      case 'side': lieT = 1; rollT = SIDE_ROLL; freeT = 1; curlT = 1; pawT = 1; tailBackT = 1; happy = 1; wag = 1; pitchT = .4; look = false; break;
       case 'beg': sitT = 1; begT = 1; pawT = 1; break;
-      case 'cheer': sitT = 1; begT = 1; pawT = 1; happy = 1; break;
+      case 'cheer': sitT = 1; begT = 1; pawT = 2; happy = 1; break;
       case 'bow': bowT = 1; wag = 1; break;
       case 'bsit': sitT = 1; look = false; break;
       case 'bup': sitT = 1; look = false; pitchT = -.4; break;
@@ -227,40 +233,76 @@ export function makeDirector(scene, room, cam){
     const g = P.gest, gt = P.gestT, env = d => Math.sin(Math.PI * clamp01(gt / d));
     if (g === 'look'){ yawAdd = Math.sin(gt / 1.8 * Math.PI * 2) * .6; look = false; }
     else if (g === 'yawn'){ const e = env(1.6); mouth = e > .35 ? 1 : 0; eyes = e > .5 ? 'closed' : null; pitchT = -.3 * e; }
-    else if (g === 'shake'){ P.shake = env(.8); }
-    else if (g === 'scratch'){ rollAdd = .26 * env(1.7); yawAdd = .05 * Math.sin(gt * 30); }
-    else if (g === 'tailup'){ wag = 1; }
+    else if (g === 'shake'){ P.shake = env(.8); eyes = P.shake > .3 ? 'closed' : null; }
+    // かく：左の うしろ足を くびの よこまで 上げて こまかく ふる。頭は その 足の ほうへ かしげて 下げ、目は にこにこ（2D と 同じ）
+    else if (g === 'scratch'){ const e = env(1.7); scrT = e > .1 ? 1 : 0; rollAdd = -.32 * e; pitchAdd = .12 * e; yawAdd = .1 * e + .02 * Math.sin(gt * 30) * e; eyes = e > .3 ? 'smile' : null; sway = .06 * e; look = false; }
+    else if (g === 'tailup'){ tailUpT = 1; }
     else if (g === 'pant'){ pant = 1; wag = 1; }
-    else if (g === 'lick'){ pant = gt < .8 ? 1 : 0; }
-    else if (g === 'stretch'){ bowT = env(1.9) > .25 ? 1 : 0; }
+    else if (g === 'lick'){ lick = clamp01(gt / .9); }
+    else if (g === 'stretch'){ const e = env(1.9); bowT = e > .25 ? 1 : 0; eyes = e > .45 ? 'closed' : null; }
     else if (g === 'sniff'){ dropT = env(1.6) > .2 ? .9 : 0; yawAdd = .1 * Math.sin(gt * 8); look = false; }
     else if (g === 'lookup'){ pitchT = -.45 * env(1.3); look = false; }
     if (g !== 'shake') P.shake = 0;
-    // げい（だんかい 1 は 近い うごき）
+    // げい（2D の うごき〈head.html の tr-*〉と 同じ 長さ・同じ ながれ。tt＝はじまってからの 秒）
     const tk = P.trick, tt = P.trickT;
     if (tk){
-      happy = 1;
-      if (tk === 'sit'){ sitT = 1; lieT = 0; }
-      else if (tk === 'paw' || tk === 'punch'){ sitT = 1; begT = .75; pawT = 1; }
+      const rise = (a, b) => smooth(clamp01((tt - a) / (b - a))), held = (a, b, c, d) => rise(a, b) * (1 - rise(c, d));
+      happy = 1; rollT = 0; freeT = 0; tailBackT = 0;
+      if (tk === 'sit'){ sitT = 1; lieT = 0; if (tt >= .3 && tt - dt < .3) P.land = 1; }                      // おすわり：ぽすん
+      else if (tk === 'paw'){ sitT = 1; lieT = 0; pawUpT = held(.05, .32, 1.2, 1.5); }                         // お手：左の 前あしを 前へ さし出す
+      else if (tk === 'punch'){ sitT = 1; lieT = 0; pawUpT = tt < 1.4 ? Math.abs(Math.sin(tt / .35 * Math.PI / 2)) : 0; pawHighT = .4; }   // ねこパンチ：4回
       else if (tk === 'down'){ lieT = 1; sitT = 0; }
-      else if (tk === 'high'){ sitT = 1; begT = 1; }
-      else if (tk === 'roll'){ lieT = 1; sitT = 0; wag = 1; }
-      else if (tk === 'bow' || tk === 'stretch'){ bowT = 1; sitT = 0; }
-      else if (tk === 'dance'){ sitT = 1; begT = 1; pawT = 1; yawAdd = .25 * Math.sin(tt * 7); }
-      else if (tk === 'bang'){ lieT = 1; sitT = 0; if (tt > .35){ sleepT = 1; happy = 0; } }
-      else if (tk === 'bigjump' || tk === 'spin'){ sitT = 0; }
+      else if (tk === 'high'){ sitT = 1; lieT = 0; pawUpT = held(.05, .38, 1.12, 1.45); pawHighT = 1; }       // ハイタッチ：高く 上げて ぴょん
+      else if (tk === 'roll'){
+        // ごろん：ねそべって、うちのこの 左へ ひとまわり（よこへ 少し ずれて もどる）
+        const k = rise(.14, 1.16), mid = Math.sin(Math.PI * k);
+        lieT = 1; sitT = 0; rollNow = -2 * Math.PI * k; freeT = curlT = mid > .2 ? 1 : 0; sideT = .3 * mid; pawT = 1; wag = 1;
+      }
+      else if (tk === 'bow'){ bowT = 1; sitT = 0; lieT = 0; dropT = .5 * held(.3, .5, .9, 1.1); }             // ごあいさつ：前を ひくく して ぺこり
+      else if (tk === 'stretch'){ bowT = 1; sitT = 0; lieT = 0; eyes = 'closed'; }
+      else if (tk === 'dance'){
+        // ダンス：うしろ足で 立って、左右に ゆれながら 前あしを ふる（2D：±10° を 2おうふく・ゆれる たびに 小さく はねる）
+        const e = rise(0, .18) * (1 - rise(1.44, 1.62)), w = Math.sin(tt / .72 * Math.PI * 2);
+        sitT = 1; lieT = 0; begT = 1; pawT = 2.6; sway = -.175 * w * e; hop = .05 * Math.abs(w) * e; rollAdd = .09 * w * e; yawAdd = -.2 * w * e;
+      }
+      else if (tk === 'bang'){
+        // ばたんきゅー：少し のけぞってから、よこへ ばたん。目を とじて べろを 出し、しばらく して おき上がる（2D：.33秒で のけぞる・.77秒で たおれる・1.65秒から おきる）
+        const fall = Math.pow(clamp01((tt - .33) / .42), 2.4) * (1 - rise(1.62, 2.08));
+        sway = .14 * Math.sin(Math.PI * clamp01(tt / .4)) * (1 - clamp01((tt - .3) / .12));
+        rollNow = BANG_ROLL * fall; lieT = fall > .1 ? 1 : 0; sitT = lieT ? 0 : 1; freeT = fall > .25 ? 1 : 0; curlT = 0;
+        if (fall > .5){ sleepT = 1; happy = 0; eyes = 'closed'; tongue = 1; }
+        if (tt >= .75 && tt - dt < .75) P.land = 1;
+      }
+      else if (tk === 'bigjump' || tk === 'spin'){ sitT = 0; lieT = 0; }
       active = true;
     }
     // あるく あいだ・大きく むきを かえる あいだは 立つ（むきおわってから すわる）
     const jumping = P.jump >= 0 || P.jumpWait > 0;
     if (walking || jumping && !tk){ sitT = 0; lieT = 0; begT = 0; bowT = jumping ? 0 : bowT; }
     const turning = Math.abs(turn) > .3;
-    if (turning && !walking){ if (P.sit < .5 || bigTurn) sitT = 0; if (P.lie < .5 || bigTurn) lieT = 0; begT = 0; }
+    // （ころがる げいの あいだは 立ちあがらない＝ねそべった まま その場で むきを かえる。アプリは げいの 前に こちらを むかせて いるので、ふつうは おこらない）
+    if (turning && !walking && tk !== 'roll' && tk !== 'bang'){ if (P.sit < .5 || bigTurn) sitT = 0; if (P.lie < .5 || bigTurn) lieT = 0; begT = 0; }
+    // ころがるのは ねそべってから（立った まま・むきを かえて いる とちゅうでは ころがらない）
+    if (rollNow == null && rollT !== 0 && !(lieT === 1 && P.lie > .55)){ rollT = 0; freeT = 0; curlT = 0; tailBackT = 0; }
+    // ころがった まま おき上がらない・あるかない・とばない：もとの むきに もどってから
+    const rolled = rollNow == null && rollT === 0 && Math.abs(P.rollA) > .35;
+    if (rolled){ lieT = 1; sitT = 0; begT = 0; bowT = 0; }
     const k5 = calm ? 1 : ease(dt, 5), k7 = calm ? 1 : ease(dt, 7);
     const was = P.sit + P.lie + P.beg + P.bow + P.drop;
     P.sit = lerp(P.sit, sitT, k5); P.lie = lerp(P.lie, lieT, k7); P.sleep = lerp(P.sleep, sleepT, k7);
     P.beg = lerp(P.beg, begT, k7); P.bow = lerp(P.bow, bowT, k7); P.drop = lerp(P.drop, dropT, k7); P.sad = lerp(P.sad, sadT, k5);
     if (Math.abs(P.sit + P.lie + P.beg + P.bow + P.drop - was) > 2e-4) active = true;
+    {
+      const k12 = calm ? 1 : ease(dt, 12), was2 = P.rollA + P.free + P.curl + P.pawUp + P.pawHigh + P.scr + P.tailUp + P.tailBack + P.side;
+      if (rollNow != null) P.rollA = rollNow;
+      else {
+        if (Math.abs(P.rollA) > Math.PI) P.rollA -= Math.sign(P.rollA) * Math.PI * 2;   // ひとまわり した あと（−2π）は 0 と 同じ
+        P.rollA = lerp(P.rollA, rollT, calm ? 1 : ease(dt, rollT ? 5 : 8)); if (Math.abs(P.rollA - rollT) < .002) P.rollA = rollT;
+      }
+      P.free = lerp(P.free, freeT, k7); P.curl = lerp(P.curl, curlT, k7); P.pawUp = lerp(P.pawUp, pawUpT, k12); P.pawHigh = lerp(P.pawHigh, pawHighT, k12);
+      P.scr = lerp(P.scr, scrT, k12); P.tailUp = lerp(P.tailUp, tailUpT, k7); P.tailBack = lerp(P.tailBack, tailBackT, k7); P.side = lerp(P.side, sideT, k12);
+      if (Math.abs(P.rollA + P.free + P.curl + P.pawUp + P.pawHigh + P.scr + P.tailUp + P.tailBack + P.side - was2) > 2e-4 || scrT || sway || hop || lick > 0 && lick < 1) active = true;
+    }
 
     /* --- ベッドの 上・とぶ --- */
     const bed = room.bed, onBed = Math.hypot(P.u - bed.u, P.v - bed.v) < .7;
@@ -279,11 +321,12 @@ export function makeDirector(scene, room, cam){
       active = true;
     }
     if (P.land > 0){ P.land = Math.max(0, P.land - dt / .3); active = true; }
+    if (rolled){ air = 0; crouch = 0; }
     /* --- 頭：カメラを 少し おう・かしげる・指の ほうへ --- */
     const toCam = angDiff(cam.yawFrom(P.u, P.v), P.yaw), resting = !walking && P.lie < .5 && look && P.drop < .3, kk = calm ? 1 : ease(dt, 5);
     P.lookAt = lerp(P.lookAt, resting && Math.abs(toCam) < 2 ? clamp(toCam, -.7, .7) : 0, kk);
     const elev = cam.elevFrom(P.u, PET_H * .8 + P.bedY, P.v);
-    P.pitch = lerp(P.pitch, pitchT != null ? pitchT : resting && Math.abs(toCam) < 1.6 ? -clamp(elev * .6, -.1, .34) : 0, kk);
+    P.pitch = lerp(P.pitch, (pitchT != null ? pitchT : resting && Math.abs(toCam) < 1.6 ? -clamp(elev * .6, -.1, .34) : 0) + pitchAdd, kk);
     if (P.tilt >= 0){ P.tilt += dt; if (P.tilt >= 1) P.tilt = -1; else { rollAdd += .3 * Math.sin(Math.PI * P.tilt) * (Math.sin(now * 3.1) >= 0 ? 1 : 1); active = true; } }
     P.lean = lerp(P.lean, P.leanTo, kk);
     if (now > P.earAt && !calm && !g){ P.ear = .001; P.earAt = now + 4 + Math.random() * 6; }
@@ -292,10 +335,13 @@ export function makeDirector(scene, room, cam){
     /* --- 置く・ほねを うごかす --- */
     const shake = P.shake ? Math.sin(now * 46) * .06 * P.shake : 0;
     if (P.shake) active = true;
+    // ころがす：からだの 軸が よこに ずれず、よこむき・あおむけで からだと 頭が ゆかに のる ように 入れものを ずらす（pet/daizu3d.js の rollOffset）
+    const ro = D3.rollOffset(P.rollA, P.lie, P.ro);
     P.g.position.set(P.u, 0, P.v); P.g.rotation.y = P.yaw + spinYaw + shake;
-    m.position.set(0, P.bedY, 0); m.rotation.set(0, 0, shake * .8); m.scale.setScalar(S);
+    m.position.set((ro.x + P.side) * S, P.bedY + (ro.y + hop) * S, 0); m.rotation.set(0, 0, P.rollA + sway + shake * .8); m.scale.setScalar(S);
     D3.poseDaizu(m, now, dt, { sit:P.sit, lie:P.lie, sleep:P.sleep, happy, yaw:P.lookAt + yawAdd + .32 * P.lean, pitch:P.pitch, roll:rollAdd + .1 * P.lean, ear:P.ear, calm,
-      dx:P.mv[0], dz:P.mv[1], dth:P.mv[2], air:air / S, crouch, land:calm ? 0 : P.land, beg:P.beg, paw:pawT, bow:P.bow, headDrop:P.drop, chew, mouth, eyes, wag, sad:P.sad, pant });
+      dx:P.mv[0], dz:P.mv[1], dth:P.mv[2], air:air / S, crouch, land:calm ? 0 : P.land, beg:P.beg, paw:pawT, bow:P.bow, headDrop:P.drop, chew, mouth, eyes, wag, sad:P.sad, pant,
+      free:P.free, curl:P.curl, pawUp:P.pawUp, pawHigh:P.pawHigh, scratch:P.scr, tailUp:P.tailUp, tailBack:P.tailBack, lick, tongue, headOff:ro.head });
     if (updateBall(dt)) active = true;
     if (happy || wag || chew || pawT && P.beg > .3) active = true;
     P.air = air;   // とんで いる 高さ（うちのこだけを 描く ときの 奥ゆきの はんいに つかう）
