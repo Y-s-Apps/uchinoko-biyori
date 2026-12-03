@@ -774,10 +774,13 @@ async def room_checks(page, snap, errors):
     # もとの ばしょに → おわる
     await page.click('#reReset'); await page.wait_for_timeout(500)
     t4 = await page.evaluate("() => [S.room.place || null, document.querySelector('#reReset').disabled]")
-    await page.evaluate("() => RoomEdit.put('bed', RoomEdit.snap('bed', { u: 1, v: 3 }))"); await page.wait_for_timeout(500)
+    # ベッドを あいている マスへ（せまい おへや〈5×5〉では (1, 3) が おさらと かさなる ので、あいている ところを さがす）
+    bedc = await page.evaluate("""() => { const n = Room.n, now = Rules.furn(S).bed;
+        const c = [[1, 3], [1.5, 1.5], [2, 1], [n - 2, n - 1.5], [1, 1.5]].map(c => RoomEdit.snap('bed', { u: c[0], v: c[1] })).find(s => !s.bad && (s.at[0] !== now[0] || s.at[1] !== now[1]));
+        if (c) RoomEdit.put('bed', c); return c ? c.at : null; }"""); await page.wait_for_timeout(500)
     await page.click('#reDone'); await page.wait_for_timeout(700)
     end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden,
-        cls: document.querySelector('#stage').classList.contains('editing'), mid: Room.mid, rotBtn: getComputedStyle(document.querySelector('#rotL')).display, bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: Room.pt(1, 3),
+        cls: document.querySelector('#stage').classList.contains('editing'), mid: Room.mid, rotBtn: getComputedStyle(document.querySelector('#rotL')).display, bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: S.room.place ? Room.pt(S.room.place.bed[0], S.room.place.bed[1]) : null,
         left: document.querySelector('.cushion').style.left, saved: (JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room || {}).place || null })""")
     await snap('room_edit_done')
     # 置いた ベッドへ ねに いく（行き先が 家具の 場所に ついて くる）→ もとの ばしょに もどして おく（つぎの ためしの ため）
@@ -815,7 +818,7 @@ async def room_checks(page, snap, errors):
             and mid['mark'] and mid['sel'] == 'plant' and mid['drag'] and t3['plant'] == [n - 1.5, n - 1] and t3['mark'] and t3['keys'] == 'bed,bowl,lamp,plant,rug'
             and (line or (t3['saved'] and t3['saved'].get('place', {}).get('plant') == [n - 1.5, n - 1]))
             and l1 == [l0[0] - .5, l0[1] - .5] and t4 == [None, True]
-            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['mid'] and end['rotBtn'] != 'none' and end['bed'] == [1, 3]
+            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['mid'] and end['rotBtn'] != 'none' and bedc and end['bed'] == bedc and end['want']
             and abs(end['BED'][0] - end['want']['x']) < .01 and went == [True, 'down']):
         bad.append(f'家具を うごかす：{ed} {sel} {t1} {t2} {mid} {t3} {l0} {l1} {t4} {end} {went}')
     if bad:
