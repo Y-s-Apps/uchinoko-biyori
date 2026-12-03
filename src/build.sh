@@ -218,7 +218,8 @@ if [ "$ROOM3D_LINE" = 1 ]; then line_page 1 out/line-script.js out/line/index.ht
 LHASH="$LP_HASH"
 if [ "$RUN_LINE" = 1 ]; then
   grep -q '^const RunUI = ' out/line-script.js || { echo 'LINE版に js_run.js が 入っていません' >&2; exit 1; }
-  grep -q "script-src '$LHASH' $LINE_ORIGIN$RUN_FILE https://static.line-scdn.net;" out/line/index.html || { echo 'LINE版の CSP に ランの ファイルが 入っていません' >&2; exit 1; }
+  R3D_MAIN_CSP=''; if [ "$ROOM3D_LINE" = 1 ]; then R3D_MAIN_CSP=" $LINE_ORIGIN$R3D_FILE"; fi   # 3D を 3ページ とも 入れた ときは、ランの ファイルの すぐあとに 3D の ファイル
+  grep -q "script-src '$LHASH' $LINE_ORIGIN$RUN_FILE$R3D_MAIN_CSP https://static.line-scdn.net;" out/line/index.html || { echo 'LINE版の CSP に ランの ファイルが 入っていません' >&2; exit 1; }
 fi
 if [ "$POME_LINE" = 1 ]; then
   grep -q '^const PomeUI = ' out/line-script.js || { echo 'LINE版に js_pome.js が 入っていません' >&2; exit 1; }

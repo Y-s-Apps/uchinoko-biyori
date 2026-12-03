@@ -19,34 +19,70 @@
  * - だめな とき（読めない・WebGL が つくれない・とちゅうで 止まった）：2D に もどして ひとこと。データには なにも おこらない。 */
 const R3D_KEY = 'uchinoko-biyori:room3d';             /* '1'＝3D・'0'＝2D（えらんだ 見え方。ない ときは 2D） */
 const R3D_HINT_KEY = 'uchinoko-biyori:room3d-hint';   /* 見た ひとこと：'1'＝「3D」ボタンの ひとこと・'2'＝指で まわせる ひとことも（端末に 1回ずつ） */
+const R3D_GL_KEY = 'uchinoko-biyori:room3d-gl';       /* '1'＝この 端末で WebGL 2 が うごいた（ひらく たびに ためさない）・'0'＝だめだった（つぎに また ためす） */
 const R3D_WAIT_MS = 20000;   /* 3D の ファイル（約 600KB）を まつ ながさ。こえたら「よみこめませんでした」 */
+const R3D_PROBE_MS = 2600;   /* WebGL 2 を ためす までの ま（タイトル画面が おわって ひと息 ついてから＝はじまりを またせない） */
+const R3D_REPROBE_MS = 30000;   /* だめだった あと、また ためして よく なる までの ま（たまたま つくれなかった だけかも） */
 const R3D_MID = .4;          /* 3D の「中」の ズーム（虫めがねの だんかいは いつも 3つ：ぜんたい・中・ちかく） */
 const R3D_QUALITY = [[1, true], [.75, true], [.6, false]];   /* おそい 端末で さげる じゅん：[きめ, かげ] */
 const Room3D = {
-  on:false, busy:false, api:null, cv:null, o:null, tok:0, raf:0, last:0, odd:false, hot:true, gl:null, loading:null, tickB:null, mq:null, btn:null, tip:null,
+  on:false, busy:false, api:null, cv:null, o:null, tok:0, raf:0, last:0, odd:false, hot:true, gl:null, glAt:0, probeT:0, loading:null, tickB:null, mq:null, btn:null, tip:null,
   W:0, H:0, dpr:0, rkey:'', rkeyT:0, rn:0, pkey:'', tf:'', by:'', btext:null, bw:0, bh:0,
   drag:null, pinch:null, toy:null, toyAt:'', mos:[], moToy:null, q:0, qAcc:0, qN:0, qSkip:0, lostN:0, enterT:0, viewAt:null, hintT:null,
   inp:{ pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false },
 
-  /* WebGL 2（Three.js r170 が つかう）が あるか。あると わかったら おぼえる（なかった ときは つぎに また 見る）。ためしの 入れものは すぐ 手ばなす */
+  /* WebGL 2（Three.js r170 が つかう）が あるか：true・false・null（まだ わからない）。
+     ほんとうに 入れものを 作って みるのは 重い ことが ある（ひらいた すぐに すると はじまりの 画面が おくれる）ので、ここでは 作らない：
+     しくみが ない → ない／この 端末で うごいた しるし（R3D_GL_KEY）が ある・3D を えらんで ある → ある（だめに なって いたら 3D に する ときに わかる）／
+     どちらでも ない → まだ わからない＝check が ひと息 ついてから 1回 ためす（probe）。だめだった ときは しばらく その まま（R3D_REPROBE_MS） */
   hasGL(){
-    if (this.gl !== true){
-      try {
-        const g = document.createElement('canvas').getContext('webgl2');
-        this.gl = !!g;
-        const x = g && g.getExtension('WEBGL_lose_context');
-        if (x) x.loseContext();
-      } catch(e){ this.gl = false; }
-    }
-    return this.gl;
+    if (this.gl === true) return true;
+    if (typeof WebGL2RenderingContext === 'undefined') return false;
+    if (this.gl === false) return performance.now() - this.glAt < R3D_REPROBE_MS ? false : null;
+    let seen = false;
+    try { seen = localStorage.getItem(R3D_GL_KEY) === '1'; } catch(e){}
+    return seen || this.pref() ? (this.gl = true) : null;
+  },
+  /* ほんとうに 作って みて、けっかを 端末に おぼえる（ためしの 入れものは すぐ 手ばなす） */
+  probe(){
+    let ok = false;
+    try {
+      const g = document.createElement('canvas').getContext('webgl2');
+      ok = !!g;
+      const x = g && g.getExtension('WEBGL_lose_context');
+      if (x) x.loseContext();
+    } catch(e){}
+    this.glMark(ok);
+    return ok;
+  },
+  glMark(ok){
+    this.gl = ok; this.glAt = performance.now();
+    try { if (localStorage.getItem(R3D_GL_KEY) !== (ok ? '1' : '0')) localStorage.setItem(R3D_GL_KEY, ok ? '1' : '0'); } catch(e){}
+  },
+  /* まだ わからない とき：ひと息 ついてから 1回 ためして、ボタンを 出すかを 見なおす（見えて いない・あそびの ページ・タイトルの あいだは さらに まつ）。
+     ボタンが 出たら、「3D」ボタンの ひとことは その 少し あとに */
+  probeSoon(){
+    if (this.probeT) return;
+    this.probeT = setTimeout(() => {
+      this.probeT = 0;
+      if (this.able() === null){
+        if (this.unseen()) return this.probeSoon();
+        this.probe();
+      }
+      this.check();
+      if (!this.btn.hidden && !this.on && this.tip.hidden){ clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hint(), 1600); }
+    }, R3D_PROBE_MS);
   },
   /* 3D の 絵が ある 子か（だんかい 1：ポメラニアン。くわしくは 読みこんだ あとに UchinokoRoom3D.supports） */
   fits(){ const L = S && S.pet && S.pet.look; return !!L && L.species !== 'cat' && L.breedId === 'pomeranian'; },
-  can(){ return typeof ROOM3D_SRC === 'string' && !!ROOM3D_SRC && this.fits() && this.hasGL(); },
+  /* 3D に できるか：true・false・null（WebGL 2 を まだ ためして いない） */
+  able(){ return typeof ROOM3D_SRC === 'string' && !!ROOM3D_SRC && this.fits() ? this.hasGL() : false; },
+  can(){ return this.able() === true; },
   pref(){ try { return localStorage.getItem(R3D_KEY) === '1'; } catch(e){ return false; } },
   setPref(v){ try { localStorage.setItem(R3D_KEY, v ? '1' : '0'); } catch(e){} },
-  /* うちのこランを ひらいている あいだ（3D の 入れものを 2つ 持たない） */
-  held(){ return /\brun-open\b/.test(document.documentElement.className); },
+  /* 3D を いったん やめて おく あいだ：うちのこランを ひらいている（3D の 入れものを 2つ 持たない）・家具を うごかして いる
+     （.stage.editing＝ななめの おへや だんかい 2。マスを えらぶ 2D の ゆかが 要る。その しくみが ない 版では この クラスは つかない） */
+  held(){ return /\brun-open\b/.test(document.documentElement.className) || stage.classList.contains('editing'); },
   /* 見えない あいだ（画面が かくれている・あそびの ページ・タイトル・はじめての 画面の うしろ）は 描かない */
   unseen(){ return document.hidden || !!PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className) || Title.on || Onboard.busy; },
   kick(){ this.hot = true; },
@@ -59,9 +95,13 @@ const Room3D = {
   },
   /* ボタンを 出すか・えらんで あった 見え方に するか（子が かわった・きせかえ・ランを とじた ときに） */
   check(){
-    const ok = this.can();
+    const a = this.able(), ok = a === true;
     this.btn.hidden = !ok;
-    if (!ok){ this.hintOff(); if (this.on || this.busy) this.leave(); this.mark(); return; }
+    if (!ok){
+      this.hintOff(); if (this.on || this.busy) this.leave(); this.mark();
+      if (a === null) this.probeSoon();
+      return;
+    }
     if (this.pref() && !this.on && !this.busy && !this.held()) this.enter(false);
   },
   toggle(){
@@ -99,9 +139,11 @@ const Room3D = {
       else try { this.start(lib); } catch(e){ why = 'make'; this.leave(); }
     }
     this.mark();
-    if (this.on){ this.tipOnce(); return; }
+    if (this.on){ this.glMark(true); this.tipOnce(); return; }
     if (why === 'skip') return;
     if (user || why === 'make') this.setPref(false);
+    /* 作れなかった：WebGL 2 が つかえなく なって いないか ためして、だめなら ボタンを しまう（しるしを 信じて 出して いた とき） */
+    if (why === 'make'){ this.probe(); this.check(); }
     if (user || !Title.on) toast(why === 'load' ? '3D の おへやを よみこめませんでした' : 'この 端末では 3D の おへやに できませんでした');
   },
   start(lib){
@@ -127,6 +169,10 @@ const Room3D = {
     this.bind(cv);
     this.watch();
     world.style.transition = 'none';
+    /* 2D の カメラが 1こまずつ うごいて いる とちゅう（ななめの おへや だんかい 2 の Room.glide・Room.fade＝requestAnimationFrame で #world を 書く）なら とめる
+       ＝ここからは この ファイルが #world を 書く。その しくみが ない 版では なにも しない */
+    if (Room.camR){ cancelAnimationFrame(Room.camR); Room.camR = 0; }
+    if (Room.fadeR){ cancelAnimationFrame(Room.fadeR); Room.fadeR = 0; world.style.opacity = ''; }
     this.o = null; this.tf = ''; this.by = ''; this.btext = null; this.hot = true;
     this.last = this.enterT = performance.now();
     this.step(0, this.last);   /* はじめの 1こま（ここで 絵が 出る）を 描いてから 2D の 絵を かくす */
@@ -445,6 +491,8 @@ const Room3D = {
   };
   Room.midZ = function(){ return R.on ? R3D_MID : midZ.call(this); };
   Room.winSeen = function(){ return R.on ? true : winSeen.call(this); };
+  /* 虫めがねの だんかい：3D は いつも 3つ（ぜんたい・中・ちかく）。2D の「ぜんたいを とばす」きまり（Room.wholeStep。ななめの おへや だんかい 2）は 3D では つかわない */
+  if (typeof Room.wholeStep === 'function'){ const whole = Room.wholeStep; Room.wholeStep = function(){ return R.on ? true : whole.call(this); }; }
 
   /* うちのこ：場所（行き先の マスと あるく 長さ）・みため・ふきだし・頭と 口の 点・なでている 指の ほう */
   const apply = Pet.apply, mount = Pet.mount, say = Pet.say, headPoint = Pet.headPoint, mouthPoint = Pet.mouthPoint, lean = Pet.lean;
@@ -508,6 +556,17 @@ const Room3D = {
     if (R.held()){ if (R.on || R.busy){ R.leave(); R.mark(); } }
     else if (!R.on && !R.busy && Game.started && S) R.check();
   }).observe(document.documentElement, { attributes:true, attributeFilter:['class'] });
+
+  /* 家具を うごかす あいだ（.stage.editing）は 2D に（えらんだ 見え方は そのまま）、おわったら もどす。#stage の クラスは この ファイルも かえる（.r3d）ので、
+     「家具を うごかして いるか」が かわった ときだけ うごく */
+  let editing = stage.classList.contains('editing');
+  new MutationObserver(() => {
+    const e = stage.classList.contains('editing');
+    if (e === editing) return;
+    editing = e;
+    if (e){ if (R.on || R.busy){ R.leave(); R.mark(); } }
+    else if (!R.on && !R.busy && Game.started && S) R.check();
+  }).observe(stage, { attributes:true, attributeFilter:['class'] });
 
   /* 子が きまった・入れかわった：ボタンと 見え方は Pet.mount（Game.start の 中）で。ひとことは 少し あとに */
   const start = Game.start;

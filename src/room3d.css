@@ -12,6 +12,7 @@
 .r3dbtn{position:absolute;right:66px;bottom:10px;z-index:460;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;
   box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer;font-family:var(--f-display);font-weight:800;font-size:15px;line-height:1;letter-spacing:.02em}
 .r3dbtn[hidden]{display:none}
+.stage.editing .r3dbtn,.stage.editing .r3dhint{display:none}   /* 家具を うごかす あいだ（ななめの おへや だんかい 2）は 虫めがね・回転ボタンと いっしょに かくす */
 .r3dbtn[aria-pressed="true"]{background:var(--mint);color:var(--on-mint)}
 .r3dbtn[aria-busy="true"] span{animation:r3dWait .8s ease-in-out infinite alternate}
 @keyframes r3dWait{to{opacity:.25}}
