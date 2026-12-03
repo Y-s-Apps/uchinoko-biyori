@@ -2,12 +2,15 @@
 
 このファイルは、チャットのいちばん最後に毎回まるごと書き直します。次のチャットは、ここを読めば続きから始められます。オーナーは、更新のたびにプロジェクトナレッジのGitHubを「同期」し、作業ごとに新しいチャットへ移ります（`CLAUDE.md` の作業の流れ 7）。
 
-- 最終更新：2026-12-02 19時半ごろ（**19時に オーナーから「することは 他に ない？ 次で いい ものは 新しい チャットの はじめに 聞く ように 記録して」→ いま する 作業は なし。下の「つぎの チャットの はじめに オーナーに きく こと」に まとめた**。**47回目：ぼうけんは 3つの 版で「完成」**〈オーナーの iPhone の Claude アプリ：よこむきに なって あそべた・クリアの きろくも のこった＝直す ところ なし。ゲームの 中の 文（P-12）は そのまま＝オーナー決定〉**＋小さな のこり 2つ：ヨークシャーテリアの 2D の 絵を「せなかだけ ブルー」に・ダークの ブルーベリー。** **3つの 版が かわった**（絵と CSS だけ。おせわの ルール・セーブ・サーバーは かわらない＝デプロイ なし）。46回目は ぼうけんを Claude版に、45回目は LINE版に
+- 最終更新：2026-12-03 12時ごろ（**48回目：ななめの おへや だんかい 1 を 本番に 出した＝main `4906f2b`・Claude版 バージョン46。だんかい 2〈家具を マスに おく〉は 作業ブランチ `claude/project-thread-qg0sl2` に 下書き＝まだ 本番に 出していない。下の「直近のチャットでやったこと」**）。その 前：2026-12-02 19時半ごろ（**19時に オーナーから「することは 他に ない？ 次で いい ものは 新しい チャットの はじめに 聞く ように 記録して」→ いま する 作業は なし。下の「つぎの チャットの はじめに オーナーに きく こと」に まとめた**。**47回目：ぼうけんは 3つの 版で「完成」**〈オーナーの iPhone の Claude アプリ：よこむきに なって あそべた・クリアの きろくも のこった＝直す ところ なし。ゲームの 中の 文（P-12）は そのまま＝オーナー決定〉**＋小さな のこり 2つ：ヨークシャーテリアの 2D の 絵を「せなかだけ ブルー」に・ダークの ブルーベリー。** **3つの 版が かわった**（絵と CSS だけ。おせわの ルール・セーブ・サーバーは かわらない＝デプロイ なし）。46回目は ぼうけんを Claude版に、45回目は LINE版に
 - リポジトリ：`Y-s-Apps/uchinoko-biyori`（組織 Y-s-Apps）。ホーム画面版：https://y-s-apps.github.io/uchinoko-biyori/
+- **ホーム画面版の公開中の版（48回目・2026-12-03）：`sw.js` のキャッシュ名 `uchinoko-b1e456e523`**（main `4906f2b`＝ななめの おへや だんかい 1。`index.html`・`sw.js` の md5 は `ad7eb6e2…`・`60318a67…`。**本番の ページを pg_net で 読んで 手元と 同じ**〈`execute_sql` の `net.http_get` → `net._http_response` の `md5(content)`。48回目は 止められずに 通った〉。GitHub の deployments は `github-pages` が `4906f2b`・「pages build and deployment」成功）。下の 行は 47回目の 記録
 - ホーム画面版の公開中の版：`sw.js` のキャッシュ名 **`uchinoko-7e52ea48ec`**（47回目 `ce5d559`。手元の `index.html`・`sw.js` の md5 は `aa75e8d1…`・`978a5c68…`。GitHub の deployments は `github-pages` が `ce5d559`・「pages build and deployment」成功。**本番の md5 は 読めていない**＝下の「気をつけること」47回目）。**ぼうけんの ゲームは `games/pome/`**（https://y-s-apps.github.io/uchinoko-biyori/games/pome/ 。41ファイル。**47回目は かえていない**。キットと ちがうのは `campaign.js`・`render.js`・`style.css`・`input.js`・`game.js`＝`tools/pome/CHANGES.md`・`SHA256SUMS`）。おせわの 結果は 前と 同じ（`compare_home.py` おなじ）
+- **Claude版（48回目・2026-12-03）：https://claude.ai/artifact/AwQ68i8D2TL3L2vfC9Bnqs は バージョン46**（ななめの おへや だんかい 1。version `1796265849-8a19`・ファイル 43こ＝`index.html` sha256 `ab51acbf…`〈553,825 バイト〉・ほかの 42ファイルは 前と 同じ・権限〈db の ルール・user・sample・downloads〉と contract 0.2.73 は そのまま）。**48回目から 出す 道具が かわった＝`Artifact` の publish（`url` に この URL・`file_path` に 中身 `src/out/uchinoko-claude.html` の 写し。`capabilities`・`contract`・`files` は はぶく＝ほかの ファイルと 権限は のこる）。道具が `src/claude_head.html` と 同じ 1行目で 包む＝のった `index.html` は `src/out/claude/index.html` と 中身が 同じで、さいごの 改行の 場所だけ ちがう（`…</script>\n\n</body></html>`。だから sha256 は 手元の `3b46bc7d…` と ちがう。くらべる ときは 1行目 531バイトの あとの 中身を `uchinoko-claude.html` と）。** 出す 前に：`list`（`scope: files`）で 前の 版が 記録どおりか → `read`（`path: index.html`）で 手元の 前の ビルドと 同じか → publish（はじめは「見ていない」と ことわられて ちがいが 出る → ちがいが ぜんぶ 自分の 直しなのを 確かめて もう 1回）。下の 行は 47回目の 記録（前の 道具 `publish_files` の 出し方）
 - Claude版：https://claude.ai/artifact/AwQ68i8D2TL3L2vfC9Bnqs は**バージョン45**（47回目＝ヨークシャーテリア・ダークの ブルーベリー。version `1796159919-d2b1`・seq 45・ファイル 43こ＝`index.html` sha256 `c5947d10…`〈534,309 バイト〉・`run-d92dc9775d54.js` は そのまま〈`d92dc977…`〉・ぼうけんの `games/pome/…` 41ファイルも そのまま〈`list_files` の sha256 が 前と 同じ〉。権限〈db の ルール・user・sample・downloads〉は そのまま。出す 前に `list_files` で バージョン44 が 記録どおり〈`c571808c…`・531,937 バイト〉で、HEAD から 作りなおした `index.html` と 同じ sha256 なのを 確かめ、あたらしい `index.html` との ちがい〈38行＝ぜんぶ 47回目の 直し〉を 読んだ）。**出し方：** `sh src/build.sh` が `src/out/claude/` に そのまま 出せる 形（`index.html`＝いまの 版と 同じ 1行目 `src/claude_head.html`＋中身＋`</body></html>`、`run-<ハッシュ>.js`、`games/pome/`〈ルートの 写し〉）を 作る → `publish_files`（slug は UUID `507aa3eb-87ee-4ddc-80e3-61638a697f56`。短い id は ことわられる。`base_version` は `get_artifact` の version。**files は かわった ものだけ**〈patch。ふだんは `index.html` だけ・`games/pome/` を 直した ときは その ファイルも＝`as` は `games/pome/…`〉、`capabilities`・`contract`・`title` は はぶく。ランの ゲームが かわって 名前が かわったら 前の `run-*.js` を `remove`）。出す 前に `list_files` の sha256 が 記録と 同じか 確かめる。**ゲームの ファイルを 出す ときは、その チャットで 出す ファイルを ぜんぶ 読んでから**
 - **ためしの アーティファクト「うちのこ日和 ぼうけん ためし」（45回目）：https://claude.ai/artifact/RMWrQSJJPTHnp6LjXLEBj6** （slug `c538999d-a3fb-47a0-bee3-430159244ee9`・version `1796136571-cfd2`・自分だけ）。**役目は おわった**（46回目：オーナーの iPhone の Claude アプリで 6つ とも ○ → Claude版に 入れた）。記録として のこしている（`delete_artifact` は オーナーが たのんだ ときだけ）。もとは `tools/pome/claude_probe/`
 - ためしの アーティファクト「うちのこ日和 P5 ためし」：https://claude.ai/artifact/G6JjwCoMcYMZ96pctVrYQF （slug `7a36bb48-06ef-452f-8c27-c7e849d00828`。ほんものとは べつ。セーブの キーは `uchinoko-p5test:`、ためしの 子「ためし」、db だけ 宣言）。**2026-11-27 オーナー決定：のこす**（`delete_artifact` は オーナーが たのんだ ときだけ）
+- **LINE版の画面（48回目・2026-12-03）：main `4906f2b` で Cloudflare Pages 成功。本番の `/`・`/review/`・`/index.html` を pg_net で 読んで md5 `9321c8e8…`＝手元の `src/out/line/index.html` と 同じ**（ランの ファイル・ぼうけん・`_headers`〈`0ed24259…`〉・ポリシーは そのまま。サーバーは かわらない＝api は version 33 の まま）。下の 行は 47回目の 記録
 - LINE版の画面：Cloudflare Pages（main の push で自動ビルド。**47回目 `ce5d559`：手元の ビルドの md5 は 本番用・審査用・開発用 `dc120c87…`**〈Cloudflare の チェックは「Deployed successfully」。本番の md5 は 読めていない〉、ランの ファイル `/run-d92dc9775d54.js` は そのまま、ぼうけんの ゲームは `/games/pome/`〈41ファイル＝ルートの `games/pome/` の 写し。そのまま〉、`_headers` も そのまま〈`0ed24259…`〉。配信は brotli。`LINE_CFG.oaId` に `@370iymyw`）
   - 本番用 https://uchinoko-biyori.pages.dev/ 、審査用 https://uchinoko-biyori.pages.dev/review/ 、開発用 https://uchinoko-biyori.pages.dev/dev/ （同じページ。ひらいた場所で LIFF ID をえらぶ）
   - ヘッダー（`_headers`）：ぜんぶ（`/*`）に `Referrer-Policy: no-referrer`・`X-Content-Type-Options: nosniff`・`Content-Security-Policy: frame-ancestors 'none'`・`X-Frame-Options: DENY`。**`/games/pome/*` だけ `frame-ancestors 'self'`・`X-Frame-Options: SAMEORIGIN`・`Cache-Control: no-cache`（45回目。同じ オリジンの 枠＝うちのこ日和の ページの iframe に 入れる ため）**
@@ -31,7 +34,15 @@
 - オーナーの事情（約束②で使う）：claude.ai の このプロジェクトの資料 `claude/owner-notes.md`（非公開）
 
 
-## 直近のチャットでやったこと（2026-12-02 5時〜7時、47回目：ぼうけん「完成」＋小さな のこり。Fable 5.2）
+## 直近のチャットでやったこと（2026-12-03、48回目：ななめの おへや。プロジェクトの スレッド「ななめの おへや」。Fable 5.2）
+
+- **オーナーから：**「いまの おへやも いいけど、ななめ上から 見下ろした イマドキの ゲームみたいに」（参考の 画像 2まい＝構図だけ。絵・キャラクター・UI は まねない）→ 見本 6（`tools/room_sample/`）→ **案 B（見た目を ななめに ＋ 家具を マスに おける）** → 見本への 声（角が 切れる → 拡大縮小・うちのこが 大きい → 小さめ／Lv で ひろく・フレンド機能は 記録＝`docs/PROJECT.md` 9章）。**オーナーの 大事に している こと：UI・セキュリティが 特に。でも ぜんぶの 項目が 大事（わすれない）。**
+- **だんかい 1（見た目・ズーム・Lv で ひろがる）＝本番に 出した。** 中身は `docs/PROJECT.md` 5章「ななめの おへや」。セーブ `S`・ルール・サーバーは かえていない。ためし版 https://claude.ai/artifact/JWhxs5FYjFz8FjSWpHDiiP （`tools/room_try.py`）を 見て もらってから、カード「出す。家具も つづける」で 出した（はじめの 返事「BではなくAで」は 2とおりに 読めたので、出す 前に カードで もう 1回 きいた）。
+- **出した もの：** main `4906f2b` → GitHub Pages・Cloudflare 成功 → 本番の ページの md5 が 手元と 同じ（上の 行）→ Claude版 バージョン46 → この 記録の コミット。出す 前に `4906f2b` を べつの 作業ツリーで ビルドしなおして 同じ・`smoke.py` 4とおり エラー 0。
+- **だんかい 2（家具を マスに おく）＝作業ブランチ `claude/project-thread-qg0sl2` に 下書き（main には まだ）。** できている もの：データ `FURN`・`furnDefault`・`furnSpot`・`furnPlace`・`furnClash`・`ROOM_SIZES`・`roomSize`（`js_data3.js`）、ルール `Rules.place`（`js_rules.js`。`/act` の `type:'place'`・`id`・`at:[u,v]`／`id:'reset'`。おへやの ひろさは なかよしLv から＝画面からは うけとらない）、`ensureState` が おかしな `S.room.place` を 消す・`carryExtras` に `stats`、画面 `RoomEdit`（きせかえ → おへや →「家具を うごかす」。タップ・ひっぱる・やじるしキー・「もとの ばしょに」・「おわる」）、サーバー `index.ts` の `/act` が `at` を とおす、ためし（`rules_test.mjs`・`smoke.py` の `room_checks`・`tools/server/api_test.ts`）。**のこり：** ためしを ぜんぶ 通す・指の ひっぱりを 確かめる・書類（PROJECT.md 5章・6章・CLAUDE.md）・ためし版の 更新 → オーナーに 見て もらう → main に 出す（**サーバーの デプロイが 要る**＝`game.js` が かわる。CLAUDE.md の 順で）。
+- **まだ 見られて いない：** iPhone の Safari での だんかい 1 の 見え方（ななめの かべの にじみ・ズームの なめらかさ・2本指）＝オーナーに 見て もらう。
+
+## その前（2026-12-02 5時〜7時、47回目：ぼうけん「完成」＋小さな のこり。Fable 5.2）
 
 - **オーナーの 実機の 結果（はじめの メッセージ）：** Claude版の ぼうけん（スマホの Claude アプリ）＝**よこむきに なった・あそべた**、クリアの きろく（とじて ひらきなおした あと）＝**のこった**、パソコン＝見ていない。つぎに して ほしい こと＝**「完成まで」**。
 - **オーナーに 1回 きいた（2つ）：** ①「完成まで」は どこまで → **小さな のこりも 片づける**（ぼうけんの しあげに くわえて、2D の ヨークシャーテリアを「せなかだけ ブルー」に・ダークの ブルーベリー）。② ゲームの 中の 文（漢字が 多い。P-12）→ **そのまま**。
@@ -42,7 +53,7 @@
 - **ためし（さいごの ビルドで。ぜんぶ 順に 1つずつ）：** `build_run.mjs --check` 同じ・`smoke.py`（ホーム画面版）・`--dark`・`--line --android-inset 48`・`--claude` page errors 0・`compare_home.py` おなじ・`pome_check.py`（照合・語の 検査・Node の ためし）ぜんぶ PASS・`--app` 32こ・`--app --line --size 852x349` 30こ・`--app --claude` 30こ PASS・`line_e2e.py` all passed・`build_server.py --check` 同じ・ビルド結果の `node --check`（3つの 版）・`poses.py`（下の「気をつけること」）・`linebreak.py`（ホーム画面版 342場面・`--line` 397場面・`--claude` 342場面 × 375・390px）ぜんぶ 0。スクリーンショットも 目で 見た（ダークの おやつの シート・パズルの 盤・おへや・ヨークシャーテリアの 体勢 17場面）。**していない：** `--fresh`・`--size`・`poses.py --dark`・`pome_check.py --touch`・`--hard`・`run_shots.py`（どれも かえていない ところ）。
 - **出したもの：** main `ce5d559`（GitHub Pages「pages build and deployment」成功・deployments の `github-pages` は `ce5d559`、Cloudflare Pages「Deployed successfully」）→ Claude版 **バージョン45**（version `1796159919-d2b1`。`list_files`：43ファイル・`index.html` の sha256 と 大きさが 手元と 同じ・ほかの 42ファイルは 前と 同じ）→ この 記録の コミット。**本番の ページの md5 は 読めていない**（pg_net の `execute_sql` が 作業環境の 確認で 止められ、`WebFetch` は 承認まちで とどかなかった）。
 
-## その前（2026-12-02 2時半〜3時、46回目：ぼうけんを Claude版に。Fable 5.2）
+## その 前の 前（2026-12-02 2時半〜3時、46回目：ぼうけんを Claude版に。Fable 5.2）
 
 - オーナーの iPhone で LINE版の ぼうけん・よこむきの まま とじた ひとこと・カードの 1行は「よい」、ためしの アーティファクトは 6つ とも ○ → **Claude版に ぼうけんを 入れた（main `7016882` → Claude版 バージョン44）**：`build.sh` の `POME_CLAUDE=1`（入口 `js_pome.js`・`js_pome_claude.js`・`pome.css`、`POME_DIR = 'games/pome/index.html'`・`POME_ADD = false`、`games/pome/` を `src/out/claude/games/pome/` に 写す）、新しい `src/js_pome_claude.js`（「クリアの きろくは、この 端末だけに のこるよ。」・パソコンの 1行）、アーティファクトに ゲームの 41ファイル（出す 前に ぜんぶ 読んだ）。ホーム画面版・LINE版・サーバーは 1バイトも かわらなかった。道具：`smoke.py --claude` の G・`pome_check.py --app --claude`・`linebreak.py --claude`。くわしくは `docs/PROJECT.md` 8章「2026-12-02（つづき 7）」・5章「Claude版に 入れた」と この ファイルの git の 履歴（`b991db0`）。
 
@@ -85,6 +96,8 @@
 - ホーム画面版の だいずは 控えとして のこっている（正本は LINE版）。
 
 ## 次にやること
+
+- **48回目（2026-12-03）の つづき：** ① オーナーが 本番の ななめの おへやを iPhone で 見る（ホーム画面の アプリは ひらきなおすと 更新。LINE版・Claude版も ひらきなおす。見る こと：かべの ななめの 線が にじまないか・虫めがねと 2本指の ズームが なめらかか・だいずは いままで どおりか〈Lv で おへやの ひろさが かわる〉）。② だんかい 2（家具を マスに おく）を 作業ブランチで しあげる → ためし版で 見て もらう → オーナーの OK → main ＋ サーバーの デプロイ ＋ Claude版。③ その あと フレンド機能の 設計（`docs/PROJECT.md` 9章。安全を 先に）。
 
 - **オーナーが 見る（47回目に 出した あと）：** 3つの 版とも かわった（絵と 色だけ）。ホーム画面の アプリ（だいずの 控え）は ひらきなおすと 更新される。LINE版は ひらきなおす。Claude版 https://claude.ai/artifact/AwQ68i8D2TL3L2vfC9Bnqs も ひらきなおす。
 
