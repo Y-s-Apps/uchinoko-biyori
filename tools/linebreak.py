@@ -537,6 +537,7 @@ async def run(args, width):
             await page.evaluate('''() => { document.querySelectorAll('.levelup').forEach(e => e.remove());
               if (typeof Modal !== 'undefined'){ Modal.q = []; Modal.busy = false; }
               try { closeSheet(); } catch(e){}
+              try { if (typeof RoomEdit !== 'undefined' && RoomEdit.on) RoomEdit.close(); } catch(e){}
               try { if (typeof PuzzleUI !== 'undefined') PuzzleUI.close(); } catch(e){}
               try { if (typeof RunUI !== 'undefined'){ RunUI.close(); RunUI.gl = null; } } catch(e){}
               try { if (typeof PomeUI !== 'undefined') PomeUI.close(); localStorage.removeItem('pome.courses'); } catch(e){}

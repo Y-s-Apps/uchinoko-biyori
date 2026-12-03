@@ -128,9 +128,8 @@ button{font:inherit;color:inherit}
 .wall::before{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;background:#FFFFFF;opacity:.8;z-index:1}
 .wall.wl::after{content:"";position:absolute;inset:0;background:rgba(40,30,60,.07);pointer-events:none}
 .floor{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(calc(45deg - var(--rot,0) * 90deg));background:repeating-linear-gradient(90deg,rgba(120,80,40,.10) 0 2px,transparent 2px 64px),linear-gradient(var(--floor1),var(--floor2))}
-/* 回転（2026-12-03）：ゆかの もようは おへやと いっしょに まわる（--rot＝Room.r）。まわす ときは おへやを いちど ふわっと けして 入れかえる（Room.turn） */
-.world.turning{animation:roomTurn .3s ease}
-@keyframes roomTurn{0%,100%{opacity:1}42%,58%{opacity:0}}
+/* 回転（2026-12-03）：ゆかの もようは おへやと いっしょに まわる（--rot＝Room.r）。まわす ときは おへやを いちど ふわっと けして 入れかえる（Room.turn → Room.fade）。
+   **#world に transition・animation を 書かない**（iPhone の Safari が その あいだ 家具を かかなかった。js_app.js の Room.glide） */
 /* ドア（#wallC）・たな（#wallD）：まわした ときに 見える かべの かざり */
 .door{position:absolute;z-index:2;left:60%;bottom:0;width:calc(var(--cw) * .8);margin-left:calc(var(--cw) * -.4);display:block}
 .shelf{position:absolute;z-index:1;left:42%;bottom:calc(var(--cw) * .95);width:calc(var(--cw) * 1.1);margin-left:calc(var(--cw) * -.55);display:block;filter:drop-shadow(0 3px 0 rgba(0,0,0,.06))}

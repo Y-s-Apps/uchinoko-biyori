@@ -1029,6 +1029,24 @@ async def view_checks(page, snap, errors):
     walk = await page.evaluate("async () => { Pet.el.style.transition = ''; const p = Room.pt(Room.n - 1, 1); Pet.moveTo(p.x, p.y, .6, 'stand'); await new Promise(r => setTimeout(r, 300)); Room.turn(1); await new Promise(r => setTimeout(r, 600)); const c = Room.cell(Pet.x, Pet.y); const o = { pose: Pet.pose, u: c.u, v: c.v, r: Room.r }; Room.turn(-1); await new Promise(r => setTimeout(r, 500)); return o; }")
     if not (walk['pose'] == 'sit' and abs(walk['u'] - (await page.evaluate('() => Room.n')) + 1) < .01 and abs(walk['v'] - 1) < .01):
         bad.append(f'あるいている とちゅうの 回転：{walk}')
+    # ズーム・回転の あいだ #world に transition・animation を つかわない（2026-12-03 オーナーの 動画：iPhone の Safari で その あいだ 家具が 消えた）。
+    # 1コマずつ うごいて（とちゅうの 大きさが ある・もどらない）、おわったら ねらいの 大きさ・opacity は もとどおり
+    glide = await page.evaluate("""async () => {
+      const fr = () => new Promise(r => requestAnimationFrame(r)), cs = () => getComputedStyle(world);
+      const anim = () => world.getAnimations().length + (cs().transitionDuration.split(',').some(x => parseFloat(x) > 0) ? 1 : 0) + (cs().animationName !== 'none' ? 1 : 0) + (cs().willChange !== 'auto' ? 1 : 0);
+      Room.setZoom(0, 0); const k0 = Room.scale();
+      Room.setZoom(1); let n = anim(); const ks = [];
+      for (let i = 0; i < 12; i++){ await fr(); n += anim(); ks.push(Room.scale()); }
+      await new Promise(r => setTimeout(r, 420)); const k1 = Room.scale(), cam = Room.camR;
+      Room.turn(1); let m = anim(); const os = [];
+      for (let i = 0; i < 12; i++){ await fr(); m += anim(); os.push(+cs().opacity); }
+      await new Promise(r => setTimeout(r, 400));
+      const end = { op: world.style.opacity, o: +cs().opacity, cam, fade: Room.fadeR };
+      Room.turn(-1); await new Promise(r => setTimeout(r, 450));
+      return { k0, k1, k: Room.k, n, m, mid: ks.filter(k => k > k0 + .01 && k < k1 - .01).length, mono: ks.every((k, i) => !i || k >= ks[i - 1] - 1e-6), dim: Math.min(...os), end }; }""")
+    if not (glide['n'] == 0 and glide['m'] == 0 and (glide['k1'] - glide['k0'] < .05 or (glide['mid'] >= 3 and glide['mono'])) and abs(glide['k1'] - glide['k']) < .002
+            and glide['dim'] < .5 and glide['end'] == {'op': '', 'o': 1, 'cam': 0, 'fade': 0}):
+        bad.append(f'ズーム・回転の うごき（#world に transition を つかわない）：{glide}')
     # ボタン：さわれる 大きさ・かさならない・おへやの 中
     btn = await page.evaluate("""() => { const s = stage.getBoundingClientRect(), q = id => document.getElementById(id).getBoundingClientRect(), a = q('rotL'), b = q('rotR'), z = q('zoomBtn');
       return { size: [a.width, a.height, b.width, b.height], gap: b.left - a.right, zgap: z.left - b.right, inside: a.left >= s.left && b.right <= s.right && a.bottom <= s.bottom && b.bottom <= s.bottom,

@@ -189,10 +189,19 @@ const stage = $('#stage'), world = $('#world');
 const ZOOM_KEY = 'uchinoko-biyori:room-zoom';   /* 'm'＝中／'z0.00'〜'z1.00'。数だけの 前の 形は 読まない（はじめの 見え方＝中 から） */
 const ROT_KEY = 'uchinoko-biyori:room-rot';     /* おへやの 向き 0〜3 */
 const ZOOM_STEP = 1.45;   /* 虫めがねの だんかいの あいだは これ以上の 倍率の 差（Room.wholeStep） */
+/* カメラの うごきの かげん（cubic-bezier を 自分で とく＝CSS の transition を つかわない ので。Room.glide） */
+const bezier = (x1, y1, x2, y2) => t => {
+  if (t <= 0) return 0; if (t >= 1) return 1;
+  const at = (s, p, q) => ((1 - 3 * q + 3 * p) * s + (3 * q - 6 * p)) * s * s + 3 * p * s;
+  let lo = 0, hi = 1, s = t;
+  for (let i = 0; i < 22; i++){ s = (lo + hi) / 2; if (at(s, x1, x2) < t) lo = s; else hi = s; }
+  return at(s, y1, y2);
+};
+const CAM_EASE = bezier(.3, .8, .3, 1);
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 }, RUG = { x:50, y:71 };   /* まどの 下・まんなか・ラグの まんなか（Room.layout が 入れなおす） */
 const Room = {
-  n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null,
+  n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null, cam:null, camR:0, fadeR:0,
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
@@ -257,7 +266,7 @@ const Room = {
     $('#rotL').hidden = $('#rotR').hidden = false;
   },
   /* おへやを 90° まわす（d＝+1：左へ・−1：右へ。見た目だけ）。おせわの とちゅう・なでている あいだは まわさない。
-     おへやを いちど ふわっと けして（.turning）、見えない あいだに 入れかえる。うちのこは 同じ マスに いる */
+     おへやを いちど ふわっと けして（Room.fade）、見えない あいだに 入れかえる。うちのこは 同じ マスに いる */
   turn(d){
     if (!this.cw || this.turnT || Pet.busy || dragging) return false;
     const go = () => {
@@ -274,9 +283,8 @@ const Room = {
       Pet.x = p.x; Pet.y = p.y; Pet.apply();
     };
     if (calmMotion()){ go(); return true; }
-    world.classList.remove('turning'); void world.offsetWidth; world.classList.add('turning');
+    this.fade(300);
     this.turnT = setTimeout(go, 140);
-    setTimeout(() => world.classList.remove('turning'), 320);
     return true;
   },
   /* 家具の 置き方（マス）。セーブに そろった 置き方が あれば それ、なければ はじめの 置き方（js_data3.js の furnDefault） */
@@ -325,6 +333,37 @@ const Room = {
   },
   /* いまの ズーム（0〜1）。mid＝「中」を えらんでいる あいだは、わくの 大きさ・おへやの ひろさが かわっても「中」の まま */
   zv(){ if (this.mid){ const m = this.midZ(); return m == null ? 0 : m; } return clamp(this.z, 0, 1); },
+  /* #world を うごかす（ms が 0・うごきを へらす 設定なら すぐ）。**transform の transition・animation を #world に つかわない**
+     （2026-12-03 オーナーの 動画：iPhone の Safari は その あいだ #world を べつの レイヤーに して、ラグ・ベッド・うつわ・はっぱを
+     かかなかった＝ズームの たびに 家具が 消えた）。とまっている ときと 同じ かき方の まま、1コマずつ 数を 入れる。
+     ease は 0〜1 → 0〜1 の 関数（なければ まっすぐ）。はじまりは つぎの コマ＝うちのこの left・top の transition と そろう */
+  glide(tx, ty, k, ms, ease){
+    cancelAnimationFrame(this.camR); this.camR = 0;
+    const put = (x, y, s) => { world.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(4)})`; this.cam = [x, y, s]; };
+    const a = this.cam;
+    if (!(ms > 0) || !a || calmMotion() || (Math.abs(a[0] - tx) < .05 && Math.abs(a[1] - ty) < .05 && Math.abs(a[2] - k) < .00005)) return put(tx, ty, k);
+    let t0 = 0;
+    const step = now => {
+      if (!t0) t0 = now;
+      const p = Math.min(1, (now - t0) / ms), e = ease ? ease(p) : p;
+      put(a[0] + (tx - a[0]) * e, a[1] + (ty - a[1]) * e, a[2] + (k - a[2]) * e);
+      this.camR = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.camR = requestAnimationFrame(step);
+  },
+  /* おへやを ふわっと けして もどす（まわす とき）。これも #world に animation を つかわず、opacity を 1コマずつ（glide と 同じ わけ）。
+     42%〜58% は 見えない＝その あいだに 入れかえる */
+  fade(ms){
+    cancelAnimationFrame(this.fadeR);
+    let t0 = 0;
+    const step = now => {
+      if (!t0) t0 = now;
+      const p = Math.min(1, (now - t0) / ms), o = p < .42 ? 1 - p / .42 : p > .58 ? (p - .58) / .42 : 0;
+      world.style.opacity = p < 1 ? o.toFixed(3) : '';
+      this.fadeR = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.fadeR = requestAnimationFrame(step);
+  },
   /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
   camera(ms, ease){
     if (!this.cw) return;
@@ -334,8 +373,7 @@ const Room = {
     const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
     const tx = bw + m * 2 <= W ? (W - bw) / 2 - b.x0 * k : clamp(W / 2 - px * k, W - m - b.x1 * k, m - b.x0 * k);
     const ty = bh + m * 2 <= H ? (H - bh) / 2 - b.y0 * k : clamp(H * .56 - py * k, H - m - b.y1 * k, m - b.y0 * k);
-    world.style.transition = ms && !calmMotion() ? `transform ${Math.round(ms)}ms ${ease || 'linear'}` : 'none';
-    world.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
+    this.glide(tx, ty, k, ms, ease);
     this.k = k; this.tx = tx;
     stage.style.setProperty('--ik', (1 / k).toFixed(4));
     const btn = $('#zoomBtn'), st = this.stageOf();
@@ -368,7 +406,7 @@ const Room = {
   scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },
   setZoom(z, ms, mid){
     this.z = clamp(z, 0, 1); this.mid = !!mid;
-    this.camera(ms == null ? 360 : ms, 'cubic-bezier(.3,.8,.3,1)');
+    this.camera(ms == null ? 360 : ms, CAM_EASE);
   },
   saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.mid ? 'm' : 'z' + this.z.toFixed(2)); } catch(e){} this.hintOff(); },
   /* 虫めがねの ひとこと：ななめの おへやに なって はじめて ひらいた ときに 1回だけ（ズームを つかったら もう 出さない） */
