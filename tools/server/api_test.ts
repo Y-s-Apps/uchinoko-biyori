@@ -356,6 +356,32 @@ r = await A('room', { cat:'rug', id:'none' });
 ok(r.data.ok && r.data.save.data.room.rug === 'none', 'room', r.data.save && r.data.save.data.room);
 r = await A('season', { on:false });
 ok(r.data.ok && r.data.save.data.room.season === false, 'season decorations off');
+/* 家具を マスに おく（2026-12-03 だんかい 2）：場所は サーバーが 確かめる（はんい・0.5 きざみ・かさなり）。おへやの ひろさは なかよしLv から */
+r = await A('place', { id:'bowl', at:[2, 2] });
+ok(r.data.ok && JSON.stringify(r.data.save.data.room.place.bowl) === '[2,2]' && Object.keys(r.data.save.data.room.place).sort().join() === 'bed,bowl,lamp,plant,rug', 'place: 家具を うごかすと 5つ ぜんぶの 場所が セーブに', r.data.save && r.data.save.data.room.place);
+{
+  const bedAt = r.data.save.data.room.place.bed;
+  r = await A('place', { id:'bowl', at:[2, 2] });
+  ok(r.data.ok === false && r.data.why === 'same', 'place: 同じ 場所 → same', r.data);
+  r = await A('place', { id:'bowl', at:bedAt });
+  ok(r.data.ok === false && r.data.why === 'clash' && r.data.hit === 'bed', 'place: ベッドの 上 → clash', r.data);
+  const bad: string[] = [];
+  for (const [id, at] of [['bowl', ['2', 2]], ['bowl', [2.25, 2]], ['bowl', [99, 2]], ['bowl', [-1, 2]], ['bowl', [2]], ['bowl', [2, 2, 2]], ['bowl', 2], ['bowl', null], ['bowl', undefined],
+    ['bowl', { 0:2, 1:2, length:2 }], ['bowl', [[2], 2]], ['bowl', [NaN, 2]], ['sofa', [2, 2]], ['__proto__', [2, 2]], ['constructor', [2, 2]], [null, [2, 2]], [['bowl'], [3, 3]]] as [unknown, unknown][]){
+    await rest(aliceId);
+    const q = await A('place', { id, at });
+    if (!(q.status === 200 && q.data.ok === false && q.data.why === 'spot')) bad.push(JSON.stringify([id, at]) + ' → ' + q.status + ' ' + JSON.stringify(q.data).slice(0, 80));
+  }
+  ok(!bad.length, 'place: おかしな 家具・マス → spot（セーブは かわらない）', bad.slice(0, 4));
+  r = await call('GET', '/save', undefined, alice);
+  ok(JSON.stringify(r.data.save.data.room.place.bowl) === '[2,2]' && JSON.stringify(r.data.save.data.room.place.bed) === JSON.stringify(bedAt), 'place: ことわった あとも 場所は そのまま', r.data.save.data.room.place);
+  await rest(aliceId);
+  r = await A('place', { id:'reset' });
+  ok(r.data.ok && !('place' in r.data.save.data.room), 'place: reset → はじめの 置き方（セーブから 消える）', r.data.save && r.data.save.data.room);
+  r = await A('place', { id:'reset' });
+  ok(r.data.ok === false && r.data.why === 'same', 'place: もう はじめの 置き方 → same', r.data);
+  await rest(aliceId);
+}
 r = await A('fly');
 ok(r.status === 400 && r.data.error === 'badtype', 'unknown action', r);
 
@@ -371,8 +397,8 @@ console.log('act / save: おかしな 形の 入力は 500 に しない（2026-
     await rest(aliceId);
     let q = await call('POST', '/act', { type:v }, alice); n++;
     if (!(q.status === 400 && q.data.error === 'badtype')) bad.push('type ' + q.status);
-    for (const type of ['pet', 'treat', 'trick', 'dress', 'room', 'season', 'puzzle', 'run', 'runStart'])
-      for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'rid']){
+    for (const type of ['pet', 'treat', 'trick', 'dress', 'room', 'season', 'place', 'puzzle', 'run', 'runStart'])
+      for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'at', 'rid']){
         if (type === 'pet' && k !== 'n') continue;
         await rest(aliceId);
         q = await call('POST', '/act', { type, id:'sit', course:'park', seed:1, moves:[], [k]:v }, alice); n++;
