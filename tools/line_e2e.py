@@ -155,6 +155,7 @@ async def browser_tests(srv_port):
             lose：{'/act': 1} のように、サーバーには とどけて 返事だけ はじめの N 回 なくす（3-3）"""
             ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True,
                                             has_touch=True, timezone_id='Asia/Tokyo', locale='ja-JP')
+            await ctx.add_init_script("try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}")   # タイトル画面（ひらいて 1.6秒）は 出さない＝見た しるしを 先に（たしかめるのは smoke.py の title_checks）
             page = await ctx.new_page()
             errs, calls = [], []
             page.on('pageerror', lambda e: errs.append(str(e)))

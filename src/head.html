@@ -919,6 +919,38 @@ button{font:inherit;color:inherit}
 .namebox button{border:0;border-radius:14px;padding:0 14px;background:var(--surface-2);font-weight:700;cursor:pointer;white-space:nowrap}
 .sticky-cta{position:sticky;bottom:0;padding-top:8px;background:linear-gradient(transparent,var(--ground) 30%)}
 
+/* タイトル画面（2026-12-03。オーナー決定「じどうで すすむ」）：ロゴと うちのこを 1.6秒 → ふわっと きえて おへやへ。タップで すぐ。
+   重なりは ポップアップ 70 より 上（ポップアップは タイトルが おわるまで またせる＝Modal.next）。色は トークンだけ＝ダークも そのまま。
+   ロゴは 白い ふち（--surface の text-shadow）で 地の 色に かかわらず 読める。あしあと 3つは「すすんでいる」しるし（1.6秒で 3つ） */
+.title{position:fixed;inset:0;z-index:90;box-sizing:border-box;display:grid;place-items:center;overflow:hidden;cursor:pointer;
+  padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(color-mix(in srgb,var(--surface) 62%,transparent) 2px,transparent 2.6px) 0 0/26px 26px,
+    linear-gradient(170deg,color-mix(in srgb,var(--sky) 20%,var(--ground)),color-mix(in srgb,var(--honey) 18%,var(--ground)) 55%,color-mix(in srgb,var(--berry) 16%,var(--ground)));
+  transition:opacity .32s ease;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.title[hidden]{display:none}
+.title.out{opacity:0;pointer-events:none}
+.title-in{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:340px;text-align:center}
+.title-logo{margin:0;font-size:min(44px,12.4vw);letter-spacing:.02em;animation:titleUp .5s cubic-bezier(.3,.8,.3,1) both;
+  text-shadow:3px 0 0 var(--surface),-3px 0 0 var(--surface),0 3px 0 var(--surface),0 -3px 0 var(--surface),2px 2px 0 var(--surface),-2px 2px 0 var(--surface),2px -2px 0 var(--surface),-2px -2px 0 var(--surface),0 6px 0 rgba(58,49,71,.06)}
+.title-ring{position:relative;width:min(62vw,250px,36vh);margin-top:6px;animation:titlePop .6s cubic-bezier(.3,1.5,.5,1) .06s both}
+.title-ring::before{content:"";position:absolute;inset:7% 1% 0;border-radius:50%;box-sizing:border-box;border:6px solid var(--surface);
+  background:linear-gradient(color-mix(in srgb,var(--honey) 22%,var(--surface)),color-mix(in srgb,var(--honey) 40%,var(--surface)));box-shadow:0 8px 0 rgba(58,49,71,.08)}
+.title-pet{position:relative}
+.title-pet .pet-svg{display:block;width:100%;height:auto;overflow:visible}
+.title-star{position:absolute;z-index:1;width:9%;animation:titleTwinkle 1.5s ease-in-out infinite}
+.title-star.s1{left:-3%;top:16%;width:11%;fill:var(--honey)}
+.title-star.s2{right:-5%;top:44%;width:8%;fill:var(--mint);animation-delay:.5s}
+.title-star.s3{right:1%;top:6%;width:10%;fill:var(--berry);animation-delay:.25s}
+.title-sub{margin:2px 0 0;font-size:16px;font-weight:700;color:var(--ink);text-wrap:balance;animation:titleUp .5s ease .22s both}
+.title-paws{display:flex;gap:12px;height:20px}
+.title-paws svg{width:20px;height:20px;fill:var(--berry);opacity:0;animation:titlePaw .35s ease .35s both}
+.title-paws svg:nth-child(2){animation-delay:.75s;transform:translateY(-3px)}
+.title-paws svg:nth-child(3){animation-delay:1.15s}
+@keyframes titleUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes titlePop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}
+@keyframes titleTwinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.7);opacity:.55}}
+@keyframes titlePaw{0%{opacity:0;scale:.5}100%{opacity:.8;scale:1}}
+
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }

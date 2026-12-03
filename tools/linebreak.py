@@ -501,6 +501,7 @@ async def run(args, width):
         browser = await p.chromium.launch(args=CHROMIUM_ARGS)
         ctx = await browser.new_context(viewport={'width': width, 'height': args.height}, device_scale_factor=2, is_mobile=True,
                                         has_touch=True, timezone_id='Asia/Tokyo', locale='ja-JP', service_workers='block')
+        await ctx.add_init_script("try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}")   # タイトル画面（ひらいて 1.6秒）は 出さない＝見た しるしを 先に（たしかめるのは smoke.py の title_checks）
         fonts = await webfonts.install(ctx)
         if args.line:
             await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())

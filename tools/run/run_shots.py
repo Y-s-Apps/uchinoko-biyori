@@ -100,6 +100,7 @@ async def main(a):
         browser = await p.chromium.launch(args=CHROMIUM_ARGS)
         ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=2, is_mobile=True, has_touch=True,
                                         timezone_id='Asia/Tokyo', locale='ja-JP', color_scheme='dark' if a.dark else 'light', service_workers='block')
+        await ctx.add_init_script("try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}")   # タイトル画面は 出さない（smoke.py の title_checks が 見る）
         page = await ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append('CSP: ' + m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
@@ -407,6 +408,7 @@ async def main(a):
             frames = []
             g = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=1, is_mobile=True, has_touch=True,
                                           timezone_id='Asia/Tokyo', locale='ja-JP', color_scheme='dark' if a.dark else 'light', service_workers='block')
+            await g.add_init_script("try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}")   # タイトル画面は 出さない（smoke.py の title_checks が 見る）
             gp = await g.new_page()
             gp.on('pageerror', lambda e: errors.append('GIF: ' + str(e)))
             await g.route('https://fonts.googleapis.com/**', lambda r: r.abort())

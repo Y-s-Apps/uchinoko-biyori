@@ -154,7 +154,7 @@ const Modal = {
   q:[], busy:false,
   show(spec){ return new Promise(res => { this.q.push({ spec, res }); this.next(); }); },
   next(){
-    if (this.busy || !this.q.length) return;
+    if (this.busy || !this.q.length || Title.on) return;   /* タイトル画面の あいだは またせる（Title.hide が next を よぶ） */
     const { spec, res } = this.q.shift();
     this.busy = true;
     const back = document.activeElement;

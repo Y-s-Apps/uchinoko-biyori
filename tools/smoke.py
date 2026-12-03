@@ -186,6 +186,7 @@ async def main(args):
         ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=2,
                                         is_mobile=True, has_touch=True, timezone_id='Asia/Tokyo', locale='ja-JP',
                                         color_scheme='dark' if args.dark else 'light')
+        await ctx.add_init_script(NO_TITLE_JS)   # タイトル画面は title_checks（べつの コンテキスト）で 見る
         page = await ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
         # CSP にとめられたもの（ホーム画面版の Content-Security-Policy）もエラーとして数える
@@ -437,6 +438,8 @@ async def main(args):
             if run_kept is not True and run_kept != 'なし':
                 errors.append('ランの ファイルが Service Worker に とっておかれていません')
             await ctx.set_offline(False)
+        if not args.fresh:
+            await title_checks(browser, port, args, errors, shots)
         await browser.close()
     httpd.shutdown()
     print('screenshots:')
@@ -883,6 +886,101 @@ async def view_checks(page, snap, errors):
       Room.mid = k.mid; Room.z = k.zz; Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }""", keep)
     if bad:
         errors.append('おへやの 見え方（ズーム・回転）が ちがいます：' + ' / '.join(bad))
+
+
+NO_TITLE_JS = "try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}"   # タイトル画面を 出さない（見た しるしを 先に）
+
+TITLE_STATE_JS = r'''(() => {
+  const el = document.getElementById('title'), box = el.querySelector('.title-in').getBoundingClientRect();
+  const pet = document.querySelector('#titlePet .pet-svg'), pr = pet ? pet.getBoundingClientRect() : null;
+  const cs = getComputedStyle(el);
+  return { on: typeof Title !== 'undefined' && Title.on, hidden: el.hidden, shown: !el.hidden && cs.display !== 'none' && +cs.opacity > .9,
+    logo: el.querySelector('.title-logo').textContent, sub: document.getElementById('titleSub').textContent, name: S && S.pet ? S.pet.name : null,
+    box: [Math.round(box.left), Math.round(box.top), Math.round(box.right), Math.round(box.bottom)], vw: innerWidth, vh: innerHeight,
+    pet: pr ? [Math.round(pr.width), Math.round(pr.height)] : null, cover: el.getBoundingClientRect().width >= innerWidth && el.getBoundingClientRect().height >= innerHeight,
+    top: (() => { const t = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !!(t && t.closest('#title')); })(),
+    modal: !!document.querySelector('.levelup'), queued: typeof Modal !== 'undefined' ? Modal.q.length : -1,
+    wide: document.documentElement.scrollWidth > innerWidth, flag: sessionStorage.getItem('uchinoko-biyori:title'),
+    onboard: !document.getElementById('onboard').hidden, pets: S && S.counts ? S.counts.pets : null,
+    sheet: document.getElementById('sheetWrap').classList.contains('show') }; })()'''
+
+
+async def title_checks(browser, port, args, errors, shots, init=None, label=''):
+    """タイトル画面（2026-12-03。オーナー決定「じどうで すすむ」）：ひらくと ロゴと うちのこ → じどうで おへやへ・タップで すぐ・
+    読みなおしでは 出ない・ポップアップは おわるまで またせる・はじめての 人には 出ない。ここだけ 見た しるしを 入れない コンテキストで"""
+    vw, vh = (int(x) for x in args.size.lower().split('x'))
+    ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                    timezone_id='Asia/Tokyo', locale='ja-JP', color_scheme='dark' if args.dark else 'light',
+                                    service_workers='block')
+    if args.line:
+        await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())
+    seed = ("if(!sessionStorage.getItem('smoke')){localStorage.setItem('uchinoko-biyori:v1', %s);sessionStorage.setItem('smoke','1')}"
+            % json.dumps(json.dumps(sample_state())))
+    url = f'http://127.0.0.1:{port}/'
+
+    async def new_page(seeded=True):
+        pg = await ctx.new_page()
+        pg.on('pageerror', lambda e: errors.append(f'タイトル画面{label}: {e}'))
+        pg.on('console', lambda m: errors.append('CSP: ' + m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
+        if init:
+            await pg.add_init_script(init)
+        if seeded:
+            await pg.add_init_script(seed)
+        return pg
+
+    # 1. ひらくと タイトル画面（画面いっぱい・ロゴ・うちのこ・ひとこと）。ポップアップは またせる
+    #    見た目を 見る あいだは じどうで おわる タイマーを とめる（おそい 環境でも きえる とちゅうを 見ない）
+    page = await new_page()
+    await page.goto(url)
+    await page.evaluate("clearTimeout(Title.t)")
+    await page.wait_for_timeout(1500)
+    a = await page.evaluate(TITLE_STATE_JS)
+    path = os.path.join(args.out, f'{len(shots) + 1:02d}_title{label}.png')
+    await page.screenshot(path=path); shots.append(path)
+    for x in await page.evaluate(LOOKS_JS):
+        errors.append(f'見た目（title{label}）：{x}')
+    fits = a['box'][0] >= 0 and a['box'][1] >= 0 and a['box'][2] <= a['vw'] and a['box'][3] <= a['vh']
+    if not (a['on'] and a['shown'] and a['cover'] and a['top'] and a['logo'] == 'うちのこ日和' and a['sub'] == f"{a['name']}が まっているよ"
+            and a['pet'] and a['pet'][0] >= 120 and fits and not a['wide'] and not a['modal'] and a['flag'] == '1'):
+        errors.append(f'タイトル画面{label}が ちがいます：{a}')
+    # 2. タップで すぐ おわり、下の おへやには とどかない。またせていた ポップアップは その あと
+    await page.touchscreen.tap(vw / 2, vh * .45)
+    await page.wait_for_timeout(700)
+    d = await page.evaluate(TITLE_STATE_JS)
+    if not (not d['on'] and d['hidden'] and d['pets'] == a['pets'] and not d['sheet'] and (a['queued'] == 0 or d['modal'])):
+        errors.append(f'タイトル画面{label}が タップで おわりません：{d}（またせた 数 {a["queued"]}）')
+    await page.close()
+    # 3. あたらしく ひらく（べつの タブ）と また 出て、じどうで おへやへ（1.6秒＋きえる 0.32秒）
+    p2 = await new_page()
+    await p2.goto(url)
+    b0 = await p2.evaluate("Title.on")
+    gone = await poll(p2, "document.getElementById('title').hidden", timeout=6000, step=50)
+    took = round(await p2.evaluate('performance.now()') / 1000, 2)   # ページを ひらいてから（ひらく ぶんの 時間も 入る）
+    b = await p2.evaluate(TITLE_STATE_JS)
+    if not (b0 and gone and 1.8 <= took <= 4.5 and not b['on']):
+        errors.append(f'タイトル画面{label}が じどうで おわりません：{took}秒 {b}')
+    # 4. 読みなおし（同じ タブ）では 出ない
+    await p2.reload(); await p2.wait_for_timeout(500)
+    c = await p2.evaluate(TITLE_STATE_JS)
+    if c['on'] or not c['hidden']:
+        errors.append(f'読みなおしで タイトル画面{label}が また 出ました：{c}')
+    await p2.close()
+    # 5. はじめての 人（セーブなし）には 出ない（はじめての 画面に ロゴが ある）
+    await ctx.close()
+    ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, is_mobile=True, has_touch=True, timezone_id='Asia/Tokyo', locale='ja-JP',
+                                    service_workers='block')   # セーブの ない あたらしい 端末
+    if args.line:
+        await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())
+    p3 = await new_page(seeded=False)
+    await p3.goto(url); await p3.wait_for_timeout(600)
+    e = await p3.evaluate("() => ({ hidden: document.getElementById('title').hidden, on: Title.on, flag: sessionStorage.getItem('uchinoko-biyori:title'), "
+                          "onboard: !document.getElementById('onboard').hidden, pet: !!S })")
+    if not init and (not e['hidden'] or e['on'] or e['flag'] or not e['onboard'] or e['pet']):
+        errors.append(f'はじめての 人に タイトル画面{label}が 出ました：{e}')
+    await p3.close()
+    print(f'タイトル画面{label}：', {'ロゴ': a['logo'], 'ひとこと': a['sub'], 'うちのこ': a['pet'], 'わく': a['box']}, f'／じどうで {took}秒 ／ 読みなおし',
+          '出ない' if c['hidden'] else '出た', '／ タップ', 'おわる' if d['hidden'] else 'のこる', '／ はじめて', '出ない' if e['hidden'] else '出た')
+    await ctx.close()
 
 
 async def stage3_checks(page, snap, errors):
@@ -1558,6 +1656,7 @@ async def claude_cloud(args):
         async def open_page(doc, delay, name):
             ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True,
                                             has_touch=True, timezone_id='Asia/Tokyo', locale='ja-JP', service_workers='block')
+            await ctx.add_init_script(NO_TITLE_JS)
             page = await ctx.new_page()
             page.on('pageerror', lambda e: errors.append(f'{name}: {e}'))
             await page.add_init_script("if(!sessionStorage.getItem('cloud'))sessionStorage.setItem('cloud', %s);" %
@@ -1725,6 +1824,10 @@ async def claude_cloud(args):
         ok('こむぎ' in g['confirm'] and c == {'name': 'こむぎ', 'cloud': 'こむぎ'}, 'ファイルで 受け取ると その子に なり、クラウドの セーブにも 入る', [g['confirm'], c])
         await ctx.close()
         print('  スクリーンショット：' + ', '.join(os.path.basename(x) for x in shots))
+        # タイトル画面（Claude版。クラウドに 子は いない・この 端末に セーブが ある）
+        await title_checks(browser, port, args, errors, [], label='（Claude版）',
+                           init="if(!sessionStorage.getItem('cloud'))sessionStorage.setItem('cloud', %s);" %
+                           json.dumps(json.dumps({'doc': None, 'delay': 0, 'sets': []})) + CLAUDE_MOCK)
         await browser.close()
     httpd.shutdown()
     print(f'page errors: {len(errors)}')
