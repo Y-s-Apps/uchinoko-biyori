@@ -946,6 +946,18 @@ async def title_checks(browser, port, args, errors, shots, init=None, label=''):
     if not (a['on'] and a['shown'] and a['cover'] and a['top'] and a['logo'] == 'うちのこ日和' and a['sub'] == f"{a['name']}が まっているよ"
             and a['pet'] and a['pet'][0] >= 120 and fits and not a['wide'] and not a['modal'] and a['flag'] == '1'):
         errors.append(f'タイトル画面{label}が ちがいます：{a}')
+    # 1b. 画面の 高さが あとから かわっても 中身は うごかない（2026-12-03 オーナーの 動画：LINE は ひらいた すぐ あとに 下の セーフエリアの ぶん のびて、
+    #     まんなか合わせの 中身が 一瞬 下へ ずれた）。はじめは まんなか（±1px）・のびても ちぢんでも 場所と 大きさは そのまま・おおいは 画面いっぱいの まま
+    mid = abs((a['box'][1] + a['box'][3]) / 2 - a['vh'] / 2) <= 1.5
+    moved = []
+    for dh in (34, -60):
+        await page.set_viewport_size({'width': vw, 'height': vh + dh}); await page.wait_for_timeout(250)
+        r = await page.evaluate(TITLE_STATE_JS)
+        if r['box'] != a['box'] or r['pet'] != a['pet'] or not r['cover'] or r['vh'] != vh + dh:
+            moved.append({'dh': dh, 'box': r['box'], 'pet': r['pet'], 'cover': r['cover'], 'vh': r['vh']})
+    await page.set_viewport_size({'width': vw, 'height': vh}); await page.wait_for_timeout(250)
+    if not mid or moved:
+        errors.append(f'タイトル画面{label}の 中身が 画面の 高さで うごきます：まんなか {mid} {a["box"]} → {moved}')
     # 2. タップで すぐ おわり、下の おへやには とどかない。またせていた ポップアップは その あと
     await page.touchscreen.tap(vw / 2, vh * .45)
     await page.wait_for_timeout(700)
