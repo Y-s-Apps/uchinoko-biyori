@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tW0Q5JGNp9LcyqrSX/Bj7ytbg3fu4M9mBdIUl03+znU=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CfXa5DZaTgq0d134FaQGskuEwuecYzkxgYct2ny+prw=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -983,6 +983,7 @@ button{font:inherit;color:inherit}
   transition:opacity .32s ease;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .title[hidden]{display:none}
 .title.out{opacity:0;pointer-events:none}
+.title.lock{align-items:start}   /* Title.show が 上からの px で とめた あと（画面の 高さが かわっても 中身は うごかない） */
 .title:not(.on){animation:titleSafe .4s linear 5s forwards}
 .title:not(.on) .title-in{visibility:hidden}
 .title-in{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:340px;text-align:center}
@@ -1001,16 +1002,16 @@ button{font:inherit;color:inherit}
 .title-paws{display:flex;gap:12px;height:20px}
 .title-paws svg{width:20px;height:20px;fill:var(--berry);opacity:0}
 .title-paws svg:nth-child(2){transform:translateY(-3px)}
-.title.on .title-logo{animation:titleUp .5s cubic-bezier(.3,.8,.3,1) both}
+.title.on .title-logo{animation:titleIn .45s ease both}
 .title.on .title-ring{animation:titlePop .6s cubic-bezier(.3,1.5,.5,1) .06s both}
 .title.on .title-star{animation:titleTwinkle 1.5s ease-in-out infinite}
 .title.on .title-star.s2{animation-delay:.5s}
 .title.on .title-star.s3{animation-delay:.25s}
-.title.on .title-sub{animation:titleUp .5s ease .22s both}
+.title.on .title-sub{animation:titleIn .45s ease .22s both}
 .title.on .title-paws svg{animation:titlePaw .35s ease .35s both}
 .title.on .title-paws svg:nth-child(2){animation-delay:.75s}
 .title.on .title-paws svg:nth-child(3){animation-delay:1.15s}
-@keyframes titleUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes titleIn{0%{opacity:0}100%{opacity:1}}   /* ロゴと ひとことは その場で ふわっと（上下に うごかさない。2026-12-03） */
 @keyframes titlePop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}
 @keyframes titleTwinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.7);opacity:.55}}
 @keyframes titlePaw{0%{opacity:0;scale:.5}100%{opacity:.8;scale:1}}
@@ -5360,7 +5361,16 @@ const Title = {
     const el = $('#title');
     $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
     $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
-    el.classList.remove('out'); el.classList.add('on'); el.hidden = false;
+    const box = el.querySelector('.title-in'), ring = el.querySelector('.title-ring');
+    el.classList.remove('out', 'lock'); box.style.marginTop = ''; ring.style.width = '';
+    el.classList.add('on'); el.hidden = false;
+    /* 出した ときの 場所と 大きさで とめる（2026-12-03 オーナーの 動画「一瞬 上下に 動く」）：LINE では ひらいた すぐ あとに ページの 高さが
+       下の セーフエリアの ぶん のびる＝まんなか合わせの ままだと 中身が 1コマで 下へ ずれる。上からの px と わの はば（36vh が きく 画面）を 決めて しまう */
+    const rw = ring.offsetWidth, y0 = box.offsetTop;   /* まんなかに ある ときの 場所 */
+    if (rw > 0 && box.offsetHeight > 0){
+      ring.style.width = rw + 'px'; el.classList.add('lock');   /* .lock＝上づめ。まんなかの ときとの 差を margin に */
+      box.style.marginTop = Math.max(0, y0 - box.offsetTop) + 'px';
+    }
     this.on = true;
     this.t = setTimeout(() => this.hide(), TITLE_MS);
     return true;

@@ -1645,7 +1645,16 @@ const Title = {
     const el = $('#title');
     $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
     $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
-    el.classList.remove('out'); el.classList.add('on'); el.hidden = false;
+    const box = el.querySelector('.title-in'), ring = el.querySelector('.title-ring');
+    el.classList.remove('out', 'lock'); box.style.marginTop = ''; ring.style.width = '';
+    el.classList.add('on'); el.hidden = false;
+    /* 出した ときの 場所と 大きさで とめる（2026-12-03 オーナーの 動画「一瞬 上下に 動く」）：LINE では ひらいた すぐ あとに ページの 高さが
+       下の セーフエリアの ぶん のびる＝まんなか合わせの ままだと 中身が 1コマで 下へ ずれる。上からの px と わの はば（36vh が きく 画面）を 決めて しまう */
+    const rw = ring.offsetWidth, y0 = box.offsetTop;   /* まんなかに ある ときの 場所 */
+    if (rw > 0 && box.offsetHeight > 0){
+      ring.style.width = rw + 'px'; el.classList.add('lock');   /* .lock＝上づめ。まんなかの ときとの 差を margin に */
+      box.style.marginTop = Math.max(0, y0 - box.offsetTop) + 'px';
+    }
     this.on = true;
     this.t = setTimeout(() => this.hide(), TITLE_MS);
     return true;
