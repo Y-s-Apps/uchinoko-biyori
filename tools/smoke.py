@@ -14,13 +14,16 @@
   python3 tools/smoke.py --dark     # ダークモードで（--line・--fresh と いっしょにも使える）
   python3 tools/smoke.py --claude   # Claude版（src/out/claude/＝アーティファクトに 出す 形）：クラウドの セーブの まねで、はじめての画面の
                                     # とちゅうに クラウドの子が 届いたとき（診断 3-7）と、うちのこラン（P5：レースの こうえん・アジリティの バランス →
-                                    # ほうび・ベストが クラウドの セーブに 入る・ひらきなおしても・はじめての 端末でも のこる）
+                                    # ほうび・ベストが クラウドの セーブに 入る・ひらきなおしても・はじめての 端末でも のこる）、引っこし（Claude の ダウンロード・
+                                    # ファイルで 受け取ると クラウドにも 入る。2026-12-03）
   python3 tools/smoke.py --size 375x667   # ちがう 大きさの 画面で（既定は 390x844。パズルの 画面が スクロールなしで 入るかも 見る）
 
 見た目の確かめ（どの画面でも）：文字と地の色の差（ふつうの文字 4.5・大きい文字 3 より小さい）、11px より小さい文字、
 シートの「とじる」の さわれる所（44px より小さい）を数える（診断 4-1・4-2・4-4）。ホーム画面版では、Service Worker が
 自分のキャッシュだけを見るか（組織の ほかのアプリが 同じ URL を とっていても、オフラインで うちのこ日和が ひらく。診断 2-4）、
-右上の ボタンの名前が むかえた日だけ 出るか（診断 4-5）も見る。
+右上の ボタンの名前が むかえた日だけ 出るか（診断 4-5）も見る。引っこし・バックアップ（2026-12-03 から ファイルだけ）は
+`move_checks`：「ファイルで保存」（ダウンロード・共有の メニューの まね・LINEの 中で 保存できない とき）と ファイルで 受け取る、
+ほぞんできなかった ポップアップ。
 
 必要なもの：pip install playwright（Chromium はインストール済みのものを使います）
 ページエラーか CSP の違反が1件でもあれば終了コード1で終わります。
@@ -322,6 +325,7 @@ async def main(args):
                 if pad < 22 + args.android_inset:
                     errors.append('シートの下のすき間が足りません（%spx）' % pad)
             await close_sheet()
+        await move_checks(page, snap, errors, args)   # 引っこし・バックアップ（2026-12-03：ファイルだけ）
         # パズル（2026-11-15。2026-11-16 から ページごと うつる 画面）：盤も おわりの 知らせも スクロールなしで 画面に 入るか。
         # タップで 1手（えらぶ → となり）、のこりは いちばん多く けせる手で さいごまで。おわりの 知らせと ほうび
         await page.click('#actPlay'); await page.wait_for_timeout(450)
@@ -687,6 +691,124 @@ async def stage4_checks(page, snap, errors):
     await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
+
+
+# 共有の メニューの まね（iPhone の「ファイルに保存」など。ヘッドレスの Chromium には ない）：わたした ファイルは window.__shared に、
+# window.__abort で「とじた」
+MOVE_SHARE_JS = '''() => { window.__shared = []; window.__abort = false;
+  Object.defineProperty(navigator, 'canShare', { configurable:true, value:d => !!(d && d.files && d.files.length) });
+  Object.defineProperty(navigator, 'share', { configurable:true, value:async d => {
+    if (window.__abort){ const e = new Error('abort'); e.name = 'AbortError'; throw e; }
+    const f = d.files[0]; window.__shared.push({ name:f.name, type:f.type, text:await f.text() }); } }); }'''
+MOVE_UNSHARE_JS = "() => { delete navigator.canShare; delete navigator.share; }"
+MOVE_SHEET_JS = '''() => { const s = document.getElementById('sheet'), m = s.querySelector('#mvMsg');
+  return { text:s.innerText, ta:s.querySelectorAll('textarea').length, save:!!s.querySelector('#mvSave'), file:!!s.querySelector('#mvFile'),
+           msg:m ? m.textContent : null, err:(s.querySelector('.mverr') || {}).textContent || '', confirm:(s.querySelector('.confirm') || {}).innerText || '' }; }'''
+
+
+def move_code(st, v=2):
+    """引っこしファイルの 中身（引っこしコード。UCHINOKO1 は 前の 形＝長さなし）"""
+    import base64
+    b = base64.b64encode(json.dumps(st, ensure_ascii=False).encode()).decode()
+    return f'UCHINOKO2:{len(b)}:{b}' if v == 2 else f'UCHINOKO1:{b}'
+
+
+def move_file(text, name='uchinoko-hikkoshi.txt'):
+    return {'name': name, 'mimeType': 'text/plain', 'buffer': text.encode()}
+
+
+async def move_checks(page, snap, errors, args):
+    """引っこし・バックアップ（2026-12-03：ファイルだけ。コードを 出して コピーする・貼りつける 道は なくした＝オーナー決定）：
+    シートに コードの 箱・コピー・貼りつけが ない・「ファイルで保存」（ダウンロード＝「保存しました」と 言いきらない〈点検 1〉／
+    共有の メニュー＝「保存しました」／とじた＝「とりやめました」）・ダウンロードした ファイルを そのまま 読める・
+    LINEの 中で 共有の メニューも ない ときは ボタンを 出さずに そう 書く・ファイルで 受け取る（ちがう ファイルの わけ・
+    同じ ファイルを もう一度 えらんでも 読む〈点検 8〉・切れた ファイル・べつの 子の ファイルは たしかめてから）・前の 形（UCHINOKO1）も 読める・
+    ほぞんできなかった ポップアップに「ファイルで保存」。ホーム画面版と LINE版（ゲスト）。子は かえない（たしかめで「やめる」）"""
+    bad = []
+
+    def want(cond, label, info=None):
+        if not cond:
+            bad.append(label + ('' if info is None else '  ' + json.dumps(info, ensure_ascii=False, default=str)[:300]))
+
+    name0 = await page.evaluate('S.pet.name')
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    await snap('move')
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want(g['ta'] == 0 and g['save'] and g['file'] and 'コピー' not in g['text'] and '貼りつけ' not in g['text'],
+         'シートに コードの 箱・コピー・貼りつけが なく「ファイルで保存」と「ファイルからえらぶ」が ある', g)
+    # ダウンロード（共有の メニューが ない ブラウザ）：保存できたかは わからない
+    async with page.expect_download() as dl:
+        await page.click('#mvSave')
+    d = await dl.value
+    body = open(await d.path(), encoding='utf-8').read()
+    await page.wait_for_timeout(200)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    back = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? [r.st.pet.name, r.st.created === S.created] : r.reason; }", body)
+    want(d.suggested_filename == 'uchinoko-hikkoshi.txt' and body.startswith('UCHINOKO2:') and back == [name0, True],
+         'ダウンロードした ファイル（uchinoko-hikkoshi.txt）を そのまま 読める', [d.suggested_filename, body[:24], back])
+    want('ダウンロードを はじめました' in (g['msg'] or '') and '保存しました' not in (g['msg'] or ''), 'ダウンロードの ときは「保存しました」と 言いきらない', g['msg'])
+    await snap('move_downloaded')
+    # 受け取り：ちがう ファイル → わけ（同じ ファイルを もう一度 えらんでも）。切れた ファイル。べつの 子の ファイル → たしかめ（やめる）
+    errs = []
+    for f in ['これは ちがう ファイル', 'これは ちがう ファイル']:
+        await page.evaluate("() => { const e = document.querySelector('#sheet .mverr'); if (e) e.remove(); }")
+        await page.set_input_files('#mvFile', files=[move_file(f)]); await page.wait_for_timeout(400)
+        errs.append((await page.evaluate(MOVE_SHEET_JS))['err'])
+    want('引っこしファイルでは ないみたい' in errs[0] and errs[1] == errs[0], 'ちがう ファイルの わけ（同じ ファイルを もう一度 えらんでも 読む）', errs)
+    await snap('move_err')
+    other = sample_state()
+    other['pet']['name'] = 'こむぎ'
+    other['created'] -= 30 * 864e5
+    await page.set_input_files('#mvFile', files=[move_file(move_code(other)[:-200], 'a.txt')]); await page.wait_for_timeout(400)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('途中で 切れています' in g['err'], '切れた ファイルの わけ', g['err'])
+    await page.set_input_files('#mvFile', files=[move_file(move_code(other))]); await page.wait_for_timeout(400)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('こむぎ' in g['confirm'] and 'ファイルの' in g['confirm'] and not g['err'], 'べつの 子の ファイルは たしかめてから（ファイルの こむぎに 置きかわる）', g)
+    await snap('move_confirm')
+    await page.click('#mvNo'); await page.wait_for_timeout(400)
+    r1 = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? r.st.pet.name : r.reason; }", move_code(other, 1))
+    want(await page.evaluate('S.pet.name') == name0 and r1 == 'こむぎ', '「やめる」で いまの子の まま・前の 形（UCHINOKO1）の ファイルも 読める', r1)
+    # 共有の メニュー（iPhone の「ファイルに保存」など）
+    await page.evaluate(MOVE_SHARE_JS)
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    await page.click('#mvSave'); await page.wait_for_timeout(300)
+    sh = await page.evaluate('window.__shared')
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want(len(sh) == 1 and sh[0]['name'] == 'uchinoko-hikkoshi.txt' and sh[0]['type'] == 'text/plain' and sh[0]['text'].startswith('UCHINOKO2:') and '保存しました' in (g['msg'] or ''),
+         '共有の メニューで わたすと「保存しました」', [[[x['name'], x['type'], x['text'][:20]] for x in sh], g['msg']])
+    await snap('move_saved')
+    await page.evaluate('window.__abort = true')
+    await page.click('#mvSave'); await page.wait_for_timeout(300)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('とりやめました' in (g['msg'] or ''), '共有の メニューを とじたら「とりやめました」', g['msg'])
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    # LINEの 中（LIFF・トークの リンク）は ダウンロードが つかえない：共有の メニューも ないなら ボタンを 出さずに そう 書く（受け取りは できる）
+    await page.evaluate(MOVE_UNSHARE_JS)
+    await page.evaluate("() => { window.__mil = moveInLine; moveInLine = () => true; }")
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    r = await page.evaluate("saveMoveFile('UCHINOKO2:1:x')")
+    want(not g['save'] and g['file'] and '保存できません' in (g['msg'] or ''), 'LINEの 中で 共有の メニューも ない ときは ボタンを 出さない', g)
+    want(r == 'unavailable', 'LINEの 中では ダウンロードに たよらない', r)
+    await snap('move_off')
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    await page.evaluate(MOVE_SHARE_JS)
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    await page.evaluate(MOVE_UNSHARE_JS)
+    await page.evaluate("() => { moveInLine = window.__mil; }")
+    want(g['save'], 'LINEの 中でも 共有の メニューが あれば ボタンを 出す', g)
+    # ほぞんできなかった ポップアップ：その場で「ファイルで保存」（前は「引っこし・バックアップ」へ あんない）
+    await page.evaluate("() => { Persist.failNoticed = false; Persist.failNotice(); }"); await page.wait_for_timeout(600)
+    await snap('failnotice')
+    g = await page.evaluate("() => { const c = document.querySelector('.levelup .card'); return c ? { text:c.innerText, save:!!c.querySelector('#fnSave') } : null; }")
+    want(g and g['save'] and 'コピー' not in g['text'], 'ほぞんできなかった ポップアップに「ファイルで保存」', g)
+    if g:
+        await page.click('.levelup [data-close]'); await page.wait_for_timeout(500)
+    print('引っこし（ファイルだけ）：', 'ok' if not bad else bad)
+    errors.extend('引っこし：' + b for b in bad)
 
 
 async def view_checks(page, snap, errors):
@@ -1400,6 +1522,10 @@ CLAUDE_MOCK = r'''(() => {
       set: async v => { C.sets.push({ name: v.pet && v.pet.name, created: v.created }); C.doc = JSON.parse(JSON.stringify(v)); keep(); },
     }) };
     if (name === 'user') return { id: async () => 'u-smoke' };
+    /* ダウンロード（引っこしファイル。2026-12-03）：わたした ものは window.__dl に、window.__dlNo で「ことわった」 */
+    if (name === 'downloads') return { save: async o => {
+      if (window.__dlNo) throw Object.assign(new Error('declined'), { code:'declined' });
+      (window.__dl = window.__dl || []).push({ filename:o.filename, data:String(o.data) }); } };
     throw Object.assign(new Error('not in this test'), { code:'not_granted' });
   } };
 })();'''
@@ -1567,6 +1693,36 @@ async def claude_cloud(args):
         await snap('select_cloud')
         ok(b['run'] == cr and b['best'][0] == b['park'] and 'あと1回' in b['note'], 'はじめての 端末でも クラウドの ベストと きょうの 回数', b)
         await page.evaluate("() => RunUI.close()")
+        await ctx.close()
+        # 引っこし（2026-12-03：ファイルだけ）：Claude版の「ファイルで保存」は Claude の ダウンロード（できたら「保存しました」・ことわったら「とりやめました」）。
+        # ファイルで 受け取ると その子に なり、クラウドの セーブにも 入る
+        print('H. 引っこし（ファイルだけ）：Claude の ダウンロードで 保存・ファイルで 受け取る')
+        ctx, page = await open_page(cloud_pet, 300, 'H')
+        await page.wait_for_timeout(2500)
+        await page.evaluate("() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; Nudge.shown = dayKey(); openMove(); }")
+        await page.wait_for_timeout(450)
+        g = await page.evaluate(MOVE_SHEET_JS)
+        await page.click('#mvSave'); await page.wait_for_timeout(400)
+        dl = await page.evaluate('window.__dl || []')
+        msg = (await page.evaluate(MOVE_SHEET_JS))['msg']
+        back = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? r.st.pet.name : r.reason; }", dl[0]['data'] if dl else '')
+        await page.screenshot(path=os.path.join(args.out, 'claude_move_saved.png'))
+        ok(g['ta'] == 0 and g['save'] and g['file'] and 'コピー' not in g['text'] and len(dl) == 1 and dl[0]['filename'] == 'uchinoko-hikkoshi.txt' and back == 'クラウド' and '保存しました' in (msg or ''),
+           'Claude の ダウンロードで 保存（「保存しました」）・その ファイルを 読める', [g, [x['filename'] for x in dl], back, msg])
+        await page.evaluate('window.__dlNo = true')
+        await page.click('#mvSave'); await page.wait_for_timeout(400)
+        msg = (await page.evaluate(MOVE_SHEET_JS))['msg']
+        ok('とりやめました' in (msg or ''), 'ダウンロードを ことわったら「とりやめました」', msg)
+        other = sample_state()
+        other['pet']['name'] = 'こむぎ'
+        other['created'] -= 30 * 864e5
+        await page.set_input_files('#mvFile', files=[move_file(move_code(other))]); await page.wait_for_timeout(400)
+        g = await page.evaluate(MOVE_SHEET_JS)
+        await page.screenshot(path=os.path.join(args.out, 'claude_move_confirm.png'))
+        if g['confirm']:
+            await page.click('#mvYes'); await page.wait_for_timeout(2200)
+        c = await page.evaluate("() => ({ name: S.pet.name, cloud: window.__cloud.doc && window.__cloud.doc.pet.name })")
+        ok('こむぎ' in g['confirm'] and c == {'name': 'こむぎ', 'cloud': 'こむぎ'}, 'ファイルで 受け取ると その子に なり、クラウドの セーブにも 入る', [g['confirm'], c])
         await ctx.close()
         print('  スクリーンショット：' + ', '.join(os.path.basename(x) for x in shots))
         await browser.close()

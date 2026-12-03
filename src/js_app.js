@@ -80,15 +80,18 @@ const Persist = {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
     catch(e){ if (HOME) this.failNotice(); }
   },
+  /* 引っこしファイルを その場で 保存できる（2026-12-03：引っこしは ファイルだけ。保存できない 端末では そう 出す） */
   failNotice(){
     if (this.failNoticed || !S) return;
     this.failNoticed = true;
     Modal.show({
       label:'ほぞんできませんでした',
       html:() => `${petCard('', 'ex-sad')}<h3>この端末に<br>ほぞんできませんでした</h3>
-        <p>端末の空きが すくないのかも しれません。${esc(S.pet.name)}を なくさないように、「引っこし・バックアップ」で コードを コピーするか、ファイルで 保存しておいてね。</p>
-        <div class="btnrow"><button class="btn" type="button" data-close>とじる</button><button class="btn primary" type="button" data-close="move">バックアップ</button></div>`,
-    }).then(v => { if (v === 'move') openMove(); });
+        <p>端末の空きが すくないのかも しれません。${esc(S.pet.name)}を なくさないように、引っこしファイルを 保存しておいてね。</p>
+        ${moveSaveHtml('fn', 'ファイルが あれば、あとで「引っこし・バックアップ」から もどせます。')}
+        <button class="btn" type="button" data-close>とじる</button>`,
+      ready:box => moveSaveWire(box, 'fn', () => encodeMoveCode()),
+    });
   },
   restoredNotice(){
     if (this.restored == null || !S) return;
@@ -1425,7 +1428,7 @@ function openMenu(){
       <button class="btn" type="button" id="mMove">引っこし・バックアップ</button>
       <button class="btn warn" type="button" id="mNew">新しい子をむかえる</button>
     </div>
-    <p class="note">${Persist.mode === 'cloud' ? 'あなたの アカウントに 保存しています。ほかの 端末で 開いても 同じ子に 会えます。' : HOME ? 'この端末に 保存しています。ときどき 引っこしコードを コピーしておくと、バックアップに なります。' : 'この ブラウザに 保存しています。'}</p>`;
+    <p class="note">${Persist.mode === 'cloud' ? 'あなたの アカウントに 保存しています。ほかの 端末で 開いても 同じ子に 会えます。' : HOME ? 'この端末に 保存しています。ときどき「引っこし・バックアップ」で ファイルに 保存しておくと、バックアップに なります。' : 'この ブラウザに 保存しています。'}</p>`;
   openSheet('プロフィール', html, sh => {
     sh.querySelector('#mEdit').addEventListener('click', () => { if (Act.waiting()) return; closeSheet(); Onboard.openEdit(); });
     sh.querySelector('#mMove').addEventListener('click', () => openMove());
@@ -1442,9 +1445,13 @@ function openMenu(){
   });
 }
 
-/* ----- move code: carry a pet to another place ----- */
+/* ----- move code: carry a pet to another place -----
+   引っこしは ファイルだけ（2026-12-03 オーナー決定）：コードを 画面に 出して コピーする・貼りつける 道は なくした（コードが とても 長く
+   〈写真入りで 2万文字ほど〉、運ぶ とちゅうで 切れて いつも しっぱいしていた）。ファイルの 中身は いままでと 同じ 引っこしコード
+   （UCHINOKO2:<長さ>:<base64>。前の UCHINOKO1 も 読める＝前に 保存した ファイルも 受け取れる） */
 const MOVE_PREFIX = 'UCHINOKO2:';
 const MOVE_MAX = 2e6; /* a real code is well under 1MB (the photo is capped at 400k) */
+const MOVE_FILE = 'uchinoko-hikkoshi.txt';
 function encodeMoveCode(){
   const bytes = new TextEncoder().encode(JSON.stringify(S));
   let bin = '';
@@ -1468,13 +1475,16 @@ function readMoveCode(text){
   return st ? { st } : { reason:'broken', got:b64.length, need };
 }
 function decodeMoveCode(text){ return readMoveCode(text).st || null; }
+/* 受け取れなかった わけ（えらんだ ファイルの 中身。read：ファイルを 読みこめなかった） */
 function moveErrorText(r){
   const n = v => Number(v || 0).toLocaleString('ja-JP');
-  if (r.reason === 'empty') return 'コードが 空っぽです。コピーした コードを 貼りつけてから 押してね。';
-  if (r.reason === 'noprefix') return `「UCHINOKO」で はじまる コードが 見つかりませんでした（貼りつけた 文字数：${n(r.got)}）。コピーが うまく いっていないかも しれません。「ファイルで保存」の 方法も ためしてみてね。`;
-  if (r.reason === 'big') return `コードが 大きすぎて 読めませんでした（${n(r.got)}文字）。うちのこ日和の 引っこしコードか、たしかめてね。`;
-  if (r.reason === 'short') return `コードが 途中で 切れています（${n(r.need)}文字のうち ${n(r.got)}文字）。もう一度 まるごと コピーするか、「ファイルで保存」の 方法を ためしてみてね。`;
-  return `コードを 読みとれませんでした（${n(r.got)}文字）。もう一度 コピーし直してみてね。`;
+  const again = '前の 場所で もう一度「ファイルで保存」を してね。';
+  if (r.reason === 'read') return 'ファイルを 読みこめませんでした。もう一度 えらんでね。';
+  if (r.reason === 'empty') return 'ファイルが 空っぽでした。「ファイルで保存」で 保存した ファイルを えらんでね。';
+  if (r.reason === 'noprefix') return `この ファイルは 引っこしファイルでは ないみたい（${n(r.got)}文字）。「ファイルで保存」で 保存した ファイルを えらんでね。`;
+  if (r.reason === 'big') return 'ファイルが 大きすぎて 読めませんでした。うちのこ日和の 引っこしファイルか、たしかめてね。';
+  if (r.reason === 'short') return `ファイルが 途中で 切れています（${n(r.need)}文字のうち ${n(r.got)}文字）。${again}`;
+  return `ファイルを 読みとれませんでした（${n(r.got)}文字）。${again}`;
 }
 function decodeMovePayload(b64){
   try {
@@ -1500,86 +1510,105 @@ function decodeMovePayload(b64){
     return carryExtras(o, st);
   } catch(e){ return null; }
 }
-const MOVE_FILE = 'uchinoko-hikkoshi.txt';
-/* copy: async clipboard, then the older copy command, then leave the text selected */
-async function copyText(el){
-  try { if (navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(el.value); return 'copied'; } } catch(e){}
-  try {
-    el.removeAttribute('readonly'); el.focus(); el.setSelectionRange(0, el.value.length);
-    if (document.execCommand && document.execCommand('copy')) return 'copied';
-  } catch(e){}
-  try { el.focus(); el.setSelectionRange(0, el.value.length); } catch(e){}
-  return 'selected';
+/* LINEの 中の ブラウザ（LIFF・トークの リンク）は ダウンロード（<a download>）を つかえない（LINE Developers「LIFFブラウザと外部ブラウザの違い」）。
+   LINE版は js_line.js が LIFF の 判定（liff.isInClient）も 足す */
+let moveInLine = () => / Line\//i.test(navigator.userAgent || '');
+/* ファイルを 共有の メニュー（iPhone の「ファイルに保存」など）で わたせるか */
+function moveCanShare(file){
+  try { return !!(file && navigator.share && navigator.canShare && navigator.canShare({ files:[file] })); } catch(e){ return false; }
 }
-/* save the code as a small text file: Claude's download prompt, the share sheet, or a plain download */
-async function saveMoveFile(code){
+/* この 端末では ファイルを 保存できないと 先に わかる（ホーム画面版・LINE版：LINEの 中で、共有の メニューも ない） */
+function moveSaveOff(){
+  if (!HOME || !moveInLine()) return false;
+  try { return !moveCanShare(new File(['x'], MOVE_FILE, { type:'text/plain' })); } catch(e){ return true; }
+}
+/* save the code as a small text file: Claude's download prompt, the share sheet, or a plain download.
+   返す 値：saved（保存した・共有の メニューで わたした）・downloaded（ダウンロードに たのんだ＝できたかは わからない）・
+   declined（とりやめた）・unavailable（この 端末では 保存できない）。保存できていないのに「保存しました」と 言わない（2026-12-03 点検 1） */
+async function saveMoveFile(code, name = MOVE_FILE){
   if (!HOME){
     const dl = await useCap('downloads');
     if (!dl) return 'unavailable';
-    try { await dl.save({ filename:MOVE_FILE, data:code }); return 'saved'; }
+    try { await dl.save({ filename:name, data:code }); return 'saved'; }
     catch(e){ return e && e.code === 'declined' ? 'declined' : 'unavailable'; }
   }
-  try {
-    const file = new File([code], MOVE_FILE, { type:'text/plain' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })){ await navigator.share({ files:[file], title:'うちのこ日和 引っこしコード' }); return 'saved'; }
-  } catch(e){ if (e && e.name === 'AbortError') return 'declined'; }
+  let file = null;
+  try { file = new File([code], name, { type:'text/plain' }); } catch(e){}
+  if (moveCanShare(file)){
+    try { await navigator.share({ files:[file], title:'うちのこ日和 引っこしファイル' }); return 'saved'; }
+    catch(e){ if (e && e.name === 'AbortError') return 'declined'; }
+  }
+  if (moveInLine()) return 'unavailable';
   try {
     const url = URL.createObjectURL(new Blob([code], { type:'text/plain' }));
-    const a = document.createElement('a'); a.href = url; a.download = MOVE_FILE; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return 'saved';
+    return 'downloaded';
   } catch(e){ return 'unavailable'; }
+}
+function moveSaveText(r){
+  if (r === 'saved') return `「${MOVE_FILE}」を 保存しました。つれていく 先で「ファイルからえらぶ」で えらんでね。`;
+  if (r === 'downloaded') return `ダウンロードを はじめました。「${MOVE_FILE}」が 保存されたか、ダウンロードの 一覧で たしかめてね。`;
+  if (r === 'declined') return '保存を とりやめました。';
+  if (r === 'off') return 'この 端末の LINEでは、ファイルを 保存できません。';
+  return 'この 端末では、ファイルを 保存できませんでした。';
+}
+/* 「ファイルで保存」の ボタンと ひとこと（引っこしの シート・ほぞんできなかった ポップアップ・LINEの「データを けす」）。
+   ボタンは `${id}Save`、ひとことは `${id}Msg`（hint は おす 前の ひとこと）。保存できない 端末では ボタンを 出さずに そう 書く */
+function moveSaveHtml(id, hint = '', label = 'ファイルで保存', cls = 'primary'){
+  if (moveSaveOff()) return `<p class="note movemsg" id="${id}Msg" role="status">${moveSaveText('off')}</p>`;
+  return `<button class="btn ${cls}" type="button" id="${id}Save">${esc(label)}</button>
+        <p class="note movemsg" id="${id}Msg" role="status"${hint ? '' : ' hidden'}>${esc(hint)}</p>`;
+}
+/* code：おしたときに 引っこしコードを 作る（共有の メニューは おした すぐあとに ひらく＝さきに await しない） */
+function moveSaveWire(root, id, code){
+  const btn = root.querySelector('#' + id + 'Save'), msg = root.querySelector('#' + id + 'Msg');
+  if (!btn || !msg) return;
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { const r = await saveMoveFile(code()); msg.textContent = moveSaveText(r); msg.hidden = false; }
+    finally { btn.disabled = false; }
+  });
 }
 function readTextFile(file){
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(file); });
 }
-const CODE_ATTRS = 'autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"';
+/* えらんだ 引っこしファイルを 読む（readMoveCode の 答え。大きすぎる・読みこめない ときも わけを 返す。えらばなかったら null）。
+   読んだら 空に もどす（しっぱいの あと 同じ ファイルを もう一度 えらんでも 読む。2026-12-03 点検 8） */
+async function readMoveFile(input){
+  const f = input.files && input.files[0];
+  if (!f) return null;
+  try {
+    if (f.size > MOVE_MAX) return { reason:'big', got:f.size };
+    let text;
+    try { text = await readTextFile(f); } catch(e){ return { reason:'read' }; }
+    return readMoveCode(text);
+  } finally { try { input.value = ''; } catch(e){} }
+}
 function openMove(){
   if (!S) return;
-  const code = encodeMoveCode();
-  const len = code.length.toLocaleString('ja-JP');
   const html = `<p class="sheet-sub">${esc(S.pet.name)}を、ほかの 場所（ホーム画面の アプリや 別の 端末）へ つれていけます。</p>
     <div class="card movecard"><h3>この子をつれていく</h3>
-      <textarea class="codebox" id="mvOut" rows="4" ${CODE_ATTRS} aria-label="引っこしコード">${esc(code)}</textarea>
-      <div class="btnrow"><button class="btn primary" type="button" id="mvCopy">コードをコピー</button><button class="btn" type="button" id="mvSave">ファイルで保存</button></div>
-      <p class="note" id="mvMsg" role="status">コードは ${len}文字 あります。つれていく 先の「引っこしコードで受け取る」で、貼りつけるか、保存した ファイルを えらんでね。</p>
+      ${moveSaveHtml('mv', `引っこしファイル（${MOVE_FILE}）を 保存して、つれていく 先の「ファイルからえらぶ」で えらんでね。ときどき 保存しておくと、バックアップにも なります。`)}
     </div>
-    <div class="card movecard"><h3>コードで受け取る</h3>
-      <textarea class="codebox" id="mvIn" rows="3" ${CODE_ATTRS} placeholder="UCHINOKO ではじまるコード" aria-label="受け取る引っこしコード"></textarea>
-      <div id="mvInBox" class="btnrow"><button class="btn" type="button" id="mvTake">受け取る</button><label class="btn filebtn">ファイルからえらぶ<input type="file" id="mvFile" accept=".txt,text/plain"></label></div>
+    <div class="card movecard" id="mvRecv"><h3>ファイルで受け取る</h3>
+      <div id="mvInBox"><label class="btn filebtn">ファイルからえらぶ<input type="file" id="mvFile" accept=".txt,text/plain"></label></div>
     </div>`;
   openSheet('引っこし・バックアップ', html, sh => {
-    const out = sh.querySelector('#mvOut'), msg = sh.querySelector('#mvMsg');
-    sh.querySelector('#mvCopy').addEventListener('click', async () => {
-      const r = await copyText(out);
-      msg.textContent = r === 'copied'
-        ? `コピーしました（${len}文字）。つれていく 先で 貼りつけてね。`
-        : 'コードを ぜんぶ 選びました。表示された メニューの「コピー」を 押してね。メニューが 出ないときは「ファイルで保存」が かんたんです。';
-    });
-    sh.querySelector('#mvSave').addEventListener('click', async () => {
-      const r = await saveMoveFile(code);
-      msg.textContent = r === 'saved' ? `「${MOVE_FILE}」を 保存しました。つれていく 先で「ファイルからえらぶ」で えらんでね。`
-        : r === 'declined' ? '保存を とりやめました。' : 'ここでは ファイルの 保存が できませんでした。コードの コピーを ためしてね。';
-    });
-    const take = (text, pre) => {
+    moveSaveWire(sh, 'mv', () => encodeMoveCode());
+    const take = r => {
       if (Act.waiting()) return;
-      const r = pre || readMoveCode(text);
       const box = sh.querySelector('#mvInBox');
       sh.querySelectorAll('.mverr').forEach(e => e.remove());
       if (!r.st){ box.insertAdjacentHTML('beforebegin', `<p class="oberr mverr" role="alert" style="margin:0">${esc(moveErrorText(r))}</p>`); return; }
       const st = r.st;
-      box.classList.remove('btnrow');
-      box.innerHTML = `<div class="confirm"><p>いまの ${esc(S.pet.name)}は、コードの ${esc(st.pet.name)}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
+      box.innerHTML = `<div class="confirm"><p>いまの ${esc(S.pet.name)}は、ファイルの ${esc(st.pet.name)}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
         <div class="row"><button class="btn" type="button" id="mvNo">やめる</button><button class="btn warn" type="button" id="mvYes">受け取る</button></div></div>`;
       box.querySelector('#mvNo').addEventListener('click', () => closeSheet());
       box.querySelector('#mvYes').addEventListener('click', () => { S = st; closeSheet(); Persist.schedule(); Game.start('ただいま！'); });
     };
-    sh.querySelector('#mvTake').addEventListener('click', () => take(sh.querySelector('#mvIn').value));
-    sh.querySelector('#mvFile').addEventListener('change', async e => {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      if (f.size > MOVE_MAX){ take('', { reason:'big', got:f.size }); return; }
-      try { take(await readTextFile(f)); } catch(err){ take(''); }
-    });
+    sh.querySelector('#mvFile').addEventListener('change', async e => { const r = await readMoveFile(e.target); if (r) take(r); });
   });
 }
 

@@ -9,16 +9,17 @@
    本人確認・おせわ（/act）・名前とみためのセーブ・新しい子・取りこみ・セッションを確かめる（DB は PGlite、LINE の検証はまね）。
 2. LINE版の画面（src/out/line/）をスマホ幅のブラウザで開き、LIFF をまねて、同じサーバーにつないで
    ・はじめての子（サーバーが まっさらの子を作る） ・LINEにまだ子がいないときの この端末の子（つれてくる＝1回）
-   ・ほかの端末の新しいセーブ ・この端末にいた子をつれてくる（1回だけ） ・引っこしコード（1回だけ）
+   ・ほかの端末の新しいセーブ ・この端末にいた子をつれてくる（1回だけ） ・引っこしファイル（1回だけ。サーバーへ おくる コードに 写真の控えを 入れない）
    ・おせわはサーバーで（ほかの端末の変化も返事でとどく） ・端末の時計をずらしても得をしない
    ・サーバーに届かないとき（ゲストの子は遊べる／LINEの子は まってもらう） ・外部ブラウザ
    ・AIの読みとり（送る前に きく、小さくした JPEG、サーバーでの回数、AIを使わない えらび方、読みとれないとき）
-   ・やめる（2回 たしかめる、サーバーの データを すぐに消す、LINE の許可の取り消し、この端末の子は ゲストに、また ひらくと つれてくる）
+   ・やめる（2回 たしかめる、さきに 引っこしファイルを 保存〈LINEの 中で 共有の メニューが ない ときは「保存できません」〉、サーバーの データを すぐに消す、
+     LINE の許可の取り消し、この端末の子は ゲストに、また ひらくと つれてくる）
    ・LINEに子がいるときの「新しい子をむかえる」と 引っこしシートでの受け取り（前の子に もどらない）
    ・内部チャネルごとの画面（/・/review/・/dev/ で それぞれの LIFF ID、同じ会員の子、ポリシーと favicon は いちばん上）
    ・写真立て（写真の控えがない子は イラスト）
    ・うちのこカード（見本 → POST /card〈Storage のまね〉→ シェアターゲットピッカーのまね、同じ絵は数えない、1日3まい、けすと消える）
-   ・この端末に とっておいた子（引っこし・バックアップから コピー・つれてくる。5ひきまで）・とどかないまま とじた 新しい子（もどる／おくる）
+   ・この端末に とっておいた子（引っこし・バックアップから ファイルで 保存・つれてくる。5ひきまで）・とどかないまま とじた 新しい子（もどる／おくる）
    ・返事だけ なくした おせわは 1回と 数える（おせわの番号）
    ・うちのこラン（P6：はしりだしの runStart・ゴールの run と 番号・はやすぎる ゴールは ほうびなし・つながっていない ときは 数えず「もういちど おくる」・ゲスト）を確かめる。
    ページのエラーと CSP の違反が0件であることも見る。スクリーンショットは smoke-out/line-e2e/。
@@ -125,7 +126,7 @@ async def browser_tests(srv_port):
     os.makedirs(OUT, exist_ok=True)
     # 画面は smoke.py と 同じ 配り方（CSP の うちのこランの ファイルの URL だけ 手元に かえる。P6）
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
-    from smoke import Handler as Quiet, CHROMIUM_ARGS
+    from smoke import Handler as Quiet, CHROMIUM_ARGS, MOVE_SHARE_JS, move_file
     handler = functools.partial(Quiet, directory=os.path.join(ROOT, 'src', 'out', 'line'))
     socketserver.TCPServer.allow_reuse_address = True
     httpd = socketserver.TCPServer(('127.0.0.1', PAGE_PORT), handler)
@@ -136,6 +137,7 @@ async def browser_tests(srv_port):
         headers={'content-type': 'application/json'}), timeout=10).read())
     state = lambda sub: next((r for r in dbg('/__debug/state') if r['sub'] == sub), None)
     fails, n = [], [0]
+    posted = []   # /import に おくった 中身（写真の控えを 入れないか。2026-12-03 点検 2）
 
     def ok(cond, label, info=None):
         print(('  ok   ' if cond else '  FAIL ') + label + ('' if cond or info is None else '  ' + json.dumps(info, ensure_ascii=False, default=str)[:300]))
@@ -187,6 +189,8 @@ async def browser_tests(srv_port):
                     calls.append('LOST ' + where)
                     await route.fetch(url=route.request.url.replace(API, base + '/api'))
                     return await route.abort()
+                if where == '/import':
+                    posted.append(route.request.post_data)
                 resp = await route.fetch(url=route.request.url.replace(API, base + '/api'))
                 await route.fulfill(response=resp)
             await page.route(API + '/**', api)
@@ -355,20 +359,21 @@ async def browser_tests(srv_port):
         i = await info(page)
         ok(i['name'] == 'この端末の子' and i['photo'], '画面もその子になる（写真の控えものこる）', i)
 
-        print('5. 引っこしコードは1回だけ')
+        print('5. 引っこしファイルは1回だけ（LINEの 中で 共有の メニューが ない ときは「保存できません」）')
         await close_popups(page)
         await page.click('#menuBtn'); await page.wait_for_timeout(400)
         await page.click('#mMove'); await page.wait_for_timeout(400)
         note = await page.evaluate("(document.querySelector('#sheet .line-move')||{}).textContent||''")
         ok('受け取りずみ' in note, '受け取りずみの1行', note)
-        await page.fill('#mvIn', code_of(sample('コードの子', created_days=50)))
-        await page.click('#mvTake'); await page.wait_for_timeout(400)
+        off = await page.evaluate("({ save: !!document.querySelector('#mvSave'), msg: (document.querySelector('#mvMsg')||{}).textContent||'', file: !!document.querySelector('#mvFile') })")
+        ok(not off['save'] and '保存できません' in off['msg'] and off['file'], 'LINEの 中で 共有の メニューが ない：保存の ボタンは 出さずに そう 書く（受け取りは できる）', off)
+        await page.set_input_files('#mvFile', files=[move_file(code_of(sample('コードの子', created_days=50)))]); await page.wait_for_timeout(400)
         err = await page.evaluate("(document.querySelector('#sheet .mverr')||{}).textContent||''")
         ok('1回だけ' in err, '2回目は受け取らない', err)
         await snap(page, 'code_once')
         all_errs += errs; await ctx.close()
 
-        print('6. 引っこしコードで受け取る（はじめて）')
+        print('6. 引っこしファイルで受け取る（はじめて。サーバーには 写真の控えを おくらない）')
         ctx, page, errs, calls = await open_page('Uthree', local=sample('さんばん'))
         m = await find_modal(page, '.levelup [data-close="no"]')
         if m:
@@ -376,11 +381,17 @@ async def browser_tests(srv_port):
         await page.click('#obImport'); await page.wait_for_timeout(400)
         note = await page.evaluate("(document.querySelector('#ob .line-move')||{}).textContent||''")
         ok('1回だけ' in note, '1回だけの1行', note)
-        await page.fill('#imCode', code_of(sample('コードの子', created_days=50)))
-        await page.click('#imGo'); await page.wait_for_timeout(2600)
+        n_posted = len(posted)
+        await page.set_input_files('#imFile', files=[move_file(code_of(sample('コードの子', created_days=50, photo=True)))]); await page.wait_for_timeout(2600)
         s = state('Uthree')
-        ok(s['name'] == 'コードの子' and s['imported'], 'コードの子が取りこみ口から入る', s)
+        ok(s['name'] == 'コードの子' and s['imported'] and s['photo'] is None, 'ファイルの子が取りこみ口から入る（サーバーに 写真は ない）', s)
         ok(any('/import' in c for c in calls), '/import を使う', calls)
+        sent = [json.loads(b) for b in posted[n_posted:]]
+        body = json.loads(base64.b64decode(sent[-1]['code'].split(':', 2)[2]).decode()) if sent else {}
+        ok(len(sent) == 1 and body.get('pet', {}).get('name') == 'コードの子' and body['pet'].get('photo') is None and 'srv' not in body and sent[0].get('rid'),
+           '/import に おくる コードに 写真の控えを 入れない（ファイルの 文字の まま おくらない。点検 2）', [{k: (v[:40] if isinstance(v, str) else v) for k, v in x.items()} for x in sent])
+        i = await info(page)
+        ok(i['name'] == 'コードの子' and i['photo'], 'この端末には 写真の控えが のこる', i)
 
         print('7. おせわはサーバーで（ほかの端末の変化も返事でとどく）')
         await close_popups(page)
@@ -592,10 +603,21 @@ async def browser_tests(srv_port):
             await lb.click(); await page.wait_for_timeout(600)
         first = await page.query_selector('.levelup [data-close="next"]')
         ok(first is not None and state('Unine') is not None, '1回目の たしかめ（まだ消さない）')
-        await page.click('#lvCopy'); await page.wait_for_timeout(400)
+        off = await page.evaluate("({ save: !!document.querySelector('#lvSave'), msg: (document.querySelector('#lvMsg')||{}).textContent||'' })")
+        ok(not off['save'] and '保存できません' in off['msg'], 'LINEの 中で 共有の メニューが ない：保存の ボタンは 出さずに そう 書く', off)
+        await snap(page, 'leave_confirm_off')
+        # 共有の メニューが ある 端末（iPhone の LINE など）：「さきに ファイルで 保存」で 引っこしファイルを わたせる
+        await page.click('.levelup [data-close=""]'); await page.wait_for_timeout(500)
+        await page.evaluate(MOVE_SHARE_JS)
+        await page.click('#menuBtn'); await page.wait_for_timeout(400)
+        await page.click('#sheet .line-leave'); await page.wait_for_timeout(600)
+        first = await page.query_selector('.levelup [data-close="next"]')
+        await page.click('#lvSave'); await page.wait_for_timeout(400)
         msg = await page.evaluate("(document.querySelector('#lvMsg')||{}).textContent||''")
-        code = await page.evaluate("(document.querySelector('#lvCode')||{}).value||''")
-        ok('コピー' in msg and code.startswith('UCHINOKO2:'), 'さきに 引っこしコードを コピーできる', msg)
+        shared = await page.evaluate('window.__shared')
+        body = json.loads(base64.b64decode(shared[0]['text'].split(':', 2)[2]).decode()) if shared and shared[0]['text'].startswith('UCHINOKO2:') else {}
+        ok(first is not None and '保存しました' in msg and len(shared) == 1 and shared[0]['name'] == 'uchinoko-hikkoshi.txt' and body.get('pet', {}).get('name') == 'やめるこ',
+           'さきに 引っこしファイルを 保存できる（共有の メニュー）', {'msg': msg, 'shared': [x['name'] for x in shared]})
         await snap(page, 'leave_confirm')
         if first:
             await first.click(); await page.wait_for_timeout(600)
@@ -666,17 +688,16 @@ async def browser_tests(srv_port):
         i = await info(page)
         ok(i['name'] == 'あたらしいこ' and i['meals'] == 0, 'ひらきなおしても 新しい子', i)
 
-        print('12b. LINEに子がいるとき、引っこしシートで コードを受け取る（はじめての取りこみ）')
+        print('12b. LINEに子がいるとき、引っこしシートで ファイルを受け取る（はじめての取りこみ）')
         await page.click('#menuBtn'); await page.wait_for_timeout(400)
         await page.click('#mMove'); await page.wait_for_timeout(400)
-        await page.fill('#mvIn', code_of(sample('コードの子', created_days=40)))
-        await page.click('#mvTake'); await page.wait_for_timeout(400)
+        await page.set_input_files('#mvFile', files=[move_file(code_of(sample('コードの子', created_days=40)))]); await page.wait_for_timeout(400)
         yes = await page.query_selector('#mvYes')
         if yes:
             await yes.click(); await page.wait_for_timeout(3500)
         await close_popups(page)
         s, i = state('Uten'), await info(page)
-        ok(yes is not None and s['name'] == 'コードの子' and s['imported'] and i['name'] == 'コードの子', 'コードの子が サーバーに入り、画面も その子のまま', {'state': s, 'info': i})
+        ok(yes is not None and s['name'] == 'コードの子' and s['imported'] and i['name'] == 'コードの子', 'ファイルの子が サーバーに入り、画面も その子のまま', {'state': s, 'info': i})
         all_errs += errs; await ctx.close()
 
         print('13. 内部チャネルごとの画面（本番用＝/、審査用＝/review/、開発用＝/dev/）')
@@ -865,7 +886,7 @@ async def browser_tests(srv_port):
            'ひらいたまま セッションが切れても、1回 ひらきなおして また つながる', {'before': i, 'after': i2, 'calls': calls[-6:]})
         all_errs += errs; await ctx.close()
 
-        keep_js = """(()=>{const c=document.querySelector('#sheet .keepcard');return c?{text:c.innerText,bring:!!c.querySelector('[data-kbring]'),kids:c.querySelectorAll('.keepkid').length}:null})()"""
+        keep_js = """(()=>{const c=document.querySelector('#sheet .keepcard');return c?{text:c.innerText,bring:!!c.querySelector('[data-kbring]'),save:!!c.querySelector('#kp0Save'),kids:c.querySelectorAll('.keepkid').length}:null})()"""
         kids_js = "(JSON.parse(localStorage.getItem('uchinoko-biyori:line-guest')||'{}').kids||[]).map(k=>[k.st.pet.name,k.b])"
 
         print('17. 引っこし・バックアップの「この端末に とっておいた子」（3-2）')
@@ -886,16 +907,25 @@ async def browser_tests(srv_port):
         await page.click('#menuBtn'); await page.wait_for_timeout(400)
         await page.click('#mMove'); await page.wait_for_timeout(600)
         card = await page.evaluate(keep_js)
-        ok(m is not None and card and card['kids'] == 2 and 'とっておく子' in card['text'] and 'むかしの子' in card['text'] and card['bring'] and '1回だけ' in card['text'],
-           'とっておいた子が 出る（前の形の子も 上書きされずに のこる。コピーと つれてくる）', card)
+        ok(m is not None and card and card['kids'] == 2 and 'とっておく子' in card['text'] and 'むかしの子' in card['text'] and card['bring'] and '1回だけ' in card['text']
+           and not card['save'] and '保存できません' in card['text'],
+           'とっておいた子が 出る（前の形の子も 上書きされずに のこる。つれてくる。共有の メニューが ない LINEでは 保存できないと 書く）', card)
+        await snap(page, 'keep_card_off')
+        # 共有の メニューが ある 端末：とっておいた子ごとに「ファイルで保存」（写真の控えも入る ふつうの 引っこしファイル）
+        await page.evaluate(MOVE_SHARE_JS)
+        await page.click('#sheet [data-close]'); await page.wait_for_timeout(400)
+        await page.click('#menuBtn'); await page.wait_for_timeout(400)
+        await page.click('#mMove'); await page.wait_for_timeout(600)
+        card = await page.evaluate(keep_js)
         await snap(page, 'keep_card')
-        await page.click('#sheet [data-kcopy="0"]'); await page.wait_for_timeout(600)
-        cp = await page.evaluate("(()=>{const k=document.querySelector('#sheet .keepkid');const t=k.querySelector('textarea');return {msg:k.querySelector('.keepmsg').textContent, code:t?t.value:''}})()")
-        code_ok = cp['code'].startswith('UCHINOKO2:')
+        await page.click('#kp0Save'); await page.wait_for_timeout(600)
+        cp = await page.evaluate("(()=>{const k=document.querySelector('#sheet .keepkid');return {msg:k.querySelector('.keepmsg').textContent, hidden:k.querySelector('.keepmsg').hidden, shared:window.__shared}})()")
+        code_ok = len(cp['shared']) == 1 and cp['shared'][0]['name'] == 'uchinoko-hikkoshi.txt' and cp['shared'][0]['text'].startswith('UCHINOKO2:')
         if code_ok:
-            body = json.loads(base64.b64decode(cp['code'].split(':', 2)[2]).decode())
+            body = json.loads(base64.b64decode(cp['shared'][0]['text'].split(':', 2)[2]).decode())
             code_ok = body['pet']['name'] == 'とっておく子' and bool(body['pet']['photo']) and 'srv' not in body
-        ok(code_ok and ('コピーしました' in cp['msg'] or '選びました' in cp['msg']), 'コードを コピー（写真の控えも入る ふつうの 引っこしコード）', cp['msg'])
+        ok(card and card['save'] and card['bring'] and code_ok and '保存しました' in cp['msg'] and not cp['hidden'],
+           'ファイルで 保存（写真の控えも入る ふつうの 引っこしファイル）', {'card': card, 'msg': cp['msg']})
         await page.click('#sheet [data-kbring="0"]'); await page.wait_for_timeout(700)
         txt = await page.evaluate("(document.querySelector('.levelup .card')||{}).innerText||''")
         ok('LINEに つれてくる？' in txt and 'ラインのこ' in txt and '1回だけ' in txt, 'つれてくる前に たしかめる', txt)
@@ -909,7 +939,7 @@ async def browser_tests(srv_port):
         card = await page.evaluate(keep_js)
         kl = await page.evaluate(kids_js)
         ok(card and card['kids'] == 2 and 'ラインのこ' in card['text'] and 'むかしの子' in card['text'] and 'とっておく子' not in card['text']
-           and not card['bring'] and 'もう つかいました' in card['text'], 'いれかわった LINEの子も とっておく（1回は もう つかったので コピーだけ）', card)
+           and not card['bring'] and card['save'] and 'もう つかいました' in card['text'], 'いれかわった LINEの子も とっておく（1回は もう つかったので 保存だけ）', card)
         ok(['とっておく子', 1] in kl and len(kl) == 3, 'つれていった子は 一覧に 出さないだけ（セーブは のこる）', kl)
         await snap(page, 'keep_card_used')
         all_errs += errs; await ctx.close()
