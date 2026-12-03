@@ -572,6 +572,27 @@ const Rules = {
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
+  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
+     p.id が 'reset' なら はじめの 置き方に もどす。おへやの ひろさは なかよしLv から（画面からは うけとらない）。
+     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。ほうび・記録は なし */
+  roomN(st){ return roomSize(this.lv(st)); },
+  furn(st){ const n = this.roomN(st); return furnPlace(st.room.place, n) || furnDefault(n); },
+  place(st, p){
+    if (p.id === 'reset'){
+      if (!st.room.place) return { ok:false, why:'same' };
+      delete st.room.place;
+      return { ok:true };
+    }
+    const n = this.roomN(st), f = hasId(FURN_BY_ID, p.id) ? FURN_BY_ID[p.id] : null;
+    const at = f ? furnSpot(f, p.at, n) : null;
+    if (!at) return { ok:false, why:'spot' };
+    const cur = this.furn(st);
+    if (cur[f.id][0] === at[0] && cur[f.id][1] === at[1]) return { ok:false, why:'same' };
+    for (const g of FURN) if (g.id !== f.id && furnClash(f, at, g, cur[g.id])) return { ok:false, why:'clash', hit:g.id };
+    cur[f.id] = at;
+    st.room.place = cur;
+    return { ok:true };
+  },
   /* パズル：うけとるのは たね（seed）と 手順（moves）だけ。ここで 再生して クリアと 点数を決める。
      ほうび（ごきげん・なかよし）は クリアしたか だけで、1日 PUZZLE.perDay 回まで。さいこう点は アルバムに（1日1つ） */
   puzzleLeft(st){ const z = st.puzzle; return !z || z.day !== dayKey() ? PUZZLE.perDay : Math.max(0, PUZZLE.perDay - z.n); },
@@ -668,6 +689,7 @@ const Rules = {
       case 'dress': r = this.dress(st, p, ev); break;
       case 'room': r = this.room(st, p, ev); break;
       case 'season': r = this.season(st, p, ev); break;
+      case 'place': r = this.place(st, p, ev); break;
       case 'puzzle': r = this.puzzle(st, p, ev); break;
       case 'run': r = this.run(st, p, ev); break;
       default: r = { ok:false, why:'unknown' };

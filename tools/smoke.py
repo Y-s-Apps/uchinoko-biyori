@@ -277,6 +277,7 @@ async def main(args):
         await stage3_checks(page, snap, errors)
         await stage4_checks(page, snap, errors)
         await view_checks(page, snap, errors)
+        await room_checks(page, snap, errors)
         if args.line:
             info = await page.evaluate('''() => ({
                 sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
@@ -699,6 +700,139 @@ async def stage4_checks(page, snap, errors):
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
 
 
+async def room_checks(page, snap, errors):
+    """ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：虫めがねで ズーム（ぜんたい → ちかく。端末に おぼえる・ふきだしは 画面の 大きさの まま・
+    おへやは わくの 中）、Lv で ひろがる マスの 数、家具を うごかす（きせかえ →「おへや」→「家具を うごかす」：マス目と 帯・えらんで マスを タップ・
+    かさなる ところは ことわる・マウス／指で ひっぱる・「もとの ばしょに」・「おわる」で おせわに もどる・セーブに 5つの 場所）"""
+    bad = []
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); Room.hintOff(); }")
+    geo = """() => { const s = document.querySelector('#stage').getBoundingClientRect(), w = document.querySelector('#world').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect(),
+        p = Pet.el.getBoundingClientRect(), b = document.querySelector('#zoomBtn');
+        return { n: Room.n, want: roomSize(levelInfo(S.stats.love).lv), z: Room.z, k: +Room.scale().toFixed(3), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
+                 pet: +(p.width).toFixed(1), petIn: p.left >= s.left - 2 && p.right <= s.right + 2, btn: !b.hidden && b.getBoundingClientRect().width >= 44, label: b.getAttribute('aria-label'),
+                 saved: localStorage.getItem('uchinoko-biyori:room-zoom'), ik: getComputedStyle(document.querySelector('#stage')).getPropertyValue('--ik').trim() }; }"""
+    # 虫めがねの じゅん・おぼえる 値・回転は view_checks。ここは ふきだしの 大きさ（ズームで かわらない）と おへやが わくに 入るか
+    await page.evaluate("() => { Room.setZoom(0, 0); }")
+    a = await page.evaluate(geo)
+    await page.evaluate("() => { Room.setZoom(1, 0); Pet.say('ズームの ためし', 1500); }")
+    await page.wait_for_timeout(450)
+    near = await page.evaluate(geo)
+    bub = await page.evaluate("() => { const b = document.querySelector('#bubble').getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect(); return { h: +b.height.toFixed(1), inside: b.left >= s.left && b.right <= s.right }; }")
+    await snap('room_near')
+    await page.evaluate("() => { Room.setZoom(0, 0); Pet.say('ズームの ためし', 1500); }")
+    await page.wait_for_timeout(450)
+    bub0 = await page.evaluate("() => +document.querySelector('#bubble').getBoundingClientRect().height.toFixed(1)")
+    await page.evaluate("() => { Room.setZoom(0, 0, true); }")   # はじめの 見え方（中）に もどす
+    print('おへやの ズーム：', [(x['z'], x['k'], x['pet']) for x in (a, near)], 'ふきだしの 高さ', bub0, bub['h'])
+    if not (a['n'] == a['want'] and a['fit'] and a['btn'] and a['petIn'] and near['z'] == 1 and near['k'] == 1 and near['petIn']
+            and abs(bub0 - bub['h']) < 1.5 and bub['inside']):
+        bad.append(f'ズーム：{a} {near} {bub} {bub0}')
+    # Lv で ひろがる（セーブは かえずに 画面だけ ためす）
+    sizes = await page.evaluate("() => { const out = ROOM_SIZES.map(([lv, n]) => { Room.setLevel(lv); return [n, Room.n, Math.round(parseFloat(document.querySelector('#world').style.width) / Room.cw)]; }); Room.setLevel(levelInfo(S.stats.love).lv); return out; }")
+    if any(x[0] != x[1] or x[0] != x[2] for x in sizes):
+        bad.append(f'Lv で ひろがる：{sizes}')
+    # 家具を うごかす
+    await page.evaluate("() => { window.idleTick = window.__idle; }")
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.evaluate("() => document.querySelector('#furnGo').scrollIntoView({ block: 'center' })")
+    await snap('room_tab_furn')
+    pre = await page.evaluate("() => { const s = document.querySelector('#stage').getBoundingClientRect(); return { stage: [Math.round(s.width), Math.round(s.height)], raw: s.height, bottom: Math.round(document.querySelector('.dock').getBoundingClientRect().bottom) }; }")
+    await page.click('#furnGo')
+    # とじた シートの 中の スクロールを もどす（見た目の 確かめが、とじた シートの 上の ほうの 文字を 画面の 中と かぞえない ように）
+    await page.evaluate("() => { const sh = document.querySelector('#sheetWrap .sheet'); if (sh) sh.scrollTop = 0; }")
+    await poll(page, '() => RoomEdit.on', timeout=6000)
+    await page.wait_for_timeout(500)
+    ed = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), bar = document.querySelector('#roomEdit').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect(), wr = document.querySelector('#world').getBoundingClientRect(), bb = Room.bounds();
+        return { on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: !document.querySelector('#fgrid').hidden, z: Room.z,
+                 bar: bar.top >= s.bottom && bar.left >= 0 && bar.right <= innerWidth && bar.height >= 120 && getComputedStyle(document.querySelector('.stats')).display === 'none' && getComputedStyle(document.querySelector('.dock')).display === 'none' && document.querySelector('#app').classList.contains('editing'),
+                 clear: f.bottom <= s.bottom + 1 && wr.top + bb.y0 * Room.k >= s.top - 1, k1: Room.k > .999, stage: [Math.round(s.width), Math.round(s.height)], raw: s.height, barBottom: Math.round(bar.bottom), fill: Math.max((bb.x1 - bb.x0) * Room.k / s.width, (bb.y1 - bb.y0) * Room.k / s.height), zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display, rotBtn: getComputedStyle(document.querySelector('#rotL')).display,
+                 items: [...document.querySelectorAll('#reItems button')].map(b => b.textContent), hit: [...document.querySelectorAll('#reItems button, #roomEdit .re-btn')].every(b => b.getBoundingClientRect().height >= 40),
+                 reset: document.querySelector('#reReset').disabled, hint: document.querySelector('#reHint').textContent, place: S.room.place || null }; }""")
+    await snap('room_edit')
+    # えらんで マスを タップ（画面の 点で）
+    spot = "([u, v]) => { const p = Room.pt(u, v), r = document.querySelector('#world').getBoundingClientRect(); return [r.left + p.x / 100 * r.width, r.top + p.y / 100 * r.width]; }"
+    await page.click('#reItems [data-f="bowl"]'); await page.wait_for_timeout(150)
+    sel = await page.evaluate("() => [RoomEdit.sel, document.querySelector('#reHint').textContent, document.querySelector('.bowl').classList.contains('furn-sel')]")
+    n = a['n']
+    x, y = await page.evaluate(spot, [2.5, n - 1])
+    await page.mouse.click(x, y); await page.wait_for_timeout(500)
+    t1 = await page.evaluate("() => S.room.place && S.room.place.bowl")
+    # かさなる ところ（ベッドの 上）は ことわる
+    bx, by = await page.evaluate("() => Rules.furn(S).bed")
+    x, y = await page.evaluate(spot, [bx, by])
+    await page.evaluate("() => RoomEdit.put('bowl', RoomEdit.snap('bowl', { u: Rules.furn(S).bed[0], v: Rules.furn(S).bed[1] }))"); await page.wait_for_timeout(300)
+    t2 = await page.evaluate("() => [S.room.place.bowl, document.querySelector('#reHint').textContent]")
+    # ひっぱる：うえきを つかんで まんなかの 右へ
+    px, py = await page.evaluate("() => { const r = document.querySelector('.plant').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .8]; }")
+    tx, ty = await page.evaluate(spot, [n - 1.5, n - 1])
+    await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move((px + tx) / 2, (py + ty) / 2, steps=4); await page.mouse.move(tx, ty, steps=4)
+    await page.wait_for_timeout(120)
+    mid = await page.evaluate("() => ({ mark: !document.querySelector('#fmark').hidden, sel: RoomEdit.sel, drag: document.querySelector('.plant').classList.contains('furn-drag') })")
+    await snap('room_edit_drag')
+    await page.mouse.up(); await page.wait_for_timeout(500)
+    t3 = await page.evaluate("() => ({ plant: S.room.place.plant, mark: document.querySelector('#fmark').hidden, keys: Object.keys(S.room.place).sort().join(), saved: JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room })")
+    # キーボード：おさらを えらんで ↑（奥へ 半マス）
+    await page.click('#reItems [data-f="bowl"]'); l0 = await page.evaluate("() => Rules.furn(S).bowl")
+    await page.keyboard.press('ArrowUp'); await page.wait_for_timeout(400)
+    l1 = await page.evaluate("() => Rules.furn(S).bowl")
+    # もとの ばしょに → おわる
+    await page.click('#reReset'); await page.wait_for_timeout(500)
+    t4 = await page.evaluate("() => [S.room.place || null, document.querySelector('#reReset').disabled]")
+    # ベッドを あいている マスへ（せまい おへや〈5×5〉では (1, 3) が おさらと かさなる ので、あいている ところを さがす）
+    bedc = await page.evaluate("""() => { const n = Room.n, now = Rules.furn(S).bed;
+        const c = [[1, 3], [1.5, 1.5], [2, 1], [n - 2, n - 1.5], [1, 1.5]].map(c => RoomEdit.snap('bed', { u: c[0], v: c[1] })).find(s => !s.bad && (s.at[0] !== now[0] || s.at[1] !== now[1]));
+        if (c) RoomEdit.put('bed', c); return c ? c.at : null; }"""); await page.wait_for_timeout(500)
+    await page.click('#reDone'); await page.wait_for_timeout(700)
+    end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden && getComputedStyle(document.querySelector('.stats')).display !== 'none' && getComputedStyle(document.querySelector('.dock')).display !== 'none' && !document.querySelector('#app').classList.contains('editing'),
+        cls: document.querySelector('#stage').classList.contains('editing'), mid: Room.mid, rotBtn: getComputedStyle(document.querySelector('#rotL')).display, bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: S.room.place ? Room.pt(S.room.place.bed[0], S.room.place.bed[1]) : null,
+        left: document.querySelector('.cushion').style.left, saved: (JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room || {}).place || null })""")
+    await snap('room_edit_done')
+    # 置いた ベッドへ ねに いく（行き先が 家具の 場所に ついて くる）→ もとの ばしょに もどして おく（つぎの ためしの ため）
+    await page.evaluate("() => { clearTimeout(idleT); window.idleTick = () => {}; }")
+    went = await page.evaluate("async () => { await IDLE.find(x => x.id === 'bed').run(); return [Pet.x === BED.x, Pet.pose]; }")
+    await page.evaluate("async () => { await Act.run('place', { id: 'reset' }); applyRoom(); commit(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }")
+    # おへやを まわして いても（向き 1）：タップした マスに おける・しるしは その マスの 上・やじるし ↑ は 見た目の 奥へ
+    await page.evaluate("() => { Room.r = 1; Room.walls(); Room.spots(); Room.place(); Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); RoomEdit.open(); }")
+    await poll(page, '() => RoomEdit.on', timeout=6000)
+    await page.wait_for_timeout(500)
+    cell = await page.evaluate("() => { const n = Room.n; return [[n - 1, 2.5], [2.5, n - 1], [2, 2], [n - 2, n - 2]].find(c => !RoomEdit.snap('plant', { u: c[0], v: c[1] }).bad); }")
+    await page.click('#reItems [data-f="plant"]'); await page.wait_for_timeout(150)
+    x, y = await page.evaluate(spot, cell)
+    mk = await page.evaluate("c => { RoomEdit.mark('plant', { at: c, bad: false }); const r = document.querySelector('#fmark').getBoundingClientRect(); RoomEdit.mark(null); return [r.left + r.width / 2, r.top + r.height / 2]; }", cell)
+    await page.mouse.click(x, y); await page.wait_for_timeout(500)
+    r1 = await page.evaluate("() => S.room.place && S.room.place.plant")
+    await snap('room_edit_rot')
+    await page.click('#reItems [data-f="plant"]'); await page.wait_for_timeout(100)
+    if await page.evaluate("() => RoomEdit.sel") != 'plant':
+        await page.click('#reItems [data-f="plant"]')
+    kk = await page.evaluate("""() => { const k0 = Rules.furn(S).plant, d = Room.dir(-.5, -.5), s = RoomEdit.snap('plant', { u: k0[0] + d[0], v: k0[1] + d[1] });
+        return { k0, d, want: s.bad ? k0 : s.at, up: Room.pt(k0[0] + d[0], k0[1] + d[1]).y < Room.pt(k0[0], k0[1]).y }; }""")
+    await page.keyboard.press('ArrowUp'); await page.wait_for_timeout(400)
+    k1 = await page.evaluate("() => Rules.furn(S).plant")
+    await page.click('#reDone'); await page.wait_for_timeout(600)
+    await page.evaluate("async () => { clearTimeout(idleT); await Act.run('place', { id: 'reset' }); Room.r = 0; Room.walls(); Room.spots(); applyRoom(); commit(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
+    print('家具を うごかす（まわした おへや）：マス', cell, '→', r1, '／ しるしの ずれ', [round(mk[0] - x, 1), round(mk[1] - y, 1)], '／ ↑', kk['k0'], '→', k1)
+    if not (r1 == cell and abs(mk[0] - x) < 3 and abs(mk[1] - y) < 3 and kk['d'] == [.5, -.5] and kk['up'] and k1 == kk['want']):
+        bad.append(f'まわした おへやで 家具を うごかす：{cell} {r1} {mk} {[x, y]} {kk} {k1}')
+    print('家具を うごかす：', ed['items'], '／ おさら', t1, '／ かさなる', t2, '／ ひっぱる', t3['plant'], '／ キー', l0, '→', l1, '／ もとに', t4, '／ おわり', end['bed'], went)
+    line = await page.evaluate("() => !!(window.Act && Act.remote)")
+    # メニューは メーターと 下の ボタンの 場所（2026-12-03 オーナーの 声）：おへやの わくの 大きさは かわらない・メニューの 下の はしは 前の ボタンの 下の はし・おへやは わく いっぱい
+    if not (ed['stage'][0] == pre['stage'][0] and abs(ed['stage'][1] - pre['stage'][1]) <= 1 and abs(ed['barBottom'] - pre['bottom']) <= 1 and (ed['fill'] >= .9 or ed['k1'])):
+        errors.append(f'家具を うごかす メニューの 場所が ちがいます：{pre} → {ed["stage"]} {ed["raw"]} {ed["barBottom"]} {ed["fill"]}')
+    if not (ed['on'] and ed['busy'] and ed['dock'] and ed['grid'] and ed['z'] == 0 and ed['bar'] and ed['clear'] and ed['zoomBtn'] == 'none' and ed['rotBtn'] == 'none' and ed['items'] == ['ラグ', 'ベッド', 'おさら', 'うえき', 'ライト']
+            and ed['hit'] and ed['reset'] and ed['place'] is None and sel[0] == 'bowl' and 'おさら' in sel[1] and sel[2]
+            and t1 == [2.5, n - 1] and t2[0] == [2.5, n - 1] and 'かさなる' in t2[1]
+            and mid['mark'] and mid['sel'] == 'plant' and mid['drag'] and t3['plant'] == [n - 1.5, n - 1] and t3['mark'] and t3['keys'] == 'bed,bowl,lamp,plant,rug'
+            and (line or (t3['saved'] and t3['saved'].get('place', {}).get('plant') == [n - 1.5, n - 1]))
+            and l1 == [l0[0] - .5, l0[1] - .5] and t4 == [None, True]
+            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['mid'] and end['rotBtn'] != 'none' and bedc and end['bed'] == bedc and end['want']
+            and abs(end['BED'][0] - end['want']['x']) < .01 and went == [True, 'down']):
+        bad.append(f'家具を うごかす：{ed} {sel} {t1} {t2} {mid} {t3} {l0} {l1} {t4} {end} {went}')
+    if bad:
+        errors.append('ななめの おへやが ちがいます：' + ' / '.join(bad))
+
+
 # 共有の メニューの まね（iPhone の「ファイルに保存」など。ヘッドレスの Chromium には ない）：わたした ファイルは window.__shared に、
 # window.__abort で「とじた」
 MOVE_SHARE_JS = '''() => { window.__shared = []; window.__abort = false;
@@ -825,20 +959,40 @@ async def view_checks(page, snap, errors):
     await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     keep = await page.evaluate("() => ({ z: localStorage.getItem('uchinoko-biyori:room-zoom'), r: Room.r, mid: Room.mid, zz: Room.z })")
     # 前の 形（数だけ）の おぼえ → 読まずに「中」から
-    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
+    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), w: Room.wholeStep(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
     has_mid = st['m'] is not None
     if not st['mid'] or st['st'] != (1 if has_mid else 0):
         bad.append(f'はじめが 中で ない：{st}')
     if has_mid and not (st['k'] > st['kf'] + .05 and st['k'] < .95 and st['top'] >= 0 and st['bot'] <= st['H']):
         bad.append(f'中の 大きさ：{st}')
     await snap('view_mid')
+    # 虫めがねの だんかい（2026-12-03 オーナーの 声「遠と 中が あまり かわらない」）：「中」が ぜんたいの 1.45倍に とどかない ときは ぜんたいを とばして 中 ⇔ ちかく
+    skip = has_mid and not st['w']
     seq = []
-    for _ in range(3 if has_mid else 2):
+    for _ in range(3 if has_mid and not skip else 2):
         await page.click('#zoomBtn'); await page.wait_for_timeout(500)
         seq.append(await page.evaluate("() => [Room.stageOf(), localStorage.getItem('uchinoko-biyori:room-zoom'), document.querySelector('#zoomBtn').getAttribute('aria-label'), document.querySelector('#zoomBtn').getAttribute('aria-pressed')]"))
-    want = [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']]
+    want = ([[2, 'z1.00', 'ひいて 見る', 'true'], [1, 'm', 'ちかくで 見る', 'false']] if skip
+            else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid
+            else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']])
     if seq != want:
-        bad.append(f'虫めがねの 順：{seq}')
+        bad.append(f'虫めがねの 順：{seq}（とばす {skip}）')
+    # おへやの ひろさを かえて：だんかいの あいだの 倍率の 差は どれも 1.3 以上（「中」が ある とき）・とばす ときも 2本の 指の ぜんたい（z 0）から 虫めがねで「中」へ もどれる
+    steps = await page.evaluate("""() => { const n0 = Room.n, out = [];
+      for (const n of [5, 6, 7, 8]){ Room.n = n; Room.layout(); const kf = Room.fitK(), m = Room.midZ(), w = Room.wholeStep(); Room.setZoom(1, 0);
+        const ks = [Room.k]; for (let i = 0; i < 3; i++){ Room.stepZoom(); Room.camera(0); ks.push(Room.k); }
+        Room.setZoom(0, 0); Room.stepZoom(); Room.camera(0);
+        out.push({ n, kf, m, w, ratio: m == null ? null : (kf + (1 - kf) * m) / kf, ks, back: [Room.mid, Room.stageOf()] }); }
+      Room.n = n0; Room.layout(); Room.loadZoom(); Room.camera(0); return out; }""")
+    for x in steps:
+        ks = x['ks']; r = [max(ks[i], ks[i + 1]) / min(ks[i], ks[i + 1]) for i in range(3)]
+        if x['m'] is None:
+            ok = x['w'] and abs(ks[0] - 1) < 1e-3 and abs(ks[1] - x['kf']) < 1e-3 and abs(ks[2] - 1) < 1e-3
+        else:
+            ok = (x['w'] == (x['ratio'] >= 1.45) and min(r[:2 if x['w'] else 3]) >= 1.3 and x['back'] == [True, 1]
+                  and (abs(ks[1] - x['kf']) < 1e-3 if x['w'] else ks[1] > x['kf'] * 1.05 and abs(ks[2] - 1) < 1e-3))
+        if not ok:
+            bad.append(f'虫めがねの だんかい（{x["n"]}×{x["n"]}）：{x} {r}')
     re = await page.evaluate("() => { Room.loadZoom(); return [Room.mid, Room.z]; }")
     if re != ([True, 0] if has_mid else [False, 0]):
         bad.append(f'おぼえた ズーム：{re}')
@@ -878,6 +1032,24 @@ async def view_checks(page, snap, errors):
     walk = await page.evaluate("async () => { Pet.el.style.transition = ''; const p = Room.pt(Room.n - 1, 1); Pet.moveTo(p.x, p.y, .6, 'stand'); await new Promise(r => setTimeout(r, 300)); Room.turn(1); await new Promise(r => setTimeout(r, 600)); const c = Room.cell(Pet.x, Pet.y); const o = { pose: Pet.pose, u: c.u, v: c.v, r: Room.r }; Room.turn(-1); await new Promise(r => setTimeout(r, 500)); return o; }")
     if not (walk['pose'] == 'sit' and abs(walk['u'] - (await page.evaluate('() => Room.n')) + 1) < .01 and abs(walk['v'] - 1) < .01):
         bad.append(f'あるいている とちゅうの 回転：{walk}')
+    # ズーム・回転の あいだ #world に transition・animation を つかわない（2026-12-03 オーナーの 動画：iPhone の Safari で その あいだ 家具が 消えた）。
+    # 1コマずつ うごいて（とちゅうの 大きさが ある・もどらない）、おわったら ねらいの 大きさ・opacity は もとどおり
+    glide = await page.evaluate("""async () => {
+      const fr = () => new Promise(r => requestAnimationFrame(r)), cs = () => getComputedStyle(world);
+      const anim = () => world.getAnimations().length + (cs().transitionDuration.split(',').some(x => parseFloat(x) > 0) ? 1 : 0) + (cs().animationName !== 'none' ? 1 : 0) + (cs().willChange !== 'auto' ? 1 : 0);
+      Room.setZoom(0, 0); const k0 = Room.scale();
+      Room.setZoom(1); let n = anim(); const ks = [];
+      for (let i = 0; i < 12; i++){ await fr(); n += anim(); ks.push(Room.scale()); }
+      await new Promise(r => setTimeout(r, 420)); const k1 = Room.scale(), cam = Room.camR;
+      Room.turn(1); let m = anim(); const os = [];
+      for (let i = 0; i < 12; i++){ await fr(); m += anim(); os.push(+cs().opacity); }
+      await new Promise(r => setTimeout(r, 400));
+      const end = { op: world.style.opacity, o: +cs().opacity, cam, fade: Room.fadeR };
+      Room.turn(-1); await new Promise(r => setTimeout(r, 450));
+      return { k0, k1, k: Room.k, n, m, mid: ks.filter(k => k > k0 + .01 && k < k1 - .01).length, mono: ks.every((k, i) => !i || k >= ks[i - 1] - 1e-6), dim: Math.min(...os), end }; }""")
+    if not (glide['n'] == 0 and glide['m'] == 0 and (glide['k1'] - glide['k0'] < .05 or (glide['mid'] >= 3 and glide['mono'])) and abs(glide['k1'] - glide['k']) < .002
+            and glide['dim'] < .5 and glide['end'] == {'op': '', 'o': 1, 'cam': 0, 'fade': 0}):
+        bad.append(f'ズーム・回転の うごき（#world に transition を つかわない）：{glide}')
     # ボタン：さわれる 大きさ・かさならない・おへやの 中
     btn = await page.evaluate("""() => { const s = stage.getBoundingClientRect(), q = id => document.getElementById(id).getBoundingClientRect(), a = q('rotL'), b = q('rotR'), z = q('zoomBtn');
       return { size: [a.width, a.height, b.width, b.height], gap: b.left - a.right, zgap: z.left - b.right, inside: a.left >= s.left && b.right <= s.right && a.bottom <= s.bottom && b.bottom <= s.bottom,

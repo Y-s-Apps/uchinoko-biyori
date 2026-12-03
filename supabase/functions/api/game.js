@@ -421,6 +421,45 @@ const DECOR = {
 };
 const DECOR_CATS = [['wall','かべがみ'],['floor','ゆか'],['rug','ラグ'],['bed','ベッド'],['view','まどのけしき']];
 const ROOM_DEFAULT = { wall:'mint_dots', floor:'wood_light', rug:'blue', bed:'pink', view:'sky', season:true };
+/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：ゆかは N×N マス。N は なかよしLv で ふえる（[Lv, N]。セーブには 持たない） */
+const ROOM_SIZES = [[1, 5], [12, 6], [30, 7], [55, 8]];
+function roomSize(lv){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return n; }
+/* マスに おける 家具（だんかい 2）。場所は 家具の まんなかの マス [u, v]（奥の かどが 0,0。0.5 きざみ）。
+   d＝ゆかの 上の まるい 大きさ（マス。かさなりを 見る）、m＝かべ・ふちから あける マス、flat＝しきもの（ほかの 家具と かさなって よい）。
+   セーブ（st.room.place）は「ない＝はじめの 置き方（おへやの ひろさに 合わせて うごく）」か「5つ ぜんぶ そろった 置き方」の どちらか */
+const FURN = [
+  { id:'rug', ja:'ラグ', d:3.5, m:2, flat:true },
+  { id:'bed', ja:'ベッド', d:1.8, m:1 },
+  { id:'bowl', ja:'おさら', d:1, m:.5 },
+  { id:'plant', ja:'うえき', d:.5, m:.5 },
+  { id:'lamp', ja:'ライト', d:.5, m:.5 },
+];
+const FURN_BY_ID = Object.fromEntries(FURN.map(f => [f.id, f]));
+function furnDefault(n){ return { rug:[n / 2, n / 2], bed:[n - 1.5, 1.5], bowl:[1, n - 1.5], plant:[.5, n - .5], lamp:[n - .5, .5] }; }
+/* 1つの 場所：[u, v] の 形で、0.5 きざみ・はんいの 中なら 写しを、ちがえば null。外から 来た 値＝数（typeof が number）だけ を うけとる
+   （文字の '1'・オブジェクト・配列は ことわる。NaN・Infinity は はんいの くらべで おちる） */
+function furnSpot(f, at, n){
+  if (!Array.isArray(at) || at.length !== 2) return null;
+  const u = at[0], v = at[1];
+  if (typeof u !== 'number' || typeof v !== 'number') return null;
+  if (!(u >= f.m && u <= n - f.m && v >= f.m && v <= n - f.m) || (u * 2) % 1 !== 0 || (v * 2) % 1 !== 0) return null;
+  return [u, v];
+}
+function furnClash(a, pa, b, pb){ return !a.flat && !b.flat && Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < (a.d + b.d) / 2 - .01; }
+/* そろった 置き方（5つ ぜんぶ・はんいの 中・かさならない）なら 写しを、ちがえば null */
+function furnPlace(place, n){
+  if (!place || typeof place !== 'object' || Array.isArray(place)) return null;
+  const out = {};
+  for (const f of FURN){
+    const p = hasId(place, f.id) ? furnSpot(f, place[f.id], n) : null;
+    if (!p) return null;
+    out[f.id] = p;
+  }
+  for (let i = 0; i < FURN.length; i++) for (let j = i + 1; j < FURN.length; j++){
+    if (furnClash(FURN[i], out[FURN[i].id], FURN[j], out[FURN[j].id])) return null;
+  }
+  return out;
+}
 
 /* ---- src/js_pet.js（絵の 関数より 前まで） ---- */
 /* ===== color utils ===== */
@@ -1054,6 +1093,27 @@ const Rules = {
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
+  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
+     p.id が 'reset' なら はじめの 置き方に もどす。おへやの ひろさは なかよしLv から（画面からは うけとらない）。
+     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。ほうび・記録は なし */
+  roomN(st){ return roomSize(this.lv(st)); },
+  furn(st){ const n = this.roomN(st); return furnPlace(st.room.place, n) || furnDefault(n); },
+  place(st, p){
+    if (p.id === 'reset'){
+      if (!st.room.place) return { ok:false, why:'same' };
+      delete st.room.place;
+      return { ok:true };
+    }
+    const n = this.roomN(st), f = hasId(FURN_BY_ID, p.id) ? FURN_BY_ID[p.id] : null;
+    const at = f ? furnSpot(f, p.at, n) : null;
+    if (!at) return { ok:false, why:'spot' };
+    const cur = this.furn(st);
+    if (cur[f.id][0] === at[0] && cur[f.id][1] === at[1]) return { ok:false, why:'same' };
+    for (const g of FURN) if (g.id !== f.id && furnClash(f, at, g, cur[g.id])) return { ok:false, why:'clash', hit:g.id };
+    cur[f.id] = at;
+    st.room.place = cur;
+    return { ok:true };
+  },
   /* パズル：うけとるのは たね（seed）と 手順（moves）だけ。ここで 再生して クリアと 点数を決める。
      ほうび（ごきげん・なかよし）は クリアしたか だけで、1日 PUZZLE.perDay 回まで。さいこう点は アルバムに（1日1つ） */
   puzzleLeft(st){ const z = st.puzzle; return !z || z.day !== dayKey() ? PUZZLE.perDay : Math.max(0, PUZZLE.perDay - z.n); },
@@ -1150,6 +1210,7 @@ const Rules = {
       case 'dress': r = this.dress(st, p, ev); break;
       case 'room': r = this.room(st, p, ev); break;
       case 'season': r = this.season(st, p, ev); break;
+      case 'place': r = this.place(st, p, ev); break;
       case 'puzzle': r = this.puzzle(st, p, ev); break;
       case 'run': r = this.run(st, p, ev); break;
       default: r = { ok:false, why:'unknown' };
@@ -1253,6 +1314,8 @@ function ensureState(st){
   st.room = Object.assign({}, ROOM_DEFAULT, obj(st.room) ? st.room : {});
   for (const [cat] of DECOR_CATS) if (!DECOR[cat].some(d => d.id === st.room[cat])) st.room[cat] = ROOM_DEFAULT[cat];
   st.room.season = st.room.season !== false;
+  /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる */
+  { const pl = furnPlace(st.room.place, roomSize(levelInfo(st.stats.love).lv)); if (pl) st.room.place = pl; else delete st.room.place; }
   st.tricks = obj(st.tricks) ? st.tricks : {};
   for (const [k, v] of Object.entries(st.tricks)){
     if (obj(v)){ v.p = num(v.p, 0, 0, 99); v.ok = !!v.ok; } else delete st.tricks[k];
@@ -1316,6 +1379,7 @@ function carryExtras(o, st){
   const src = ensureState(JSON.parse(JSON.stringify({
     room:o.room, tricks:o.tricks, daily:null, stamps:o.stamps, streak:o.streak, souv:o.souv, events:o.events, rescued:o.rescued,
     album:o.album, milestones:o.milestones, firsts:o.firsts, counts:st.counts, pet:st.pet, puzzle:o.puzzle, run:o.run,
+    stats:st.stats,   /* 家具の 置き方の はんい（おへやの ひろさ＝なかよしLv）を 見る ため。うつすのは room だけ */
   })));
   const tricks = {}, trickIds = new Set(Object.values(TRICKS).flat().map(t => t.id));
   for (const [k, v] of Object.entries(src.tricks)) if (trickIds.has(k) && v && typeof v === 'object') tricks[k] = { p:clamp(Number(v.p) || 0, 0, 99), ok:!!v.ok };
@@ -1393,4 +1457,4 @@ Clock.dayKey = function(t){
 Clock.rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 
 
-export { cleanText, ensureState, carryExtras, readMoveCode, safePhoto, levelInfo, normalizeLook, dayKey, MOVE_MAX, Rules, Clock, newState, wearFrom, buildPrompt, parseAI, Puzzle, PUZZLE, RUN };
+export { cleanText, ensureState, carryExtras, readMoveCode, safePhoto, levelInfo, normalizeLook, dayKey, MOVE_MAX, Rules, Clock, newState, wearFrom, buildPrompt, parseAI, Puzzle, PUZZLE, RUN, ROOM_SIZES, roomSize, FURN, furnDefault, furnPlace };

@@ -63,6 +63,7 @@
         </svg>
       </div>
       <div class="floor" id="floor"></div>
+      <div class="fgrid" id="fgrid" aria-hidden="true" hidden><i class="fmark" id="fmark" hidden></i></div>
       <div class="rug"></div>
       <div class="evdeco" id="evDeco" aria-hidden="true"></div>
       <svg class="cushion" viewBox="0 0 200 112" aria-hidden="true">
@@ -102,6 +103,14 @@
     <button class="rotbtn" id="rotR" type="button" aria-label="おへやを 右に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 9.5A7.5 7.5 0 1 0 19 14"/><path d="M19.5 4.5v5.2h-5.2"/></svg></button>
     <button class="zoombtn" id="zoomBtn" type="button" aria-pressed="false" aria-label="ちかくで 見る" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/><path class="zb-plus" d="M10.5 7.5v6"/></svg></button>
   </section>
+
+  <!-- 家具を うごかす メニュー（2026-12-03 だんかい 2。js_features.js の RoomEdit）：ひらいている あいだ だけ、メーターと 下の ボタンの かわりに 出る
+       （オーナーの 声：おへやの 中に 置くと おへやが 小さく なる → メーターと メニューの 場所へ。おへやの わくの 大きさは かえない） -->
+  <div class="roomedit" id="roomEdit" tabindex="-1" aria-label="家具を うごかす" hidden>
+    <p class="re-hint" id="reHint" role="status"></p>
+    <div class="re-items" id="reItems" role="group" aria-label="うごかす 家具"></div>
+    <div class="re-acts"><button class="re-btn" id="reReset" type="button">もとの ばしょに</button><button class="re-btn primary" id="reDone" type="button">おわる</button></div>
+  </div>
 
   <section class="stats" aria-label="ようす">
     <div class="meter" id="mFull" style="--c:var(--honey)">
