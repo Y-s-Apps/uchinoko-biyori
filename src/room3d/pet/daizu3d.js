@@ -8,7 +8,8 @@
  *   どこから 見ても とぎれない。むすび目と 2本の はしは 左前に たれる。
  * - 足は 地面に ついた 足が すべらない（からだが すすむ ぶん うしろへ のこり、はなれると 前へ ふみ出す）。足の むきは 2本の ほねの IK。
  *
- *   makePet3D(look, neckWear)   … Three.js の Group。userData.size・ink・flats は v2 と 同じ 形
+ *   makePet3D(look, wear)       … Three.js の Group。userData.size・ink・flats は v2 と 同じ 形。wear：きせかえ { head, face, neck }（WEAR_BY_ID の 1つ か null）。
+ *                                   マフラーは ここで 作り（はしが ゆれる）、ほかの きせかえは pet/wear3d.js（あたま・かおは 頭の、くびは くびの 入れものに つく）
  *   poseDaizu(pet, t, dt, s)    … s：{ sit・lie・sleep・happy（0〜1）, dx・dz（この こまで すすんだ きょり。うちのこの 中の むき・単位）, dth（まわった 角）,
  *                                      air（とんでいる 高さ）, crouch・land（0〜1）, yaw・pitch・roll（頭）, ear（耳ぴく）, calm,
  *                                      beg（おねだり：すわって 前あしを むねの 前に）・paw（前あしを ふる）・bow（あそぼ：前を ひくく）・headDrop（頭を 下げる＝たべる・くんくん）,
@@ -16,6 +17,7 @@
  * 座標：y が 上、あたまは +z、足の うらが y = 0、+x は うちのこの 左（こちらを むくと 見る 人の 右）。 */
 import * as T from 'three';
 import * as V2 from './pet3d_v2.js';
+import { addWear3D } from './wear3d.js';
 import { makeKit3, addOutlines3, petIdMaterial, setPetView, PET_ID_LAYER, smin, sdEll, sdCone, sdGrad, meshSDF, snapToSurface, sdfGeometry } from './kit3.js';
 
 const { SS, clamp, clamp01, rgb, mixHex, lumHex, lightenHex, INK, ball, puffField, ell, stroke, arc, faceNormals, bake, stampPids, pidAttr, flattenFace } = V2.__v3;
@@ -186,7 +188,9 @@ function sheet(rows, cols, pointAt, colorAt, closed, opt = {}){
 }
 
 /* ===== だいずを 作る ===== */
-export function makePet3D(look, neckWear){
+export function makePet3D(look, wear){
+  // きせかえ：{ head, face, neck }（WEAR_BY_ID の 1つ か null）。前の 形（くびの 1つ だけ）も うけとる
+  const W = wear && wear.kind ? { neck: wear } : (wear || {}), neckWear = W.neck || null;
   const L = look, cHex = L.colors, kit = makeKit3(1), C = h => new T.Color(h), Q = kit.seg;
   const root = new T.Group(); root.name = 'daizu3d';
   const chestHex = cHex.chest === cHex.body ? lightenHex(cHex.body, lumHex(cHex.body) > .7 ? 0 : .1) : cHex.chest;
@@ -343,6 +347,11 @@ export function makePet3D(look, neckWear){
     });
   }
 
+  /* ----- きせかえ（マフラーの ほか：あたま・かお・くび。pet/wear3d.js） ----- */
+  const worn = addWear3D({ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth },
+    { head: W.head, face: W.face, neck: neckWear && neckWear.kind !== 'scarf' ? neckWear : null });
+  if (worn.hideEars) for (const e of ears) e.g.visible = false;
+
   /* ----- しっぽ（こしの 入れものに つく） ----- */
   const tailG = kit.group(pelvisG, ...TAIL_PIVOT, 'tail'); tailG.userData.pid = PID.tail; tailG.rotation.order = 'YXZ';
   const tailGeo = sdfMesh(tailPuff, tailSmooth, [-.26, .38 + UP, -.64], [.26, .92 + UP, -.1], CELL.tail, (x, y, z, nx, ny, nz, c) => c.copy(col.tail));
@@ -362,7 +371,7 @@ export function makePet3D(look, neckWear){
 
   // 動かない 部品を 入れもの ごとに まとめる
   stampPids(root);
-  bake(root, new Set([root, chestG, neckG, pelvisG, tailG, head, mouthW, mouthO, blush, ...pawG, ...eyes, ...eyes.flatMap(e => Object.values(e.userData.parts)), ...ears.map(e => e.g), ...ends.map(e => e.g)]),
+  bake(root, new Set([root, chestG, neckG, pelvisG, tailG, head, mouthW, mouthO, blush, ...pawG, ...eyes, ...eyes.flatMap(e => Object.values(e.userData.parts)), ...ears.map(e => e.g), ...ends.map(e => e.g), ...worn.pivots]),
     new Set([tongue]));
   flattenFace(head, HR);
 

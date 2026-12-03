@@ -10,6 +10,7 @@
   2. 3D の おへや：CSS（src/room3d.css）と アプリの 側の コード（src/js_room3d.js）を うしろに 足す。3D の 絵の ファイル（src/room3d_bundle.js）は
      となりの room3d-<ハッシュ>.js（integrity つきで 読む＝LINE版と 同じ 読み方）
   3. 上に「おへやの ひろさ」の ボタン（5×5〜8×8）：その 広さに なる Lv の なかよしに 入れかえる（ためし版だけ）
+  4. きせかえは Lv・イベントに かかわらず ぜんぶ えらべる（ためし版だけ。3D の きせかえを ぜんぶ 見て もらう ため。2026-12-04 だんかい 2）
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
 """
 import base64, hashlib, json, os, re, shutil
@@ -24,7 +25,7 @@ SEED = {
     'pet': {'name': 'ためしのこ', 'species': 'dog', 'breedId': 'pomeranian', 'colorName': 'クリーム',
             'look': {'species': 'dog', 'breedId': 'pomeranian', 'ear': 'small', 'coat': 'fluffy', 'muzzle': 'short', 'tail': 'plume', 'face': 'lower',
                      'colors': {'main': '#F3DDB3', 'face': '#FBF1DD', 'chest': '#FBF1DD'}},
-            'photo': None, 'wear': {'head': None, 'face': None, 'neck': 'scarf_tri'}},
+            'photo': None, 'wear': {'head': 'beret_red', 'face': None, 'neck': 'scarf_tri'}},
     'stats': {'full': 60, 'mood': 80, 'love': 0},
     'counts': {'meals': 10, 'treats': 5, 'pets': 20, 'plays': 4},
     'recentTreats': [],
@@ -45,6 +46,8 @@ AFTER = '''<style>
   /* ためし版だけ：ラン・ぼうけんは 入れていないので タイルを 出さない */
   try { RunUI.addTile = function(){}; } catch(e){}
   try { PomeUI.addTile = function(){}; } catch(e){}
+  /* ためし版だけ：きせかえを ぜんぶ えらべる（なかよしLv・イベントに かかわらず） */
+  try { Rules.wearOwned = function(){ return true; }; } catch(e){}
   var bar = document.createElement('div'); bar.className = 'trybar';
   bar.innerHTML = '<b>3D ためし版：おへやの ひろさ</b>' + ROOM_SIZES.map(function(r){ return '<button type="button" data-lv="' + r[0] + '">' + r[1] + '×' + r[1] + '</button>'; }).join('');
   var st = document.getElementById('stage'); st.parentNode.insertBefore(bar, st);

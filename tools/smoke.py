@@ -1070,6 +1070,25 @@ R3D_QUALITY_JS = r"""() => { const a = Room3D.api, gl = a._.renderer.getContext(
   const q = R3D_QUALITY[Room3D.q]; a.setQuality(q[0], q[1]); return { n, w0, w }; }"""
 
 
+# きせかえを つけかえて、3D の うちのこの 中の きせかえの 入れもの（wear-head・wear-face・wear-neck）と 耳を 見る（同じ 処理の 中で）
+R3D_WEAR_JS = """() => {
+  const P = Room3D.api._.P, was = JSON.stringify(S.pet.wear);
+  const groups = () => { const o = {}; P.m.traverse(g => { if (g.isGroup && /^wear-/.test(g.name)){ let n = 0; g.traverse(m => { if (m.isMesh && m.geometry.attributes.position.count > 0) n++; }); o[g.name] = n > 0; } }); return o; };
+  const ears = () => P.m.userData.rig3.ears.map(e => e.g.visible);
+  const put = w => { S.pet.wear = w; Pet.mount(); };
+  const out = { was };
+  const m0 = P.m;
+  put({ head:'beret_red', face:'glasses_brown', neck:'bell_red' });
+  out.on = groups(); out.rebuilt = P.m !== m0; out.ears = ears();
+  const m1 = P.m; Pet.mount(); out.same = P.m === m1;
+  put({ head:'straw', face:null, neck:null }); out.straw = groups(); out.strawEars = ears();
+  put({ head:null, face:null, neck:null }); out.off = groups(); out.offEars = ears();
+  put({ head:null, face:null, neck:'scarf_red' }); out.scarf = groups();   // マフラーは 体と いっしょに 作る（入れものは ない）
+  put(JSON.parse(was));
+  return out;
+}"""
+
+
 async def room3d_checks(browser, port, args, errors, shots):
     """3D の おへや（2026-12-03 だんかい 1。LINE版。docs/ROOM3D_DESIGN.md）：「3D」ボタン → 3D に なる（CSP の 違反 0・絵が 出る・うちのこの わくが 3D の うちのこに
     かさなる）→ 3D の まま おせわ（ごはん）→ 虫めがね・回転ボタン・指で なぞる・なでる → ランを ひらくと 手ばなして、とじたら もどる → 2D に もどす →
@@ -1208,6 +1227,18 @@ async def room3d_checks(browser, port, args, errors, shots):
     if not (pets > box['pets'] and abs(d2['view']['az'] - d1['view']['az']) < .01):
         bad.append(f'なでる {box["pets"]}→{pets} az {d1["view"]["az"]}→{d2["view"]["az"]}')
     await shot(page, 'room3d_turned')
+    # 5b. きせかえ（あたま・かお・くび）が 3D に 出る（2026-12-04 だんかい 2）：つけると 3D の うちのこを 作りなおして、きせかえの 入れものが 3つ（中に 絵が ある）。
+    #     同じ きせかえの ままなら 作りなおさない・むぎわらぼうしは 耳を しまう・はずすと 入れものも きえて 耳が もどる。さいごに もとの きせかえへ
+    wr = await page.evaluate(R3D_WEAR_JS)
+    await poll(page, '() => !Room3D.api.pet().moving', 15000)
+    await page.evaluate("() => { S.pet.wear = { head:'beret_red', face:'glasses_brown', neck:'bell_red' }; Pet.mount(); }")
+    await page.wait_for_timeout(600)
+    await shot(page, 'room3d_wear')
+    await page.evaluate("w => { S.pet.wear = JSON.parse(w); Pet.mount(); }", wr['was'])
+    await page.wait_for_timeout(300)
+    if not (wr['on'] == {'wear-head': True, 'wear-face': True, 'wear-neck': True} and wr['rebuilt'] and wr['same'] and wr['ears'] == [True, True]
+            and wr['straw'] == {'wear-head': True} and wr['strawEars'] == [False, False] and wr['off'] == {} and wr['offEars'] == [True, True] and wr['scarf'] == {}):
+        bad.append(f'きせかえ {wr}')
     # 6. うちのこランを ひらくと 3D の 入れものを 手ばなす（えらんだ 見え方は そのまま）・とじたら もどる
     if await page.evaluate("typeof RunUI !== 'undefined'"):
         await page.evaluate('() => RunUI.open()')
@@ -1318,7 +1349,7 @@ async def room3d_checks(browser, port, args, errors, shots):
         bad.append(f'WebGL なし {n0}（ボタンが 出た：{seen0}）→ つかえる ように なった {again_gl} {n1b}')
     await p4.close()
     print('3D の おへや（/%s）：' % sub, {'ボタン': a['btn']['box'], 'ひとこと': bool(tipped), '絵': px, 'きめを さげても': qd, 'わくと うちのこ': [b['pet'][:2], b['mid']], 'ごはん': f, '回転': [c['view']['q'], t1['view']['q']],
-          '指': round(daz, 2), 'なでる': [box['pets'], pets], '家具': furn, '子が かわる': [n1['btn']['hidden'], back], '2D に': e['pref'], 'ひらきなおす': auto, 'こわれた': [k1['toasts'], k2['pref'], fixed], 'WebGL が つかえなく なった': [w['btn']['hidden'], w['toasts'], w['glKey']], 'WebGL なし': [n0['btn']['hidden'], seen0, again_gl],
+          '指': round(daz, 2), 'なでる': [box['pets'], pets], 'きせかえ': [sorted(wr['on']), wr['same'], wr['strawEars'], sorted(wr['off'])], '家具': furn, '子が かわる': [n1['btn']['hidden'], back], '2D に': e['pref'], 'ひらきなおす': auto, 'こわれた': [k1['toasts'], k2['pref'], fixed], 'WebGL が つかえなく なった': [w['btn']['hidden'], w['toasts'], w['glKey']], 'WebGL なし': [n0['btn']['hidden'], seen0, again_gl],
           '下見': [a['glN'], a['glEarly'], a['glKey']]})
     if bad:
         errors.append('3D の おへやが ちがいます：' + ' / '.join(bad))

@@ -51,11 +51,11 @@
 
 | 場所 | 中身 |
 | --- | --- |
-| `src/room3d/` | 3D の おへやの 部品（ES モジュール）：`main.js`（入口。`window.UchinokoRoom3D`＝`create`・`supports`・`VERSION`）・`room.js`（ゆか・かべ・かべの もの・家具・光）・`decor.js`（もようがえの 絵・季節の かざり）・`director.js`（アプリの ようす → うちのこの むき・体勢・ほねの 数）・`camera.js`（まわす・ズーム・おいかける）・`util.js`・`pet/`（だいずの 3D：`daizu3d.js`・`kit3.js`・`pet3d_v2.js`。見本から うつした） |
-| `src/room3d_bundle.js` | `src/room3d/` と Three.js r170 を 1つに まとめた もの（約 600KB。`node tools/room3d/build_room3d.mjs`。**手で 直さない**・`--check`・コミットする＝Cloudflare は esbuild を うごかさない。Three.js は `tools/run/node_modules` の もの＝ランと 同じ 版） |
+| `src/room3d/` | 3D の おへやの 部品（ES モジュール）：`main.js`（入口。`window.UchinokoRoom3D`＝`create`・`supports`・`VERSION`）・`room.js`（ゆか・かべ・かべの もの・家具・光）・`decor.js`（もようがえの 絵・季節の かざり）・`director.js`（アプリの ようす → うちのこの むき・体勢・ほねの 数）・`camera.js`（まわす・ズーム・おいかける）・`util.js`・`pet/`（だいずの 3D：`daizu3d.js`・`kit3.js`・`pet3d_v2.js`。見本から うつした。きせかえの 3D：`wear3d.js`＝2026-12-04 だんかい 2） |
+| `src/room3d_bundle.js` | `src/room3d/` と Three.js r170 を 1つに まとめた もの（約 620KB。`node tools/room3d/build_room3d.mjs`。**手で 直さない**・`--check`・コミットする＝Cloudflare は esbuild を うごかさない。Three.js は `tools/run/node_modules` の もの＝ランと 同じ 版） |
 | `src/js_room3d.js` | アプリの がわ（`build.sh` の `ROOM3D_LINE` で LINE版だけに 入る）：`Room3D`（つかえるか・端末の 設定・切りかえの ボタン・ファイルを `integrity` つきで 読む・包む・こまごとの 受けわたし・こわれたら 2D） |
 | `src/room3d.css` | 3D の あいだの CSS（`.stage.r3d`）と ボタン `.r3dbtn`・ひとこと `.r3dhint` |
-| `tools/room3d/` | `build_room3d.mjs`（まとめる・`--check`）・ためし版を 作る `try.py` |
+| `tools/room3d/` | `build_room3d.mjs`（まとめる・`--check`・ためしの 道具用の 形 `--dev`）・ためし版を 作る `try.py`・きせかえの 3D の 形の たしかめ `wear_test.mjs`・うちのこを むきごとに ならべた 絵に する `view.py`（`view.html`） |
 
 ## 4. アプリとの つなぎ（`js_room3d.js` が 包む もの）
 
@@ -68,7 +68,7 @@
 | `Room.midZ()` | きまった 数 `R3D_MID`＝.4（虫めがねの だんかいは いつも 3つ：ぜんたい・中・ちかく） |
 | `Room.winSeen()` | いつも true（3D の うちのこは おへやの 場所で まどへ むく） |
 | `Pet.apply(ms)` | もとを よんでから、行き先の マスと 長さを 3D へ |
-| `Pet.mount()` | もとを よんでから、3D の うちのこを 作りなおす（みため・くびの きせかえ）・ボタンを 出すか／えらんだ 見え方に するかを 見なおす（`Room3D.check`。WebGL 2 を まだ ためして いない 端末では、ここでは ためさず ひと息 ついてから＝8章） |
+| `Pet.mount()` | もとを よんでから、3D の うちのこを 作りなおす（みため・きせかえ〈あたま・かお・くび〉が かわった ときだけ）・ボタンを 出すか／えらんだ 見え方に するかを 見なおす（`Room3D.check`。WebGL 2 を まだ ためして いない 端末では、ここでは ためさず ひと息 ついてから＝8章） |
 | `Pet.say(text, ms)` | もとを よんでから、3D の うちのこが こちらを むく（`face`）・ふきだしの 場所 |
 | `Pet.headPoint()`・`Pet.mouthPoint()` | 3D の 頭・口の 画面の 点 |
 | `Pet.lean(x)` | なでている 指の ほうへ 頭を |
@@ -97,7 +97,12 @@
 - **体勢**（だんかい 1）：sit・stand・walk・bwalk・down・sleep・beg（おねだり）・bow（あそぼ）・bsit・bup・bdown。まだ：side（ごろん）・cheer・lean は 近い 体勢で 代わり。
 - **表情**：ふつう・happy・sleep・eat（もぐもぐ）。まだ：sad は 頭を 少し 下げる だけ。
 - **うごき**：jump・tilt・wag・spin・耳ぴく・きょろきょろ・見あげる・くんくん・はぁはぁ。まだ（だんかい 2）：のこりの しぐさと げいは 近い うごきで 代わり。
-- **きせかえ**：くびの マフラー 3つ（`kind:'scarf'`＝トリコロール・あか・ちゃいろ）だけ 3D に 出る。まだ：ほかの くび・あたま・かお（きせかえを えらぶ ことは できて、2D に もどすと 見える）。
+- **きせかえ**（2026-12-04 だんかい 2）：2D と 同じ 52こ ぜんぶ（あたま 30・かお 4・くび 18）が 3D に 出る。`Room3D.setPet` が `{ head, face, neck }`（`WEAR_BY_ID` の 1つ か null）を わたし、`makePet3D(look, wear)` が 作る（かわる たびに うちのこを 作りなおす＝約 0.2秒）。マフラー（`kind:'scarf'`）は 体と いっしょに `daizu3d.js` が 作り（はしが ゆれる）、ほかは `pet/wear3d.js`：
+  - 2D の 絵（`js_wear.js` の `wearSvg`）の 寸法と 色を そのまま（絵の 1px ＝ 1/150）。あたま・かおは 頭の 入れもの（`wear-head`・`wear-face`）、くびは くびの 入れもの（`wear-neck`）に つく＝頭・くびと いっしょに うごく。
+  - ぼうしは 耳の あいだに のせて 耳は かくさない（2D と 同じ。むぎわらぼうし だけ 耳を しまう＝`hideEars`）。カチューシャ・花かんむり・ティアラの アーチは 耳の 前（頭を `z = .19` で 切った 線）。
+  - めがねの つるは 頭の よこを とおって うしろへ。くびわ・パール・レイ・うきわは くびの わ（`RING`）の 上を ひとまわり（うきわは 2D では おなかの まわりだが、3D では くびの まわりの 大きな わ）。はちまきの むすび目は 左の よこ（2D の 正面の 絵と 同じ がわ）。
+  - 線（ふちどり）は 部品の 番号の さかいめに 出る：あたま 4・5、かお 7、くび 4・7。**なめらかな 法線が 90° より きつい 折り目を またがない**（またぐと 面の 上に 線が 出て 黒く 見える＝とじた わに せず、ふちを 内がわへ おりこんだ おび・角の まるい 板に する）。うらがえしの 拡大（マイナスの `scale`）は つかわない。
+  - 1つの きせかえが 作れなくても うちのこは 出す（`addWear3D` が その きせかえだけ すてる）。あたらしい きせかえの 形（`kind`）を 足したら `wear3d.js` にも 足す（`wear_test.mjs` が「3D の 絵が ない」と 知らせる）。
 - **3D に できる 子**：だんかい 1 は ポメラニアンだけ（`Room3D.fits`・`UchinokoRoom3D.supports`。色は その 子の 色）。ほかの 子には「3D」ボタンを 出さない。
 
 ## 6. おへやの 対応
@@ -134,14 +139,15 @@
 - `build.sh` の **`ROOM3D_LINE`**：`0`（**既定**＝いまの LINE版と 1バイトも ちがわない）・`dev`（LINE版の 開発用の ページ `/dev/` だけに 入れる）・`1`（本番用・審査用・開発用の 3ページ とも）。
   入れる とき：`out/line/room3d-<ハッシュ>.js`（`src/room3d_bundle.js` の 写し）・`ROOM3D_SRC`／`ROOM3D_SRI`・CSP の `script-src` に その URL（パスまで）・`_headers` の 長い キャッシュ・`js_room3d.js`・`room3d.css`。
   `dev` の ときは 開発用の ページの スクリプトの ハッシュだけ べつ（`out/line-script-dev.js`）。**Cloudflare Pages は main を 既定の 値で ビルドする**＝LINE版に 出す ときは `build.sh` の 既定を かえて main に 入れる（オーナーに きいてから）。
-- 出す 前の ためし：`tools/room3d/try.py` → ためし版（Claude版の 中身＋見本の 子＋3D。クラウドに つながない。本番とは べつの アーティファクト）。
+- 出す 前の ためし：`tools/room3d/try.py` → ためし版（Claude版の 中身＋見本の 子＋3D。クラウドに つながない。本番とは べつの アーティファクト。きせかえは Lv・イベントに かかわらず ぜんぶ えらべる）。
+- 3D の 絵の たしかめ：`node tools/room3d/wear_test.mjs`（きせかえ 52こを 1つずつ つけて 作る：作れる・NaN なし・面が うらがえって いない・3つ いっしょの 三角形の 数・3D の 絵が ない きせかえ）と、`python3 tools/room3d/view.py NAME [id・形・場所 …]`（見本の 子を いくつかの むきから ならべた 絵 `smoke-out/room3d-view/NAME.png` に＝**形・色・2D と にているかは 目で 見る**。SwiftShader なので `smoke.py` の 3D の ためしと 同時に 走らせない）。
 - たしかめ：`tools/smoke.py --line` の `room3d_checks`（3D が 入っている ページで：ボタン・ひとこと・3D に する〈CSP の 違反 0・絵が 出る・きめを さげても きえない〉・ごはん・虫めがね・回転・指で まわす・なでる・ランの あいだ・〈家具を うごかす しくみが ある 版だけ：6b 家具を うごかす あいだ〉・子が かわる・2D に もどす・ひらきなおす・こわれた ファイル・WebGL が つかえなく なった・はじめから WebGL なし〈ボタンを いちども 出さない → つかえる ように なったら 出る〉・下見は 1回だけで アプリが はじまった あと。入っていない ビルドでは なにも しない）・`title_checks`（どの 版でも：タイトル画面の あいだに WebGL の 入れものを 作らない）・`--dark`・`tools/linebreak.py --line`（ひとこと・トースト）・`tools/line_e2e.py`・`tools/compare_home.py`・`node tools/room3d/build_room3d.mjs --check`。
   ホーム画面版 `index.html`・`sw.js`・`run-*.js` と Claude版 `src/out/claude/`、スイッチ 0 の LINE版が かわらない こと。3D は 作業環境では SwiftShader（おそい）＝**iPhone での 見え方・かるさは オーナーの 実機で**。
 
 ## 10. だんかいと 進みぐあい
 
 1. **土台と だいずの ためし**（2026-12-04 作業用の ブランチに 入れた）：おへや まるごと 3D・切りかえ・だいず（ポメラニアン）だけ 3D に できる・ためし版で オーナーが iPhone で たしかめる。
-2. だいずを さいごまで：のこりの 体勢・表情・しぐさ 13・げい 10・きせかえ 52・イベントの かざり 14 の 立体。
+2. だいずを さいごまで：**きせかえ 52**（2026-12-04 済み）・のこりの 体勢・表情・しぐさ 13・げい 10・イベントの かざり 14 の 立体。
 3. 41種 ぜんぶ（ねこも）・さいごの 診断・LINE版で みんなに 出す。
 
 進みぐあいは `docs/HANDOFF.md` に。
@@ -151,4 +157,3 @@
 - LINE版の どこから 出すか（開発用の ページだけ＝`ROOM3D_LINE=dev` で だいずと ためす → みんなに）。main に 入れる 前に オーナーに きく。
 - みんなに 出す とき、はじめから 3D に するか（いまは 2D が はじめ・ボタンで 3D）。
 - Three.js を うちのこランの ファイルと 分けあうか（いまは べつべつ＝ランの ファイルを かえない ため）。
-- きせかえが 3D に 出ない あいだ（だんかい 2 まで）の 見せ方（いまは そのまま＝2D に もどすと 見える）。

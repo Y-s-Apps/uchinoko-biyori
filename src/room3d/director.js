@@ -24,7 +24,7 @@ export function makeDirector(scene, room, cam){
   scene.add(P.g);
   const v3 = new T.Vector3(), v3b = new T.Vector3();
 
-  /* うちのこを 作る（きせかえ・みためが かわった とき）。look は normalizeLook を とおした もの、wear は くびの きせかえ（WEAR_BY_ID の 1つ か null） */
+  /* うちのこを 作る（きせかえ・みためが かわった とき）。look は normalizeLook を とおした もの、wear は きせかえ { head, face, neck }（それぞれ WEAR_BY_ID の 1つ か null。前の 形＝くびの 1つ だけ でも よい） */
   P.mount = (look, wear) => {
     if (P.m){ D3.disposePet3D(P.m); P.g.remove(P.m); P.m = null; }
     P.g.overrideMaterial = D3.petIdMaterial();   // うちのこだけを 描く とき（部品の 番号の 絵）に 効く

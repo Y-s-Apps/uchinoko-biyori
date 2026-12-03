@@ -334,13 +334,14 @@ const Room3D = {
     if (grew){ const c = Room.cell(Pet.x, Pet.y); this.api.moveTo(c.u, c.v, 0); }   /* おへやが ひろがった：うちのこの マスを 入れなおす */
     this.kick();
   },
-  /* うちのこを 作る（みため・くびの きせかえが かわった ときだけ＝作るのは 少し 重い）。だんかい 1 の きせかえは くび（マフラー）だけ */
+  /* うちのこを 作る（みため・きせかえ〈あたま・かお・くび〉が かわった ときだけ＝作るのは 少し 重い）。きせかえは 2D と 同じ 52こ（2026-12-04 だんかい 2） */
   setPet(){
-    const W = petWear(), look = normalizeLook(S.pet.look), neck = W && hasId(WEAR_BY_ID, W.neck) ? WEAR_BY_ID[W.neck] : null;
-    const key = JSON.stringify([look, neck ? neck.id : null]);
+    const W = petWear() || {}, look = normalizeLook(S.pet.look), pick = id => hasId(WEAR_BY_ID, id) ? WEAR_BY_ID[id] : null;
+    const wear = { head:pick(W.head), face:pick(W.face), neck:pick(W.neck) };
+    const key = JSON.stringify([look, wear.head && wear.head.id, wear.face && wear.face.id, wear.neck && wear.neck.id]);
     if (key === this.pkey) return;
     this.pkey = key;
-    this.api.setPet(look, neck);
+    this.api.setPet(look, wear);
     this.kick();
   },
 

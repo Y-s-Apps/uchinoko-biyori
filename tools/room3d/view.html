@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>3D の うちのこを ならべて 見る</title>
+<style>body{margin:0;background:#EDF3F0;font:12px sans-serif}#sheet{display:block}</style>
+<canvas id="sheet"></canvas>
+<!-- tools/room3d/view.py が ひらく（リポジトリの ルートから 配る）。アプリの データ（きせかえの 表・normalizeLook）は src/ の いまの ファイル -->
+<script src="/src/js_data.js"></script>
+<script src="/src/js_data2.js"></script>
+<script src="/src/js_data3.js"></script>
+<script src="/src/js_pet.js"></script>
+<script src="/src/js_wear.js"></script>
+<script src="/smoke-out/room3d-view/room3d_dev.js"></script>
+<script>
+/* 3D の うちのこ（と きせかえ）を いくつかの むきから 1まいに ならべる（作業の ときの 目の たしかめ用。アプリには 入らない）。
+   window.render({ rows:[[id…]…], views:[…], size, pose, expr, d, ty }) → #sheet に 描く。1行 ＝ 1ぴき（あたま・かお・くびの きせかえを id で）
+   （アプリの データの ファイルと 名前が かさならない ように、ぜんぶ 関数の 中） */
+(function(){
+const lib = window.UchinokoRoom3D, T = lib.T;
+const LOOK = normalizeLook({ species:'dog', breedId:'pomeranian', ear:'small', coat:'fluffy', muzzle:'short', tail:'plume', face:'lower', colors:{ main:'#F3DDB3', face:'#FBF1DD', chest:'#FBF1DD' } });
+const ROOM = { n:6, wall:{ id:'mint_dots', lv:1, base:'#E1EFE9', pat:'dots', pc:'rgba(255,255,255,.65)' }, floor:{ id:'wood_light', lv:1, c1:'#EACFA6', c2:'#DDB98C', pat:'boards' },
+  rug:{ id:'blue', lv:1, rings:['#CFDDF5', '#FFFFFF', '#B9CBEF'] }, bed:{ id:'pink', lv:1, c:'#F3B9C6', i:'#F9D6DE', l:'#C77E91' }, view:'', tod:'day', season:null, photo:null,
+  spots:{ rug:{ u:3, v:3 }, bed:{ u:4.5, v:1.1 }, bowl:{ u:1, v:4.5 }, plant:{ u:.5, v:5.5 }, lamp:{ u:5.5, v:.5 }, deco:{ u:2.4, v:.55 } } };
+// むき：az＝うちのこの 正面から 左まわり（ラジアン）・el＝見おろす 角度
+const VIEWS = { front:{ az:0, el:.06 }, q:{ az:.62, el:.2 }, side:{ az:Math.PI / 2, el:.06 }, sideL:{ az:-Math.PI / 2, el:.06 }, bq:{ az:2.5, el:.2 }, back:{ az:Math.PI, el:.06 }, top:{ az:.3, el:.75 }, low:{ az:.4, el:-.12 } };
+let api = null, cv = null;
+function make(size){
+  if (api){ api.dispose(); api = null; }
+  cv = document.createElement('canvas');
+  api = lib.create({ canvas:cv });
+  api.resize(size, size, 1);
+  api.setRoom(ROOM);
+  api.setBowl(false);
+  // カメラ：うちのこの まわりを まわる（おへやの カメラの かわり）
+  const { C, P } = api._, tgt = new T.Vector3(), pos = new T.Vector3();
+  window.view = { az:0, el:.06, d:7.2, ty:.74, tz:.1 };
+  C.update = () => {
+    if (!P.m) return false;
+    P.m.updateWorldMatrix(true, false);
+    const v = window.view;
+    tgt.set(0, v.ty, v.tz); P.m.localToWorld(tgt);
+    pos.set(v.d * Math.sin(v.az) * Math.cos(v.el), v.ty + v.d * Math.sin(v.el), v.tz + v.d * Math.cos(v.az) * Math.cos(v.el)); P.m.localToWorld(pos);
+    C.cam.position.copy(pos); C.cam.lookAt(tgt); C.cam.updateMatrixWorld();
+    return false;
+  };
+  C.yawFrom = () => P.yaw; C.elevFrom = () => .12;
+  api.moveTo(ROOM.n / 2, ROOM.n / 2, 0);
+}
+window.wearIds = () => WEAR.map(w => ({ id:w.id, slot:w.slot, kind:w.kind }));
+window.render = async function(o){
+  const size = o.size || 300, views = o.views || ['front', 'q', 'side', 'bq', 'back'], pose = o.pose || 'sit';
+  make(size);
+  const sheet = document.getElementById('sheet'), g = sheet.getContext('2d');
+  sheet.width = size * views.length; sheet.height = size * o.rows.length;
+  for (let r = 0; r < o.rows.length; r++){
+    const ids = o.rows[r], wear = { head:null, face:null, neck:null };
+    for (const id of ids) if (id && hasId(WEAR_BY_ID, id)) wear[WEAR_BY_ID[id].slot] = WEAR_BY_ID[id];
+    api.setPet(o.look ? normalizeLook(o.look) : LOOK, wear);
+    const inp = { pose, expr:o.expr || null, sleeping:pose === 'sleep', busy:false, gest:o.gest || null, wag:false, calm:false };
+    window.view = Object.assign({ d:o.d || 7.2, ty:o.ty != null ? o.ty : .74, tz:.1 }, VIEWS.front);
+    for (let i = 0; i < 40; i++) api.frame(.05, inp, false);   // 体勢に おちつく まで
+    for (let c = 0; c < views.length; c++){
+      Object.assign(window.view, VIEWS[views[c]] || VIEWS.front);
+      api.frame(0, Object.assign({}, inp, { calm:true }), false);
+      api.frame(0, Object.assign({}, inp, { calm:true }));
+      g.drawImage(cv, c * size, r * size, size, size);
+    }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, r * size, 190, 16);
+    g.fillStyle = '#333'; g.font = '11px sans-serif'; g.fillText(ids.filter(Boolean).join('+') || 'なし', 4, r * size + 12);
+    await new Promise(ok => setTimeout(ok, 0));
+  }
+  return o.rows.length;
+};
+})();
+</script>
