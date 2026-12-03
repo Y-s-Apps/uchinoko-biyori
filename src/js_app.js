@@ -1628,7 +1628,9 @@ function openMove(){
    ひらいた ときに うちのこが いたら（boot が arm → Game.start が open）、ロゴと うちのこを TITLE_MS だけ 出して じどうで おへやへ。
    タップ・キーで すぐ。はじめての 人は はじめての 画面（ロゴが ある）なので 出さない。
    1つの セッション（タブ・ホーム画面の アプリを ひらいている あいだ）に 1回＝読みなおし（Service Worker の 更新など）では 出さない。
-   しるしは sessionStorage だけ（セーブ・サーバーには 書かない。読めない ときは 毎回 出す）。時刻は 見た目だけ（ルールでは ない）。 */
+   しるしは sessionStorage だけ（セーブ・サーバーには 書かない。読めない ときは 毎回 出す）。時刻は 見た目だけ（ルールでは ない）。
+   #title は ページの いちばん 上に はじめから 出ている（地の 色だけ＝スクリプトが うごく 前に うしろの おへやが 一瞬 見えない ように。
+   2026-12-03 オーナーの 声）。出す ときは .on で 中身を、出さない ときは boot の さいごの settle() が すぐ はずす。 */
 const TITLE_KEY = 'uchinoko-biyori:title';
 const TITLE_MS = 1600, TITLE_FADE = 320;
 const Title = {
@@ -1643,11 +1645,13 @@ const Title = {
     const el = $('#title');
     $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
     $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
-    el.classList.remove('out'); el.hidden = false;
+    el.classList.remove('out'); el.classList.add('on'); el.hidden = false;
     this.on = true;
     this.t = setTimeout(() => this.hide(), TITLE_MS);
     return true;
   },
+  /* boot の さいご：タイトルを 出さなかった とき（はじめての 人・読みなおし）は、かぶせて あった 地を すぐ はずす */
+  settle(){ if (!this.on) $('#title').hidden = true; },
   hide(){
     if (!this.on) return;
     this.on = false; clearTimeout(this.t);

@@ -1107,8 +1107,25 @@ async def title_checks(browser, port, args, errors, shots, init=None, label=''):
     if not init and (not e['hidden'] or e['on'] or e['flag'] or not e['onboard'] or e['pet']):
         errors.append(f'はじめての 人に タイトル画面{label}が 出ました：{e}')
     await p3.close()
+    # 6. スクリプトが うごく 前（JavaScript なしで まねる）：ページの いちばん 上の #title が はじめから 画面を おおう（地の 色だけ・中身は 出さない）
+    #    ＝うしろの おへやが 一瞬 見えない（2026-12-03 オーナーの 声）。スクリプトが うごかない ままなら 5秒で きえる（titleSafe）
+    await ctx.close()
+    ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, is_mobile=True, has_touch=True, java_script_enabled=False, service_workers='block')
+    p4 = await ctx.new_page()
+    await p4.goto(url); await p4.wait_for_timeout(300)
+    # first：画面の 中身（#app）より 前に ある
+    cover = """() => { const el = document.getElementById('title'), r = el.getBoundingClientRect(), cs = getComputedStyle(el), t = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+        return { first: !!(el.compareDocumentPosition(document.getElementById('app')) & Node.DOCUMENT_POSITION_FOLLOWING), top: !!(t && t.closest('#title')), full: r.width >= innerWidth && r.height >= innerHeight, vis: cs.visibility, op: +cs.opacity,
+                 inner: getComputedStyle(el.querySelector('.title-in')).visibility, on: el.classList.contains('on'), hidden: el.hidden }; }"""
+    f0 = await p4.evaluate(cover)
+    await p4.wait_for_timeout(5600)
+    f1 = await p4.evaluate(cover)
+    if not (f0['first'] and f0['top'] and f0['full'] and f0['vis'] == 'visible' and f0['op'] == 1 and f0['inner'] == 'hidden' and not f0['on'] and not f0['hidden']
+            and f1['vis'] == 'hidden' and not f1['top']):
+        errors.append(f'タイトル画面{label}が はじめの 1コマから おおって いません：{f0} → {f1}')
+    await p4.close()
     print(f'タイトル画面{label}：', {'ロゴ': a['logo'], 'ひとこと': a['sub'], 'うちのこ': a['pet'], 'わく': a['box']}, f'／じどうで {took}秒 ／ 読みなおし',
-          '出ない' if c['hidden'] else '出た', '／ タップ', 'おわる' if d['hidden'] else 'のこる', '／ はじめて', '出ない' if e['hidden'] else '出た')
+          '出ない' if c['hidden'] else '出た', '／ タップ', 'おわる' if d['hidden'] else 'のこる', '／ はじめて', '出ない' if e['hidden'] else '出た', '／ スクリプトの 前', 'おおう' if f0['top'] and f0['inner'] == 'hidden' else 'おおわない', '→ 5秒で', 'きえる' if f1['vis'] == 'hidden' else 'のこる')
     await ctx.close()
 
 

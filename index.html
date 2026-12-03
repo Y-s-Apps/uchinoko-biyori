@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ppFWkolnANzbWc0e9LHexj+Lfmtunjmz/W0tyHkC5+o=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tW0Q5JGNp9LcyqrSX/Bj7ytbg3fu4M9mBdIUl03+znU=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -973,7 +973,9 @@ button{font:inherit;color:inherit}
 
 /* タイトル画面（2026-12-03。オーナー決定「じどうで すすむ」）：ロゴと うちのこを 1.6秒 → ふわっと きえて おへやへ。タップで すぐ。
    重なりは ポップアップ 70 より 上（ポップアップは タイトルが おわるまで またせる＝Modal.next）。色は トークンだけ＝ダークも そのまま。
-   ロゴは 白い ふち（--surface の text-shadow）で 地の 色に かかわらず 読める。あしあと 3つは「すすんでいる」しるし（1.6秒で 3つ） */
+   ロゴは 白い ふち（--surface の text-shadow）で 地の 色に かかわらず 読める。あしあと 3つは「すすんでいる」しるし（1.6秒で 3つ）。
+   はじめの 1コマから かぶせる（2026-12-03 オーナーの 声「最初 一瞬 部屋が 映ってる」）：#title は ページの いちばん 上・hidden なし＝スクリプトが うごく 前は
+   地の 色だけ（中身は .on が つくまで 出さない・アニメも .on から）。出さない ときは boot が すぐ hidden に。スクリプトが うごかなかった ときは 5秒で きえる（titleSafe） */
 .title{position:fixed;inset:0;z-index:90;box-sizing:border-box;display:grid;place-items:center;overflow:hidden;cursor:pointer;
   padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));
   background:radial-gradient(color-mix(in srgb,var(--surface) 62%,transparent) 2px,transparent 2.6px) 0 0/26px 26px,
@@ -981,27 +983,38 @@ button{font:inherit;color:inherit}
   transition:opacity .32s ease;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .title[hidden]{display:none}
 .title.out{opacity:0;pointer-events:none}
+.title:not(.on){animation:titleSafe .4s linear 5s forwards}
+.title:not(.on) .title-in{visibility:hidden}
 .title-in{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:340px;text-align:center}
-.title-logo{margin:0;font-size:min(44px,12.4vw);letter-spacing:.02em;animation:titleUp .5s cubic-bezier(.3,.8,.3,1) both;
+.title-logo{margin:0;font-size:min(44px,12.4vw);letter-spacing:.02em;
   text-shadow:3px 0 0 var(--surface),-3px 0 0 var(--surface),0 3px 0 var(--surface),0 -3px 0 var(--surface),2px 2px 0 var(--surface),-2px 2px 0 var(--surface),2px -2px 0 var(--surface),-2px -2px 0 var(--surface),0 6px 0 rgba(58,49,71,.06)}
-.title-ring{position:relative;width:min(62vw,250px,36vh);margin-top:6px;animation:titlePop .6s cubic-bezier(.3,1.5,.5,1) .06s both}
+.title-ring{position:relative;width:min(62vw,250px,36vh);margin-top:6px}
 .title-ring::before{content:"";position:absolute;inset:7% 1% 0;border-radius:50%;box-sizing:border-box;border:6px solid var(--surface);
   background:linear-gradient(color-mix(in srgb,var(--honey) 22%,var(--surface)),color-mix(in srgb,var(--honey) 40%,var(--surface)));box-shadow:0 8px 0 rgba(58,49,71,.08)}
 .title-pet{position:relative}
 .title-pet .pet-svg{display:block;width:100%;height:auto;overflow:visible}
-.title-star{position:absolute;z-index:1;width:9%;animation:titleTwinkle 1.5s ease-in-out infinite}
+.title-star{position:absolute;z-index:1;width:9%}
 .title-star.s1{left:-3%;top:16%;width:11%;fill:var(--honey)}
-.title-star.s2{right:-5%;top:44%;width:8%;fill:var(--mint);animation-delay:.5s}
-.title-star.s3{right:1%;top:6%;width:10%;fill:var(--berry);animation-delay:.25s}
-.title-sub{margin:2px 0 0;font-size:16px;font-weight:700;color:var(--ink);text-wrap:balance;animation:titleUp .5s ease .22s both}
+.title-star.s2{right:-5%;top:44%;width:8%;fill:var(--mint)}
+.title-star.s3{right:1%;top:6%;width:10%;fill:var(--berry)}
+.title-sub{margin:2px 0 0;font-size:16px;font-weight:700;color:var(--ink);text-wrap:balance}
 .title-paws{display:flex;gap:12px;height:20px}
-.title-paws svg{width:20px;height:20px;fill:var(--berry);opacity:0;animation:titlePaw .35s ease .35s both}
-.title-paws svg:nth-child(2){animation-delay:.75s;transform:translateY(-3px)}
-.title-paws svg:nth-child(3){animation-delay:1.15s}
+.title-paws svg{width:20px;height:20px;fill:var(--berry);opacity:0}
+.title-paws svg:nth-child(2){transform:translateY(-3px)}
+.title.on .title-logo{animation:titleUp .5s cubic-bezier(.3,.8,.3,1) both}
+.title.on .title-ring{animation:titlePop .6s cubic-bezier(.3,1.5,.5,1) .06s both}
+.title.on .title-star{animation:titleTwinkle 1.5s ease-in-out infinite}
+.title.on .title-star.s2{animation-delay:.5s}
+.title.on .title-star.s3{animation-delay:.25s}
+.title.on .title-sub{animation:titleUp .5s ease .22s both}
+.title.on .title-paws svg{animation:titlePaw .35s ease .35s both}
+.title.on .title-paws svg:nth-child(2){animation-delay:.75s}
+.title.on .title-paws svg:nth-child(3){animation-delay:1.15s}
 @keyframes titleUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
 @keyframes titlePop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}
 @keyframes titleTwinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.7);opacity:.55}}
 @keyframes titlePaw{0%{opacity:0;scale:.5}100%{opacity:.8;scale:1}}
+@keyframes titleSafe{to{opacity:0;visibility:hidden}}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
@@ -1302,6 +1315,9 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
 </style>
 </head>
 <body>
+<!-- タイトル画面（2026-12-03）：ページの いちばん 上＝はじめの 1コマから 画面を おおう（はじめは 地の 色だけ。うしろの おへやが 一瞬 見えない ように）。
+     うちのこが いたら 中身を 出して 1.6秒で じどうで おへやへ、出さない ときは boot が すぐ はずす（Title。js_app.js）。かざりなので 読みあげない -->
+<div class="title" id="title" aria-hidden="true"><div class="title-in"><p class="brand title-logo">うちのこ<span>日和</span></p><div class="title-ring"><svg class="title-star s1" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.9 5.6 3 7.7 8.6 8.6v1.8c-5.6.9-7.7 3-8.6 8.6h-1.8c-.9-5.6-3-7.7-8.6-8.6v-1.8c5.6-.9 7.7-3 8.6-8.6z" transform="translate(.9 .9)"/></svg><svg class="title-star s2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.9 5.6 3 7.7 8.6 8.6v1.8c-5.6.9-7.7 3-8.6 8.6h-1.8c-.9-5.6-3-7.7-8.6-8.6v-1.8c5.6-.9 7.7-3 8.6-8.6z" transform="translate(.9 .9)"/></svg><svg class="title-star s3" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5.5 15.6 2.5 12.3 2.5 8.6 2.5 5.9 4.6 4 7 4c1.9 0 3.6 1 5 3 1.4-2 3.1-3 5-3 2.4 0 4.5 1.9 4.5 4.6 0 3.7-3 7-9.5 11.9z"/></svg><div class="title-pet" id="titlePet"></div></div><p class="title-sub" id="titleSub"></p><div class="title-paws"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg></div></div></div>
 <div class="app" id="app">
   <header class="top">
     <div class="who"><h1 id="petName">うちのこ</h1><p id="petBreed">&nbsp;</p></div>
@@ -1452,8 +1468,6 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
 
 <div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <div class="onboard" id="onboard" hidden><div class="ob" id="ob"></div></div>
-<!-- タイトル画面（2026-12-03）：ひらいた ときに うちのこが いたら 1.6秒 出して じどうで おへやへ（Title。js_app.js）。かざりなので 読みあげない -->
-<div class="title" id="title" hidden aria-hidden="true"><div class="title-in"><p class="brand title-logo">うちのこ<span>日和</span></p><div class="title-ring"><svg class="title-star s1" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.9 5.6 3 7.7 8.6 8.6v1.8c-5.6.9-7.7 3-8.6 8.6h-1.8c-.9-5.6-3-7.7-8.6-8.6v-1.8c5.6-.9 7.7-3 8.6-8.6z" transform="translate(.9 .9)"/></svg><svg class="title-star s2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.9 5.6 3 7.7 8.6 8.6v1.8c-5.6.9-7.7 3-8.6 8.6h-1.8c-.9-5.6-3-7.7-8.6-8.6v-1.8c5.6-.9 7.7-3 8.6-8.6z" transform="translate(.9 .9)"/></svg><svg class="title-star s3" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5.5 15.6 2.5 12.3 2.5 8.6 2.5 5.9 4.6 4 7 4c1.9 0 3.6 1 5 3 1.4-2 3.1-3 5-3 2.4 0 4.5 1.9 4.5 4.6 0 3.7-3 7-9.5 11.9z"/></svg><div class="title-pet" id="titlePet"></div></div><p class="title-sub" id="titleSub"></p><div class="title-paws"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><circle cx="5.2" cy="10.3" r="2.2"/><circle cx="9.6" cy="6.3" r="2.3"/><circle cx="14.4" cy="6.3" r="2.3"/><circle cx="18.8" cy="10.3" r="2.2"/></svg></div></div></div>
 <script>
 const HOME = true;
 const RUN_SRC = 'run-d92dc9775d54.js', RUN_SRI = 'sha256-2S3Jd11Uy19pJGi+z+wzO5MSd+xhHr8oR4q38VWQq5o=';
@@ -5329,7 +5343,9 @@ function openMove(){
    ひらいた ときに うちのこが いたら（boot が arm → Game.start が open）、ロゴと うちのこを TITLE_MS だけ 出して じどうで おへやへ。
    タップ・キーで すぐ。はじめての 人は はじめての 画面（ロゴが ある）なので 出さない。
    1つの セッション（タブ・ホーム画面の アプリを ひらいている あいだ）に 1回＝読みなおし（Service Worker の 更新など）では 出さない。
-   しるしは sessionStorage だけ（セーブ・サーバーには 書かない。読めない ときは 毎回 出す）。時刻は 見た目だけ（ルールでは ない）。 */
+   しるしは sessionStorage だけ（セーブ・サーバーには 書かない。読めない ときは 毎回 出す）。時刻は 見た目だけ（ルールでは ない）。
+   #title は ページの いちばん 上に はじめから 出ている（地の 色だけ＝スクリプトが うごく 前に うしろの おへやが 一瞬 見えない ように。
+   2026-12-03 オーナーの 声）。出す ときは .on で 中身を、出さない ときは boot の さいごの settle() が すぐ はずす。 */
 const TITLE_KEY = 'uchinoko-biyori:title';
 const TITLE_MS = 1600, TITLE_FADE = 320;
 const Title = {
@@ -5344,11 +5360,13 @@ const Title = {
     const el = $('#title');
     $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
     $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
-    el.classList.remove('out'); el.hidden = false;
+    el.classList.remove('out'); el.classList.add('on'); el.hidden = false;
     this.on = true;
     this.t = setTimeout(() => this.hide(), TITLE_MS);
     return true;
   },
+  /* boot の さいご：タイトルを 出さなかった とき（はじめての 人・読みなおし）は、かぶせて あった 地を すぐ はずす */
+  settle(){ if (!this.on) $('#title').hidden = true; },
   hide(){
     if (!this.on) return;
     this.on = false; clearTimeout(this.t);
@@ -7722,12 +7740,16 @@ const Onboard = {
   updateClock();
   S = Persist.loadLocal();
   getImageSampler();
-  if (S){
-    const away = now() - (S.last || now());
-    Title.arm();   /* ひらいた ときだけ タイトル画面（js_app.js の Title） */
-    Game.start(away > 60 * 60e3 ? 'おかえり！' : null, away);
-  } else {
-    Onboard.openNew(false);
+  try {
+    if (S){
+      const away = now() - (S.last || now());
+      Title.arm();   /* ひらいた ときだけ タイトル画面（js_app.js の Title） */
+      Game.start(away > 60 * 60e3 ? 'おかえり！' : null, away);
+    } else {
+      Onboard.openNew(false);
+    }
+  } finally {
+    Title.settle();   /* タイトルを 出さなかった ときは、はじめから かぶせて ある 地を はずす（とちゅうで 止まっても） */
   }
   Persist.keep();
   Persist.connect();
