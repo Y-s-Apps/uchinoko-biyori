@@ -6,6 +6,7 @@ import { RAD, clamp, lerp, angDiff, ease } from './util.js';
 
 export const FOV = 24, AZ0 = 45 * RAD, EL0 = 30 * RAD, EL_MIN = 6 * RAD, EL_MAX = 80 * RAD;
 export const PET_H = 1.6;   // うちのこの 高さ（マス）
+const LOOK_H = .7;          // ちかくで カメラが 見る 高さ（うちのこの 高さの 何わり）
 
 export function makeCamera(room){
   const cam = new T.PerspectiveCamera(FOV, 1, 1, 160), tmp = new T.PerspectiveCamera(FOV, 1, 1, 400);
@@ -15,12 +16,13 @@ export function makeCamera(room){
   const dirOf = (az, el, out) => out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
   C.resize = (W, H) => { C.W = Math.max(1, W); C.H = Math.max(1, H); cam.aspect = C.W / C.H; cam.updateProjectionMatrix(); };
   C.orbit = (dAz, dEl) => { C.az += dAz; C.el = clamp(C.el + dEl, EL_MIN, EL_MAX); };
-  /* 90° ずつ（d＝+1：おへやが 左へ まわって 見える）。いまの ななめに いちばん 近い 向きから */
+  /* 90° ずつ（d＝+1：カメラが 右へ まわりこむ＝おへやが 右へ まわって 見える。2D の Room.turn(+1)「左へ」は d＝−1）。いまの ななめに いちばん 近い 向きから */
   C.turn = d => { const q = Math.round((C.az - AZ0) / (Math.PI / 2)); C.az = AZ0 + (q + (d > 0 ? 1 : -1)) * Math.PI / 2; };
   C.setView = (az, el) => { if (az != null) C.az = az; if (el != null) C.el = clamp(el, EL_MIN, EL_MAX); };
   C.snap = () => { C.cur.ready = false; };
-  /* いまの 向きを 0〜3（2D の Room.r と 同じ 数え方：0＝奥の かどを 見る）に */
-  C.quarter = () => ((Math.round((C.az - AZ0) / (Math.PI / 2)) % 4) + 4) % 4;
+  /* 2D の おへやの 向き（Room.r＝0〜3。左に 90° ずつ）と 同じ 数え方：az = 45° − 90°×r。いまの 向きに いちばん 近い r／r の 向きに する（高さは はじめの 30°） */
+  C.quarter = () => ((Math.round((AZ0 - C.az) / (Math.PI / 2)) % 4) + 4) % 4;
+  C.setQuarter = r => { C.az += angDiff(AZ0 - (((Math.round(+r || 0) % 4) + 4) % 4) * Math.PI / 2, C.az); C.el = EL0; };   // いまの 角から 近い ほうへ まわる
 
   /* おへや ぜんたいが 入る きょりと まんなか（見えている かべの 上の ふちまで） */
   function fitView(az, el){
@@ -52,7 +54,8 @@ export function makeCamera(room){
     const close = Math.min(fit.d, PET_H * 1.05 / (2 * tan * (C.W / C.H) * .54));
     const z = clamp(C.z, 0, 1), cur = C.cur;
     const wd = Math.exp(lerp(Math.log(fit.d), Math.log(close), z));
-    wantC.copy(fit.c).lerp(v3.set(pet.u, PET_H * .5 + (pet.y || 0), pet.v), z);
+    // ちかくでは うちのこの 少し 上（高さの 7わり）を 見る＝頭の 上に ふきだし・おやつが 入る すき間を あける
+    wantC.copy(fit.c).lerp(v3.set(pet.u, PET_H * LOOK_H + (pet.y || 0), pet.v), z);
     const k = cur.ready && !calm ? ease(dt, 9) : 1;
     const before = cur.az + cur.el * 3 + cur.d + cur.t.x + cur.t.y + cur.t.z;
     cur.az = lerp(cur.az, C.az, k); cur.el = lerp(cur.el, C.el, k); cur.d = lerp(cur.d, wd, k); cur.t.lerp(wantC, k); cur.ready = true;

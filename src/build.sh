@@ -4,7 +4,8 @@
 #   out/uchinoko-claude.html       … Claude アーティファクト版
 #   out/line/                      … LINE版（LINEミニアプリ。Cloudflare Pages がこのフォルダを公開する。本番用＝いちばん上、審査用＝review/、開発用＝dev/。
 #                                    Cloudflare の ヘッダー _headers も。RUN_LINE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も いちばん上に 1つ、
-#                                    POME_LINE=1 なら ぼうけんの ゲーム games/pome/（ルートの games/pome/ の 写し）も いちばん上に 1つ）
+#                                    POME_LINE=1 なら ぼうけんの ゲーム games/pome/（ルートの games/pome/ の 写し）も いちばん上に 1つ、
+#                                    ROOM3D_LINE=dev・1 なら 3D の おへやの 絵の ファイル room3d-<ハッシュ>.js も いちばん上に 1つ）
 #   out/claude/                    … Claude版を そのまま 出せる 形（index.html＝claude_head.html＋uchinoko-claude.html＋</body></html>、
 #                                    RUN_CLAUDE=1 なら うちのこランの ゲーム run-<ハッシュ>.js も、POME_CLAUDE=1 なら ぼうけんの ゲーム games/pome/
 #                                    〈ルートの games/pome/ の 写し。41こ〉も。publish_files で この フォルダの 中を 出す）
@@ -179,14 +180,42 @@ if [ "$POME_LINE" = 1 ]; then
   POME_N=$(find out/line/games/pome -type f | wc -l | tr -d ' '); POME_WANT=$(grep -c . ../tools/pome/SHA256SUMS)
   [ "$POME_N" = "$POME_WANT" ] || { echo "LINE版の games/pome/ の ファイルが $POME_N こ（$POME_WANT こ の はず）" >&2; exit 1; }
 fi
-{ echo; echo 'const HOME = true;'; echo "const LINE_DOCS = $DOCS;"; echo "const LINE_CONTACT = '$CONTACT';"; if [ -n "$LINE_DEFS" ]; then echo "$LINE_DEFS"; fi; if [ -n "$LINE_POME_DEFS" ]; then echo "$LINE_POME_DEFS"; fi; cat $LINE_JS js_line.js; } > out/line-script.js
-LHASH="sha256-$(sha256b64 out/line-script.js)"
-{ sed -e "s|__SCRIPT_HASH__|$LHASH|" -e "s|__RUN_CSP__|$LINE_RUN_CSP|" -e "s|__POME_CSP__|$LINE_POME_CSP|" line_head.html; cat head.html;
-  if [ -n "$LINE_CSS" ]; then echo '<style>'; cat "$LINE_CSS"; echo '</style>'; fi
-  if [ -n "$LINE_POME_CSS" ]; then echo '<style>'; cat "$LINE_POME_CSS"; echo '</style>'; fi
-  echo '</head>'; echo '<body>'; cat body.html;
-  printf '<script>'; cat out/line-script.js; echo '</script>'; echo '</body>'; echo '</html>'; } > out/line/index.html
-grep -q "'$LHASH'" out/line/index.html
+# 3D の おへや（ROOM3D_LINE。2026-12-03 だんかい 1。docs/ROOM3D_DESIGN.md）：LINE版だけ（ホーム画面版・Claude版には 入れない＝2026-12-03 オーナー）。
+#   0＝入れない（LINE版は 前と 1バイトも ちがわない）／dev＝開発用の ページ /dev/ だけ（本番用 /・審査用 /review/ は 入れない ときと 同じ）／1＝3つの ページ とも
+# 入れる ページには、アプリの 側（js_room3d.js。js_features.js〈と js_run.js・js_pome.js〉の すぐあと＝js_onboard.js の さいごの boot より 前）・CSS（room3d.css）・
+# ファイルの 名前と integrity（ROOM3D_SRC・ROOM3D_SRI）。3D の 絵の ファイル（room3d_bundle.js。tools/room3d/build_room3d.mjs が 作る）は いちばん上に 1つ
+# （out/line/room3d-<ハッシュ>.js。ページは '/room3d-….js' を integrity つきで、3D に した ときだけ 読む）。CSP の script-src には その URL だけ（パスまで）。
+# 本番に 出す ときは ここの 既定を かえる（Cloudflare Pages は main を そのまま ビルドする）。ためしに 作る ときは ROOM3D_LINE=dev sh src/build.sh
+ROOM3D_LINE="${ROOM3D_LINE-0}"
+case "$ROOM3D_LINE" in 0|dev|1) ;; *) echo 'ROOM3D_LINE は 0・dev・1 の どれかに' >&2; exit 1;; esac
+R3D_FILE=''; R3D_SRI=''; R3D_AFTER='js_features'
+if [ "$ROOM3D_LINE" != 0 ]; then
+  [ -s room3d_bundle.js ] || { echo 'room3d_bundle.js が ありません（node tools/room3d/build_room3d.mjs）' >&2; exit 1; }
+  R3D_FILE="room3d-$(sha256hex room3d_bundle.js | cut -c1-12).js"
+  R3D_SRI="sha256-$(sha256b64 room3d_bundle.js)"
+  cp room3d_bundle.js "out/line/$R3D_FILE"
+  if [ "$POME_LINE" = 1 ]; then R3D_AFTER='js_pome'; elif [ "$RUN_LINE" = 1 ]; then R3D_AFTER='js_run'; fi
+fi
+# LINE版の ページを 1まい 作る：line_page <3D の おへやを 入れるか 0|1> <スクリプトの 出力> <ページの 出力>。スクリプトの ハッシュは LP_HASH に
+line_page(){
+  LP_JS="$LINE_JS"; LP_CSP="$LINE_RUN_CSP"
+  if [ "$1" = 1 ]; then
+    LP_JS=$(echo "$LINE_JS" | sed "s/$R3D_AFTER\\.js/$R3D_AFTER.js js_room3d.js/")
+    LP_CSP="$LINE_RUN_CSP $LINE_ORIGIN$R3D_FILE"
+  fi
+  { echo; echo 'const HOME = true;'; echo "const LINE_DOCS = $DOCS;"; echo "const LINE_CONTACT = '$CONTACT';"; if [ -n "$LINE_DEFS" ]; then echo "$LINE_DEFS"; fi; if [ -n "$LINE_POME_DEFS" ]; then echo "$LINE_POME_DEFS"; fi
+    if [ "$1" = 1 ]; then echo "const ROOM3D_SRC = '/$R3D_FILE', ROOM3D_SRI = '$R3D_SRI';"; fi; cat $LP_JS js_line.js; } > "$2"
+  LP_HASH="sha256-$(sha256b64 "$2")"
+  { sed -e "s|__SCRIPT_HASH__|$LP_HASH|" -e "s|__RUN_CSP__|$LP_CSP|" -e "s|__POME_CSP__|$LINE_POME_CSP|" line_head.html; cat head.html;
+    if [ -n "$LINE_CSS" ]; then echo '<style>'; cat "$LINE_CSS"; echo '</style>'; fi
+    if [ -n "$LINE_POME_CSS" ]; then echo '<style>'; cat "$LINE_POME_CSS"; echo '</style>'; fi
+    if [ "$1" = 1 ]; then echo '<style>'; cat room3d.css; echo '</style>'; fi
+    echo '</head>'; echo '<body>'; cat body.html;
+    printf '<script>'; cat "$2"; echo '</script>'; echo '</body>'; echo '</html>'; } > "$3"
+  grep -q "'$LP_HASH'" "$3"
+}
+if [ "$ROOM3D_LINE" = 1 ]; then line_page 1 out/line-script.js out/line/index.html; else line_page 0 out/line-script.js out/line/index.html; fi
+LHASH="$LP_HASH"
 if [ "$RUN_LINE" = 1 ]; then
   grep -q '^const RunUI = ' out/line-script.js || { echo 'LINE版に js_run.js が 入っていません' >&2; exit 1; }
   grep -q "script-src '$LHASH' $LINE_ORIGIN$RUN_FILE https://static.line-scdn.net;" out/line/index.html || { echo 'LINE版の CSP に ランの ファイルが 入っていません' >&2; exit 1; }
@@ -201,6 +230,18 @@ cp icons/line-icon-130.png out/line/line-icon.png
 # 審査用・開発用の内部チャネルの画面（LINE Developers の エンドポイントURL：…/review/・…/dev/。本番用は いちばん上の …/）。
 # 中身は同じで、js_line.js が ひらいた場所で LIFF ID をえらぶ。ポリシー・規約・favicon は いちばん上のものを使う
 for d in review dev; do mkdir -p out/line/$d; cp out/line/index.html out/line/$d/index.html; done
+# 3D の おへや：dev は 開発用の ページだけ 作りなおす（スクリプトは out/line-script-dev.js）。入れた ページに 入口と CSP が あるか・入れない ページに ないか
+rm -f out/line-script-dev.js
+if [ "$ROOM3D_LINE" = dev ]; then line_page 1 out/line-script-dev.js out/line/dev/index.html; fi
+if [ "$ROOM3D_LINE" != 0 ]; then
+  if [ "$ROOM3D_LINE" = dev ]; then R3D_PAGE=out/line/dev/index.html; else R3D_PAGE=out/line/index.html; fi
+  grep -q '^const Room3D = ' "$R3D_PAGE" && grep -q "^const ROOM3D_SRC = '/$R3D_FILE', ROOM3D_SRI = '$R3D_SRI';\$" "$R3D_PAGE" || { echo 'LINE版に js_room3d.js が 入っていません' >&2; exit 1; }
+  grep -q " $LINE_ORIGIN$R3D_FILE https://static.line-scdn.net;" "$R3D_PAGE" || { echo 'LINE版の CSP に 3D の ファイルが 入っていません' >&2; exit 1; }
+fi
+if [ "$ROOM3D_LINE" != 1 ]; then
+  ! grep -q -e 'room3d-' -e '^const Room3D = ' out/line/index.html out/line/review/index.html || { echo '本番用・審査用の ページに 3D の おへやが 入っています' >&2; exit 1; }
+fi
+if [ "$ROOM3D_LINE" = 0 ]; then ! grep -q -e 'room3d-' -e '^const Room3D = ' out/line/dev/index.html || { echo 'ROOM3D_LINE=0 なのに 開発用の ページに 3D の おへやが あります' >&2; exit 1; }; fi
 # Cloudflare Pages の HTTP ヘッダー（診断 2-2）。nosniff は Cloudflare も はじめから つける。リファラーは ページの meta と そろえて 送らない。
 # ほかのサイトの枠（iframe）に 入れさせない（meta の CSP では 書けない）。2026-11-14 に 開発用だけで 入れて、iPhone の LINE で ひらけるのを
 # オーナーが 確かめてから ぜんぶに 広げた（LINE は ミニアプリを 枠に 入れない）
@@ -213,6 +254,8 @@ cat > out/line/_headers <<'HEADERS'
 HEADERS
 # うちのこランの ゲームの ファイルは 名前に 中身の ハッシュが あるので ずっと とっておいてよい（ひらく たびに たしかめの やりとりを しない。レビュー R6-2）
 if [ "$RUN_LINE" = 1 ]; then printf '/%s\n  Cache-Control: public, max-age=31536000, immutable\n' "$RUN_FILE" >> out/line/_headers; fi
+# 3D の おへやの 絵の ファイルも 同じ（名前に 中身の ハッシュ）
+if [ "$ROOM3D_LINE" != 0 ]; then printf '/%s\n  Cache-Control: public, max-age=31536000, immutable\n' "$R3D_FILE" >> out/line/_headers; fi
 # ぼうけんの ゲームの フォルダだけ、同じ オリジンの 枠（うちのこ日和の ページの iframe）に 入れて よい（上の /* の 2つを はずして 入れなおす。Cloudflare Pages の
 # _headers は 上から 順に あてて「! 名前」で 前の 行の ヘッダーを はずせる＝はずしてから 同じ 名前を 入れなおす 書き方。2026-12-01 に 資料で 確かめた）。
 # ファイルの 名前に ハッシュが ないので、ひらく たびに 新しいかを たしかめる（no-cache。出した すぐあとに 古い モジュールと まざらない。診断 P-6）
@@ -229,4 +272,4 @@ if [ "$DOCS" = true ]; then
   for f in privacy terms; do sed "s|__CONTACT__|$CONTACT|g" legal/$f.html > out/line/$f.html; done
   if grep -q '__CONTACT__' out/line/privacy.html out/line/terms.html; then echo 'お問い合わせ先が入っていません' >&2; exit 1; fi
 fi
-echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$POME_LINE" = 1 ] && echo ' ＋LINE版にも ポメ' )$( [ "$POME_CLAUDE" = 1 ] && echo ' ＋Claude版にも ポメ' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )"
+echo "built ($VER)${RUN_FILE:+ $RUN_FILE}$( [ "$POME_HOME" = 1 ] && echo ' ＋ポメの 入口' )$( [ "$POME_LINE" = 1 ] && echo ' ＋LINE版にも ポメ' )$( [ "$POME_CLAUDE" = 1 ] && echo ' ＋Claude版にも ポメ' )$( [ "$RUN_CLAUDE" = 1 ] && echo ' ＋Claude版にも' )$( [ "$RUN_LINE" = 1 ] && echo ' ＋LINE版にも' )$( [ "$ROOM3D_LINE" != 0 ] && echo " ＋LINE版に 3D の おへや（$ROOM3D_LINE）$R3D_FILE" )"

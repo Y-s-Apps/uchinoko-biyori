@@ -1,0 +1,20 @@
+/* 3D の おへや（js_room3d.js。docs/ROOM3D_DESIGN.md）。build.sh の ROOM3D_LINE と ためし版（tools/room3d/try.py）だけに 入る。
+   3D の あいだ（.stage.r3d）：canvas が おへやの いちばん 下。2D の 絵（かべ・ゆか・家具・うちのこの 絵・ボール・よるの くらさ）は かくし、
+   #world は 見えない 板として のこす（うちのこの わく #pet・ふきだし・ハート・おやつは その 上＝js_room3d.js が こまごとに うちのこへ 合わせる）。
+   #pet の left・top は すぐ 行き先へ（あるく うごきは 3D が 見せる。Pet.moveTo が つける transition を けす） */
+.r3d-canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}
+.stage.r3d .world{pointer-events:none}
+.stage.r3d .pet{pointer-events:auto;transition:none !important}
+.stage.r3d .world > .gshadow,.stage.r3d .world > .slab,.stage.r3d .world > .wall,.stage.r3d .world > .floor,.stage.r3d .world > .rug,.stage.r3d .world > .evdeco,
+.stage.r3d .world > .cushion,.stage.r3d .world > .plant,.stage.r3d .world > .lamp,.stage.r3d .world > .bowl,.stage.r3d .world > .lampglow,.stage.r3d .world > .toy,
+.stage.r3d #petArt,.stage.r3d .pet-floor,.stage.r3d > .shade{display:none !important}
+/* 「3D」ボタン：虫めがね（.zoombtn。右 10px）の 左どなり。おしてある（3D）あいだは ミント。読みこみの あいだは 文字が ゆっくり 明滅 */
+.r3dbtn{position:absolute;right:66px;bottom:10px;z-index:460;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;
+  box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer;font-family:var(--f-display);font-weight:800;font-size:15px;line-height:1;letter-spacing:.02em}
+.r3dbtn[hidden]{display:none}
+.r3dbtn[aria-pressed="true"]{background:var(--mint);color:var(--on-mint)}
+.r3dbtn[aria-busy="true"] span{animation:r3dWait .8s ease-in-out infinite alternate}
+@keyframes r3dWait{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.r3dbtn[aria-busy="true"] span{animation:none;opacity:.5}}
+/* ボタンの ひとこと（虫めがねの ひとこと .zoomhint と 同じ 形。しっぽは「3D」ボタンの 上） */
+.r3dhint::after{right:73px}

@@ -13,13 +13,14 @@ export const supports = pet => !!pet && pet.breedId === 'pomeranian';
 const BACK = { bsit:1, bup:1, bdown:1 }, FRONT = { sit:1, down:1, sleep:1, side:1, beg:1, cheer:1, lean:1 };
 const BODY_R = .5;          // うちのこの からだの 半径（家具を よける）
 const WALL_PAD = .62;       // かべから あける
+const TURN_UP = .6;          // その場で これより 大きく むきを かえる ときは 立ちあがる（ラジアン）
 /* しぐさ・げいの 長さ（秒。アプリの GESTURE・CSS の 長さと 同じ くらい。おわりは アプリの クラスが きえた とき） */
-const TRICK_MS = { sit:1.2, paw:1.2, down:1.4, spin:1, spin2:1, bigjump:.9, high:.9, roll:1.3, bow:1.4, dance:1.8, bang:2.2, stretch:1.6, punch:1 };
+const TRICK_MS = { sit:1.1, paw:1.6, down:1.5, spin:1, bigjump:.9, high:1.6, roll:1.3, bow:1.4, dance:1.8, bang:2.2, stretch:1.6, punch:1.5 };
 
 export function makeDirector(scene, room, cam){
   const P = { g:new T.Scene(), m:null, S:1, u:2.5, v:2.5, yaw:0, want:0, move:null, pose:null, sit:1, lie:0, sleep:0, beg:0, bow:0, drop:0, sad:0,
-    jump:-1, jumpDur:.62, jumpH:1, land:0, spin:0, spinning:false, lookAt:0, pitch:0, roll:0, ear:0, earAt:5, bedY:0, mv:[0, 0, 0], tilt:-1, lean:0, leanTo:0,
-    gest:null, gestT:0, trick:null, trickT:0, eatT:0, ball:null, shake:0, faceCam:0, first:true, tint:null };
+    jump:-1, jumpDur:.62, jumpH:1, land:0, spin:0, spinning:false, lookAt:0, pitch:0, roll:0, ear:0, earAt:5, bedY:0, mv:[0, 0, 0], tilt:-1, lean:0, leanTo:0, req:null, air:0,
+    gest:null, gestT:0, trick:null, trickT:0, eatT:0, ball:null, shake:0, faceCam:0, first:true, tint:null, wasBusy:false, wasHappy:false };
   scene.add(P.g);
   const v3 = new T.Vector3(), v3b = new T.Vector3();
 
@@ -71,6 +72,11 @@ export function makeDirector(scene, room, cam){
   }
   /* アプリから：行き先の マスと かかる 長さ（ms）。0 なら その場に（はじめ・おへやが かわった とき） */
   P.moveTo = (u, v, ms) => {
+    // 同じ 行き先が 長さ 0 で もう いちど 来た（きせかえ・おへやの ならべなおしで アプリが 場所を 入れなおす）：いまの まま（あるいて いれば あるきつづける。
+    // 家具を よけた 場所は カメラの むきで かわるので、たのまれた マスで くらべる）
+    const same = P.req && Math.hypot(u - P.req[0], v - P.req[1]) < .05;
+    P.req = [u, v];
+    if (same && !P.first && !(ms > 0)) return;
     const [tu, tv] = resolve(u, v), d = Math.hypot(tu - P.u, tv - P.v);
     if (P.first || !(ms > 0)){
       P.first = false; P.move = null;
@@ -90,7 +96,7 @@ export function makeDirector(scene, room, cam){
     else if (name === 'spin'){ startJump(1, .7); P.spinning = true; }
     else if (name === 'trick'){ P.trick = arg; P.trickT = 0; if (arg === 'bigjump') startJump(.9, 1.9); else if (arg === 'spin'){ startJump(1, .7); P.spinning = true; } else if (arg === 'high') startJump(.5, .5, .25); P.faceCam = 1; }
     else if (name === 'trickEnd'){ if (P.trick === arg) P.trick = null; }
-    else if (name === 'face') P.faceCam = 1;
+    else if (name === 'face'){ if (P.lie < .5) P.faceCam = 1; }   // ひとこと：こちらを むいて 話す（ねそべって いる ときは そのまま）
   };
   function startJump(dur, h, delay){ P.jump = -(delay || 0) / dur - 1e-6; if (!delay) P.jump = 0; P.jumpDur = dur; P.jumpH = h; P.jumpWait = delay || 0; }
   /* なでている あいだ：指の ほう（−1〜1。null で もどす） */
@@ -151,8 +157,9 @@ export function makeDirector(scene, room, cam){
     const u0 = P.u, v0 = P.v, yaw0 = P.yaw;
 
     /* --- 体勢が かわった とき：むきを きめる --- */
+    let poseEdge = false;
     if (pose !== P.pose){
-      const prev = P.pose; P.pose = pose;
+      const prev = P.pose; P.pose = pose; poseEdge = true;
       if (BACK[pose]) P.want = -Math.PI / 2;                       // まどの かべ（u=0）の ほうを むく
       else if (FRONT[pose] && (!prev || !FRONT[prev])) P.faceCam = pose === 'sleep' ? 2 : 1;
     }
@@ -174,15 +181,25 @@ export function makeDirector(scene, room, cam){
     }
     /* --- むき --- */
     const bowl = room.obstacles[0], atBowl = inp.expr === 'eat' && bowl && Math.hypot(P.u - bowl.u, P.v - bowl.v) < 1.4;
+    const camYaw = cam.yawFrom(P.u, P.v), isHappy = inp.expr === 'happy';
+    // なでられて うれしく なった とき（おせわの とちゅうで ない とき）も こちらを むく
+    if (isHappy && !P.wasHappy && !inp.busy) P.faceCam = P.faceCam || 1;
     if (!P.move){
       if (atBowl) P.want = Math.atan2(bowl.u - P.u, bowl.v - P.v);
       else if (P.ball && (pose === 'bow' || pose === 'stand') && inp.busy) P.want = Math.atan2(P.ball.tx - P.u, P.ball.tz - P.v);
-      else if (P.faceCam && !BACK[pose]){
-        P.want = cam.yawFrom(P.u, P.v) + (P.faceCam === 2 ? (Math.sin(now * 7.3) > 0 ? .5 : -.5) : 0);
+      else if (!BACK[pose] && (P.sleep < .5 || P.faceCam === 2)){
+        // おせわの あいだ（ごはん・おやつ・あそぶ・げい・きせかえ）は こちらを むく（2D は いつも 正面）：はじまった とき・着いた とき・体勢が かわった とき・
+        // カメラが 大きく まわりこんだ とき（少しの ときは 頭だけで おう＝からだは くるくる まわさない）
+        if (inp.busy && !P.faceCam && (!P.wasBusy || mv || poseEdge || Math.abs(angDiff(camYaw, P.want)) > .9)) P.faceCam = 1;
+        if (P.faceCam) P.want = camYaw + (P.faceCam === 2 ? (Math.sin(now * 7.3) > 0 ? .5 : -.5) : 0);
       }
+      P.faceCam = 0;   // あるいて いる あいだの たのみは 着いてから きく（アプリの 体勢は 3D の うちのこが 着く 1こま 前に かわる ことが ある）
     }
-    P.faceCam = 0;
-    const turn = angDiff(P.want, P.yaw), rate = mv && !mv.small ? Math.max(4.2, mv.turn / Math.max(.12, mv.wait) * 1.25) : 3.8;
+    P.wasBusy = !!inp.busy; P.wasHappy = isHappy;
+    const turn = angDiff(P.want, P.yaw), still = !mv || mv.small;
+    // その場で 大きく むきを かえる ときは、立ちあがってから まわる（すわった まま・ねそべった まま くるっと すべらない）
+    const bigTurn = still && Math.abs(turn) > TURN_UP;
+    const rate = !still ? Math.max(4.2, mv.turn / Math.max(.12, mv.wait) * 1.25) : 3.8 * (bigTurn ? 1 - .85 * Math.max(P.sit, P.lie) : 1);
     P.yaw += calm ? turn : clamp(turn * 8, -rate, rate) * dt;
     if (Math.abs(turn) > .01) active = true;
     // この こまで すすんだ きょりと まわった 角（うちのこの 中の むき。足が つかう）
@@ -238,7 +255,7 @@ export function makeDirector(scene, room, cam){
     const jumping = P.jump >= 0 || P.jumpWait > 0;
     if (walking || jumping && !tk){ sitT = 0; lieT = 0; begT = 0; bowT = jumping ? 0 : bowT; }
     const turning = Math.abs(turn) > .3;
-    if (turning && !walking){ if (P.sit < .5) sitT = 0; if (P.lie < .5) lieT = 0; begT = 0; }
+    if (turning && !walking){ if (P.sit < .5 || bigTurn) sitT = 0; if (P.lie < .5 || bigTurn) lieT = 0; begT = 0; }
     const k5 = calm ? 1 : ease(dt, 5), k7 = calm ? 1 : ease(dt, 7);
     const was = P.sit + P.lie + P.beg + P.bow + P.drop;
     P.sit = lerp(P.sit, sitT, k5); P.lie = lerp(P.lie, lieT, k7); P.sleep = lerp(P.sleep, sleepT, k7);
@@ -281,7 +298,7 @@ export function makeDirector(scene, room, cam){
       dx:P.mv[0], dz:P.mv[1], dth:P.mv[2], air:air / S, crouch, land:calm ? 0 : P.land, beg:P.beg, paw:pawT, bow:P.bow, headDrop:P.drop, chew, mouth, eyes, wag, sad:P.sad, pant });
     if (updateBall(dt)) active = true;
     if (happy || wag || chew || pawT && P.beg > .3) active = true;
-    P.air = air;
+    P.air = air;   // とんで いる 高さ（うちのこだけを 描く ときの 奥ゆきの はんいに つかう）
     return active;
   };
 
@@ -289,6 +306,7 @@ export function makeDirector(scene, room, cam){
   const hq = new T.Quaternion();
   P.points = out => {
     out.feet.set(P.u, P.bedY, P.v);
+    if (out.mid) out.mid.set(P.u, PET_H * .5 + P.bedY, P.v);   // からだの まんなか（ゆかに 立った とき。とんでも 上げない＝アプリの わく・おやつ・ハートの 板を ゆらさない）
     const R = P.m && P.m.userData.rig3;
     if (!R){ out.head.set(P.u, PET_H * .7, P.v); out.mouth.copy(out.head); out.top.set(P.u, PET_H, P.v); return out; }
     R.head.updateWorldMatrix(true, false);

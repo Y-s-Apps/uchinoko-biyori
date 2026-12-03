@@ -28,9 +28,9 @@ export function create(opts){
   // MSAA は つかわない（三角形の さかいめで 1画素だけ 奥ゆきが とんで、点の ような しみが 出た＝見本で たしかめた）
   const idRT = new T.WebGLRenderTarget(4, 4, { samples:0, minFilter:T.LinearFilter, magFilter:T.LinearFilter, generateMipmaps:false });
   const bufSize = new T.Vector2(), v3 = new T.Vector3(), tan = Math.tan(FOV * RAD / 2);
-  const pts = { feet:new T.Vector3(), head:new T.Vector3(), mouth:new T.Vector3(), top:new T.Vector3() };
+  const pts = { feet:new T.Vector3(), mid:new T.Vector3(), head:new T.Vector3(), mouth:new T.Vector3(), top:new T.Vector3() };
   const pt = () => ({ x:0, y:0, z:0 });
-  const out = { feet:pt(), head:pt(), mouth:pt(), top:pt(), ppu:1, active:false };
+  const out = { feet:pt(), mid:pt(), head:pt(), mouth:pt(), top:pt(), ppu:1, active:false };
   const at = { u:0, v:0, y:0 };
   let now = 0, fresh = true, dead = false, dpr = 1, scale = 1, shadows = true;
 
@@ -79,12 +79,13 @@ export function create(opts){
   api.turn = d => C.turn(d);
   api.setZoom = z => { C.z = clamp(+z || 0, 0, 1); };
   api.setView = (az, el) => C.setView(az, el);
+  api.setQuarter = r => C.setQuarter(r);   // 2D の おへやの 向き（Room.r）と 同じ 向きに
   api.view = () => ({ az:C.az, el:C.el, z:C.z, quarter:C.quarter(), turned:C.turned() });
   api.snap = () => { fresh = true; };
   api.pet = () => ({ u:P.u, v:P.v, yaw:P.yaw, moving:!!P.move });
 
   /* 1こま：dt（秒）だけ すすめて 描く。inp：{ pose, expr, sleeping, busy, gest, wag, calm }。
-   * 返す もの：うちのこの 足もと・頭・口・頭の 上の 画面の 点（わくの 左上から の px。z は 奥ゆき）、うちのこの ところの 1マスの px、まだ うごいて いるか */
+   * 返す もの：うちのこの 足もと・からだの まんなか・頭・口・頭の 上の 画面の 点（わくの 左上から の px。z は 奥ゆき）、うちのこの ところの 1マスの px、まだ うごいて いるか */
   api.frame = (dt, inp, draw) => {
     if (dead) return out;
     inp = inp || {};
@@ -103,7 +104,8 @@ export function create(opts){
     P.points(pts);
     C.project(pts.feet.x, pts.feet.y, pts.feet.z, out.feet); C.project(pts.head.x, pts.head.y, pts.head.z, out.head);
     C.project(pts.mouth.x, pts.mouth.y, pts.mouth.z, out.mouth); C.project(pts.top.x, pts.top.y, pts.top.z, out.top);
-    out.ppu = C.ppu(C.depthOf(P.u, PET_H * .5 + P.bedY, P.v));
+    C.project(pts.mid.x, pts.mid.y, pts.mid.z, out.mid);
+    out.ppu = C.ppu(out.mid.z);
     if (draw !== false){ drawPetIds(); renderer.render(scene, C.cam); }
     out.active = active;
     return out;
@@ -113,7 +115,7 @@ export function create(opts){
     if (dead) return;
     dead = true;
     canvas.removeEventListener('webglcontextlost', onLost);
-    try { P.dispose(); R.dispose(); idRT.dispose(); renderer.dispose(); renderer.forceContextLoss(); } catch (e){}
+    try { P.dispose(); R.dispose(); idRT.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } catch (e){}
   };
   api._ = { renderer, scene, R, C, P };   // ためし用
   return api;
