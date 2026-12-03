@@ -250,6 +250,7 @@ async def app_checks(args):
         async def new_ctx(**kw):
             c = await browser.new_context(service_workers='block' if args.mirror else 'allow', device_scale_factor=2, is_mobile=True, has_touch=True,
                                           locale='ja-JP', timezone_id='Asia/Tokyo', **kw)
+            await c.add_init_script("try{sessionStorage.setItem('uchinoko-biyori:title','1')}catch(e){}")   # タイトル画面（ひらいて 1.6秒）は 出さない＝見た しるしを 先に（たしかめるのは smoke.py の title_checks）
             if args.mirror:
                 await c.route(base + '**', mirror)
             if args.line:   # LIFF SDK は 読みに いかない（smoke.py --line と 同じ＝ゲストで あそぶ）

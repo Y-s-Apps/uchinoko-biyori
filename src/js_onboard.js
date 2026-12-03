@@ -455,6 +455,7 @@ const Onboard = {
   getImageSampler();
   if (S){
     const away = now() - (S.last || now());
+    Title.arm();   /* ひらいた ときだけ タイトル画面（js_app.js の Title） */
     Game.start(away > 60 * 60e3 ? 'おかえり！' : null, away);
   } else {
     Onboard.openNew(false);

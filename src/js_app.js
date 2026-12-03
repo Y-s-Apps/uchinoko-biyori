@@ -1624,6 +1624,41 @@ function openMove(){
   });
 }
 
+/* ----- タイトル画面（2026-12-03。オーナー決定「じどうで すすむ」）-----
+   ひらいた ときに うちのこが いたら（boot が arm → Game.start が open）、ロゴと うちのこを TITLE_MS だけ 出して じどうで おへやへ。
+   タップ・キーで すぐ。はじめての 人は はじめての 画面（ロゴが ある）なので 出さない。
+   1つの セッション（タブ・ホーム画面の アプリを ひらいている あいだ）に 1回＝読みなおし（Service Worker の 更新など）では 出さない。
+   しるしは sessionStorage だけ（セーブ・サーバーには 書かない。読めない ときは 毎回 出す）。時刻は 見た目だけ（ルールでは ない）。 */
+const TITLE_KEY = 'uchinoko-biyori:title';
+const TITLE_MS = 1600, TITLE_FADE = 320;
+const Title = {
+  on:false, want:false, t:null,
+  arm(){ this.want = true; },
+  /* Game.start から：出したら、かくれるまでの ms（あいさつ・ヒントを その ぶん またせる）。出さなければ 0 */
+  open(){ const w = this.want; this.want = false; return w && this.show() ? TITLE_MS + TITLE_FADE : 0; },
+  seen(){ try { return sessionStorage.getItem(TITLE_KEY) === '1'; } catch(e){ return false; } },
+  show(){
+    if (this.on || !S || this.seen()) return false;
+    try { sessionStorage.setItem(TITLE_KEY, '1'); } catch(e){}
+    const el = $('#title');
+    $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
+    $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
+    el.classList.remove('out'); el.hidden = false;
+    this.on = true;
+    this.t = setTimeout(() => this.hide(), TITLE_MS);
+    return true;
+  },
+  hide(){
+    if (!this.on) return;
+    this.on = false; clearTimeout(this.t);
+    const el = $('#title'), end = () => { if (this.on) return; el.hidden = true; $('#titlePet').innerHTML = ''; };
+    if (calmMotion()) end(); else { el.classList.add('out'); setTimeout(end, TITLE_FADE); }
+    Modal.next();   /* またせていた ポップアップ（おみやげ・イベントなど）を ここから */
+  },
+};
+$('#title').addEventListener('click', () => Title.hide());
+document.addEventListener('keydown', () => { if (Title.on) Title.hide(); });
+
 /* ----- game lifecycle ----- */
 const Game = {
   started:false,
@@ -1631,6 +1666,7 @@ const Game = {
     Onboard.close();
     if (PuzzleUI.page) PuzzleUI.close();   /* 子が 入れかわった・読みなおした：パズルの 画面は とじる（たねが かわるため） */
     ensureState(S);
+    const hold = Title.open();   /* タイトル画面（ひらいた ときだけ）。出ている あいだ、あいさつ・ヒント・しぐさを またせる */
     decay();
     renderHeader();
     setPlayIcon();
@@ -1662,9 +1698,9 @@ const Game = {
     Features.start(away || 0);
     this.drawn = this.keys();
     if (S.counts.pets === 0) $('#hint').hidden = false;
-    else setTimeout(() => Room.hint(), 1600);
-    if (greet){ setTimeout(() => { Pet.jump(); Pet.wag(2000); Pet.say(greet); }, 500); }
-    idleTick(2500);
+    else setTimeout(() => Room.hint(), 1600 + hold);
+    if (greet){ setTimeout(() => { Pet.jump(); Pet.wag(2000); Pet.say(greet); }, 500 + hold); }
+    idleTick(2500 + hold);
   },
   onStateReplaced(){
     if (Onboard.busy) return;
