@@ -271,6 +271,7 @@ async def main(args):
         await pose_checks(page, snap, errors)
         await stage3_checks(page, snap, errors)
         await stage4_checks(page, snap, errors)
+        await view_checks(page, snap, errors)
         if args.line:
             info = await page.evaluate('''() => ({
                 sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
@@ -686,6 +687,80 @@ async def stage4_checks(page, snap, errors):
     await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
+
+
+async def view_checks(page, snap, errors):
+    """おへやの 見え方（2026-12-03 オーナーの 声）：ズームは ぜんたい → 中 → ちかく の 3だんかいで「中」が はじめ（前の 形の おぼえは 読まない）、
+    回転ボタン（左・右に 90° ずつ。かべは 奥の 2まい・うちのこと 家具は 同じ マス・4回で もとに もどる・おせわの とちゅうは まわさない・
+    まどが 見えない 向きでは まどの 外を 見に 行かない）"""
+    bad = []
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
+    keep = await page.evaluate("() => ({ z: localStorage.getItem('uchinoko-biyori:room-zoom'), r: Room.r, mid: Room.mid, zz: Room.z })")
+    # 前の 形（数だけ）の おぼえ → 読まずに「中」から
+    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
+    has_mid = st['m'] is not None
+    if not st['mid'] or st['st'] != (1 if has_mid else 0):
+        bad.append(f'はじめが 中で ない：{st}')
+    if has_mid and not (st['k'] > st['kf'] + .05 and st['k'] < .95 and st['top'] >= 0 and st['bot'] <= st['H']):
+        bad.append(f'中の 大きさ：{st}')
+    await snap('view_mid')
+    seq = []
+    for _ in range(3 if has_mid else 2):
+        await page.click('#zoomBtn'); await page.wait_for_timeout(500)
+        seq.append(await page.evaluate("() => [Room.stageOf(), localStorage.getItem('uchinoko-biyori:room-zoom'), document.querySelector('#zoomBtn').getAttribute('aria-label'), document.querySelector('#zoomBtn').getAttribute('aria-pressed')]"))
+    want = [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']]
+    if seq != want:
+        bad.append(f'虫めがねの 順：{seq}')
+    re = await page.evaluate("() => { Room.loadZoom(); return [Room.mid, Room.z]; }")
+    if re != ([True, 0] if has_mid else [False, 0]):
+        bad.append(f'おぼえた ズーム：{re}')
+    # 回転
+    info = """() => { const s = stage.getBoundingClientRect(), p = Pet.el.getBoundingClientRect(), c = Room.cell(Pet.x, Pet.y), n = Room.n, b = Room.pt(1, n - 1.5),
+      bowl = world.querySelector('.bowl'), vis = ['wallL','wallR','wallC','wallD'].filter(id => !document.getElementById(id).hidden),
+      cls = ['wallL','wallR','wallC','wallD'].map(id => { const e = document.getElementById(id); return e.classList.contains('wl') ? 'L' : e.classList.contains('wr') ? 'R' : '-'; }).join('');
+      return { r: Room.r, vis, cls, u: +c.u.toFixed(2), v: +c.v.toFixed(2), x: +Pet.x.toFixed(2), y: +Pet.y.toFixed(2), saved: localStorage.getItem('uchinoko-biyori:room-rot'),
+        inside: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1,
+        bowl: Math.abs(parseFloat(bowl.style.left) - b.x) < .01 && Math.abs(parseFloat(bowl.style.top) - b.y) < .01 && Math.abs(BOWL.x - b.x) < .01,
+        rot: getComputedStyle(world).getPropertyValue('--rot').trim(), win: IDLE.find(i => i.id === 'win').w({ tod:'day' }) }; }"""
+    await page.evaluate("() => { Pet.x = Room.pt(1.5, 2.5).x; Pet.y = Room.pt(1.5, 2.5).y; Pet.apply(); }")
+    a0 = await page.evaluate(info)
+    CLS = ['LR--', '-LR-', '--LR', 'R--L']
+    seen = [a0]
+    for i in range(4):
+        await page.click('#rotL'); await page.wait_for_timeout(450)
+        a = await page.evaluate(info); seen.append(a)
+        if i in (0, 1):
+            await snap(f'view_rot{a["r"]}')
+    for a in seen:
+        r = a['r']
+        if not (a['cls'] == CLS[r] and len(a['vis']) == 2 and a['u'] == 1.5 and a['v'] == 2.5 and a['inside'] and a['bowl'] and a['rot'] == str(r) and (a['win'] > 0) == (r in (0, 3))):
+            bad.append(f'回転 {r}：{a}')
+    if [a['r'] for a in seen] != [(a0['r'] + i) % 4 for i in range(5)] or seen[4]['x'] != a0['x'] or seen[4]['y'] != a0['y'] or seen[1]['saved'] != str(seen[1]['r']):
+        bad.append(f'回転の 順：{[(a["r"], a["x"], a["y"], a["saved"]) for a in seen]}')
+    await page.click('#rotR'); await page.wait_for_timeout(450)
+    r1 = await page.evaluate('() => Room.r')
+    await page.evaluate('() => { Pet.busy = true; }')
+    await page.click('#rotL'); await page.wait_for_timeout(450)
+    r2 = await page.evaluate('() => { Pet.busy = false; return Room.r; }')
+    await page.click('#rotL'); await page.wait_for_timeout(450)
+    r3 = await page.evaluate('() => Room.r')
+    if not (r1 == (a0['r'] + 3) % 4 and r2 == r1 and r3 == a0['r']):
+        bad.append(f'右まわり・おせわの とちゅう：{r1} {r2} {r3}')
+    # あるいている とちゅうに まわす → その場で とまって すわる
+    walk = await page.evaluate("async () => { Pet.el.style.transition = ''; const p = Room.pt(Room.n - 1, 1); Pet.moveTo(p.x, p.y, .6, 'stand'); await new Promise(r => setTimeout(r, 300)); Room.turn(1); await new Promise(r => setTimeout(r, 600)); const c = Room.cell(Pet.x, Pet.y); const o = { pose: Pet.pose, u: c.u, v: c.v, r: Room.r }; Room.turn(-1); await new Promise(r => setTimeout(r, 500)); return o; }")
+    if not (walk['pose'] == 'sit' and abs(walk['u'] - (await page.evaluate('() => Room.n')) + 1) < .01 and abs(walk['v'] - 1) < .01):
+        bad.append(f'あるいている とちゅうの 回転：{walk}')
+    # ボタン：さわれる 大きさ・かさならない・おへやの 中
+    btn = await page.evaluate("""() => { const s = stage.getBoundingClientRect(), q = id => document.getElementById(id).getBoundingClientRect(), a = q('rotL'), b = q('rotR'), z = q('zoomBtn');
+      return { size: [a.width, a.height, b.width, b.height], gap: b.left - a.right, zgap: z.left - b.right, inside: a.left >= s.left && b.right <= s.right && a.bottom <= s.bottom && b.bottom <= s.bottom,
+        labels: [document.getElementById('rotL').getAttribute('aria-label'), document.getElementById('rotR').getAttribute('aria-label')] }; }""")
+    if not (min(btn['size']) >= 44 and btn['gap'] >= 4 and btn['zgap'] >= 8 and btn['inside'] and btn['labels'] == ['おへやを 左に まわす', 'おへやを 右に まわす']):
+        bad.append(f'回転ボタン：{btn}')
+    print('おへやの 見え方：中', st['m'] and round(st['m'], 3), 'k', round(st['k'], 3), '／ 虫めがね', [x[0] for x in seq], '／ 回転', [a['cls'] for a in seen], '／ ボタン', btn['size'])
+    await page.evaluate("""k => { if (k.z == null) { Room.mid = true; Room.z = 0; } else { localStorage.setItem('uchinoko-biyori:room-zoom', k.z); Room.loadZoom(); }
+      Room.mid = k.mid; Room.z = k.zz; Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }""", keep)
+    if bad:
+        errors.append('おへやの 見え方（ズーム・回転）が ちがいます：' + ' / '.join(bad))
 
 
 async def stage3_checks(page, snap, errors):

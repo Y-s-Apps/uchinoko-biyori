@@ -466,7 +466,7 @@ function applyRoom(){
   if (!S) return;
   const R = S.room;
   const W = findDecor('wall', R.wall), F = findDecor('floor', R.floor), G = findDecor('rug', R.rug), B = findDecor('bed', R.bed), V = findDecor('view', R.view);
-  $('#wallL').style.background = $('#wallR').style.background = wallBg(W);
+  world.querySelectorAll('.wall').forEach(el => { el.style.background = wallBg(W); });
   $('#floor').style.background = floorBg(F);
   stage.style.setProperty('--slab', mix(F.c2, '#6A4A34', .28));   /* ゆかの あつみの 色（ゆかより 少し こく） */
   const rug = $('.rug');
@@ -491,11 +491,11 @@ function floorItem(it){
   } catch(e){}
 }
 function renderSeason(){
-  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather'), gl1 = $('#evGl1'), gl2 = $('#evGl2');
+  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather');
   const ev = S && S.room.season ? activeEvent() : null;
   const sd = ev ? SEASON_DECOR[ev.decor] : null;
   /* ガーランドは かべ 2まいに 1本ずつ、置きものは ゆかの 上（場所は Room.place） */
-  gl1.innerHTML = gl2.innerHTML = sd && sd.g ? garland(sd.g[0], sd.g[1]) : '';
+  { const g = sd && sd.g ? garland(sd.g[0], sd.g[1]) : ''; world.querySelectorAll('.wall .gl').forEach(el => { el.innerHTML = g; }); }
   box.innerHTML = sd ? `<div class="evitem">${sd.item}</div>` : '';
   hang.innerHTML = sd && sd.hang ? sd.hang : (ev && ev.decor === 'tsuyu' ? SEASON_DECOR.tsuyu.item : '');
   if (ev && ev.decor === 'tsuyu'){ box.querySelector('.evitem') && box.querySelector('.evitem').remove(); }

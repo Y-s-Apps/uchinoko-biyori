@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hjDcPWrlpatESCugGS9bcWvfc6HvzHnB9bnYji10Gh4=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VCgMIizjVjpHb6NPEiS3Lf4jp7Qq4DCwdzs9nDzhQHA=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -149,11 +149,18 @@ button{font:inherit;color:inherit}
 @keyframes sway{50%{transform:rotate(6deg)}}
 /* かべ：上の ふちは 白い あつみ、外がわの はしも。下の 白い 帯は はばき。左の かべは 少し くらく（かげ） */
 .wall{position:absolute;top:calc(46% - var(--wh));width:calc(50% + .5px);height:var(--wh);box-sizing:border-box;border-top:7px solid #FFFFFF;background:radial-gradient(var(--dot) 2px,transparent 2.6px) 0 0/22px 22px,var(--wall);transition:background-color 1s}
+.wall[hidden]{display:none}
 .wall.wl{left:0;transform-origin:100% 100%;transform:skewY(-26.565deg);border-left:7px solid #F1EBE2}
 .wall.wr{left:calc(50% - .5px);transform-origin:0 100%;transform:skewY(26.565deg);border-right:7px solid #F1EBE2}
 .wall::before{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;background:#FFFFFF;opacity:.8;z-index:1}
 .wall.wl::after{content:"";position:absolute;inset:0;background:rgba(40,30,60,.07);pointer-events:none}
-.floor{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(45deg);background:repeating-linear-gradient(90deg,rgba(120,80,40,.10) 0 2px,transparent 2px 64px),linear-gradient(var(--floor1),var(--floor2))}
+.floor{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(calc(45deg - var(--rot,0) * 90deg));background:repeating-linear-gradient(90deg,rgba(120,80,40,.10) 0 2px,transparent 2px 64px),linear-gradient(var(--floor1),var(--floor2))}
+/* 回転（2026-12-03）：ゆかの もようは おへやと いっしょに まわる（--rot＝Room.r）。まわす ときは おへやを いちど ふわっと けして 入れかえる（Room.turn） */
+.world.turning{animation:roomTurn .3s ease}
+@keyframes roomTurn{0%,100%{opacity:1}42%,58%{opacity:0}}
+/* ドア（#wallC）・たな（#wallD）：まわした ときに 見える かべの かざり */
+.door{position:absolute;z-index:2;left:60%;bottom:0;width:calc(var(--cw) * .8);margin-left:calc(var(--cw) * -.4);display:block}
+.shelf{position:absolute;z-index:1;left:42%;bottom:calc(var(--cw) * .95);width:calc(var(--cw) * 1.1);margin-left:calc(var(--cw) * -.55);display:block;filter:drop-shadow(0 3px 0 rgba(0,0,0,.06))}
 /* ゆかの あつみ（手前の 2つの ふち）と、下に おちる かげ */
 .slab{position:absolute;top:71%;width:calc(50% + .5px);height:calc(var(--cw) * .13);background:var(--slab,#C9AE8B)}
 .slab.sl{left:0;transform-origin:0 0;transform:skewY(26.565deg)}
@@ -674,7 +681,12 @@ button{font:inherit;color:inherit}
 @keyframes bob{to{margin-top:-6px}}
 .toast{position:absolute;left:50%;top:12px;z-index:500;opacity:0;width:max-content;max-width:86%;box-sizing:border-box;transform:translate(-50%,-160%);background:#FFFFFF;color:#3A3147;font-weight:700;font-size:13px;padding:8px 14px;border-radius:999px;box-shadow:0 4px 0 rgba(58,49,71,.12);transition:transform .35s cubic-bezier(.3,1.4,.5,1);text-align:center;white-space:pre-line}
 .toast.show{transform:translate(-50%,0);opacity:1}
-.hint{position:absolute;left:50%;bottom:10px;z-index:450;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#3A3147;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+.hint{position:absolute;left:50%;bottom:62px;z-index:450;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#3A3147;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+/* おへやを まわす ボタン（左下に 2つ。2026-12-03） */
+.rotbtn{position:absolute;left:10px;bottom:10px;z-index:460;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer}
+.rotbtn[hidden]{display:none}
+.rotbtn svg{width:22px;height:22px}
+#rotR{left:62px}
 /* ぜんたい ⇔ ちかく の ボタン（ななめの おへや。2本の 指で ひろげる・つまむ でも） */
 .zoombtn{position:absolute;right:10px;bottom:10px;z-index:460;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer}
 .zoombtn[hidden]{display:none}
@@ -1255,7 +1267,8 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
 
   <section class="stage" id="stage" data-tod="day" aria-label="おへや">
     <!-- ななめの おへや（2026-12-03）：#world＝ましかくの わく（はば N マス。Room.layout が 大きさを、Room.camera が 場所と ズームを 決める）。
-         かべ 2まい（skewY）・ゆか（ひし形）・家具・うちのこは この 中に % で おく。かべの 上の もの（まど・とけい・写真立て・かざり）は かべの 中 -->
+         かべ 2まい（skewY）・ゆか（ひし形）・家具・うちのこは この 中に % で おく。かべの 上の もの（まど・とけい・写真立て・かざり）は かべの 中。
+         かべは 4まい（まど #wallL・とけい #wallR・ドア #wallC・たな #wallD）。見えるのは 奥の 2まい＝Room.walls が まわした 向きに 合わせて wl・wr を つけ、のこりは かくす（2026-12-03 回転） -->
     <div class="world" id="world">
       <div class="gshadow" aria-hidden="true"></div>
       <div class="slab sl" aria-hidden="true"></div><div class="slab sr" aria-hidden="true"></div>
@@ -1270,6 +1283,30 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
         <div class="gl" id="evGl2" aria-hidden="true"></div>
         <div class="clock" aria-hidden="true"><i class="h" id="clockH"></i><i class="m" id="clockM"></i></div>
         <div class="frame" id="frame" hidden><img id="frameImg" alt="モデルになった写真"></div>
+      </div>
+      <div class="wall" id="wallC" hidden>
+        <div class="tint"></div>
+        <div class="gl" aria-hidden="true"></div>
+        <svg class="door" viewBox="0 0 80 150" aria-hidden="true">
+          <path d="M3 150V22A19 19 0 0 1 22 3h36a19 19 0 0 1 19 19v128z" fill="#FFFFFF"/>
+          <path d="M10 150V24a14 14 0 0 1 14-14h32a14 14 0 0 1 14 14v126z" fill="#E7C49A" stroke="#B48A58" stroke-width="2.4" stroke-linejoin="round"/>
+          <rect x="20" y="24" width="40" height="42" rx="7" fill="#F2DBB9"/>
+          <rect x="20" y="88" width="40" height="46" rx="7" fill="#F2DBB9"/>
+          <circle cx="59" cy="77" r="4.6" fill="#F2B544" stroke="#B5802A" stroke-width="2"/>
+        </svg>
+      </div>
+      <div class="wall" id="wallD" hidden>
+        <div class="tint"></div>
+        <div class="gl" aria-hidden="true"></div>
+        <svg class="shelf" viewBox="0 0 120 72" aria-hidden="true">
+          <rect x="16" y="20" width="11" height="32" rx="2" fill="#EC6C8A" stroke="#B93B5E" stroke-width="2"/>
+          <rect x="28" y="14" width="10" height="38" rx="2" fill="#6FABE3" stroke="#3F78AE" stroke-width="2"/>
+          <rect x="39" y="24" width="12" height="28" rx="2" fill="#EFB443" stroke="#B5802A" stroke-width="2"/>
+          <path d="M84 30c-9-3-12-12-8-20 8 2 12 10 8 20zM84 30c2-11 9-17 18-16-1 9-8 16-18 16z" fill="#7CC28F" stroke="#3F8A57" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M72 30h24l-3 22H75z" fill="#E08D6D" stroke="#B46B50" stroke-width="2.2" stroke-linejoin="round"/>
+          <rect x="6" y="52" width="108" height="8" rx="3" fill="#FFFFFF" stroke="#C9B8A6" stroke-width="2"/>
+          <path d="M22 60v8M98 60v8" stroke="#C9B8A6" stroke-width="4" stroke-linecap="round"/>
+        </svg>
       </div>
       <div class="floor" id="floor"></div>
       <div class="rug"></div>
@@ -1307,6 +1344,8 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
     <div class="toast" id="toast" role="status"></div>
     <div class="hint" id="hint" hidden>なでなでしてみてね</div>
     <div class="zoomhint" id="zoomHint" hidden>ここを おすと ちかくで 見られるよ</div>
+    <button class="rotbtn" id="rotL" type="button" aria-label="おへやを 左に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9.5A7.5 7.5 0 1 1 5 14"/><path d="M4.5 4.5v5.2h5.2"/></svg></button>
+    <button class="rotbtn" id="rotR" type="button" aria-label="おへやを 右に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 9.5A7.5 7.5 0 1 0 19 14"/><path d="M19.5 4.5v5.2h-5.2"/></svg></button>
     <button class="zoombtn" id="zoomBtn" type="button" aria-pressed="false" aria-label="ちかくで 見る" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/><path class="zb-plus" d="M10.5 7.5v6"/></svg></button>
   </section>
 
@@ -3716,20 +3755,32 @@ const Persist = {
    u は 右の かべに そって 手前へ、v は 左の かべに そって 手前へ。画面では #world（ましかくの わく）の %：x = 50 + 50(u−v)/N、y = 46 + 25(u+v)/N。
    うちのこの 場所 Pet.x・Pet.y、家具の 場所は この %（よこ・たて とも わくの はばの %＝同じ 長さ）。
    カメラ：z＝0 は おへや ぜんたい、1 は ちかく（うちのこが 前と 同じ 大きさ）。ちかくでは うちのこを おいかける。見た目だけ（ルール・セーブに さわらない）。
-   ズームは 端末に おぼえる（ZOOM_KEY。うちのこ日和の キー。消す 処理は 書かない） */
+   だんかいは 3つ：ぜんたい・中（おへやの 高さが わくに おさまる 大きさ＝はじめの 見え方。Room.midZ）・ちかく。
+   回転（Room.r＝0〜3。左に 90° ずつ）：マス (u, v) は おへやの 場所の まま、見た目の マス (a, b) に なおして から % に（Room.view）。かべは 4まいの うち 奥の 2まい。
+   ズームと 向きは 端末に おぼえる（ZOOM_KEY・ROT_KEY。うちのこ日和の キー。消す 処理は 書かない） */
 const stage = $('#stage'), world = $('#world');
 const ROOM_SIZES = [[1, 5], [12, 6], [30, 7], [55, 8]];   /* [なかよしLv, マスの 数] */
-const ZOOM_KEY = 'uchinoko-biyori:room-zoom';
+const ZOOM_KEY = 'uchinoko-biyori:room-zoom';   /* 'm'＝中／'z0.00'〜'z1.00'。数だけの 前の 形は 読まない（はじめの 見え方＝中 から） */
+const ROT_KEY = 'uchinoko-biyori:room-rot';     /* おへやの 向き 0〜3 */
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 };   /* まどの 下・まんなか（Room.layout が 入れなおす） */
 const Room = {
-  n:5, cw:0, z:0, k:1, tx:0, pinching:false, ro:null,
+  n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null,
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
   sizeFor(lv){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return n; },
+  /* おへやの マス (u, v) → 見た目の マス (a, b)＝いまの 向きで 奥の かどから 右の かべぞい・左の かべぞい */
+  view(u, v){ const n = this.n, r = this.r; return r === 1 ? [v, n - u] : r === 2 ? [n - u, n - v] : r === 3 ? [n - v, u] : [u, v]; },
   /* マス (u, v) → わくの % */
-  pt(u, v){ return { x:50 + 50 * (u - v) / this.n, y:this.Y0 + 25 * (u + v) / this.n }; },
+  pt(u, v){ const p = this.view(u, v); return { x:50 + 50 * (p[0] - p[1]) / this.n, y:this.Y0 + 25 * (p[0] + p[1]) / this.n }; },
+  /* わくの % → マス（pt の ぎゃく） */
+  cell(x, y){
+    const n = this.n, r = this.r, s = (y - this.Y0) * n / 25, d = (x - 50) * n / 50, a = (s + d) / 2, b = (s - d) / 2;
+    return r === 1 ? { u:n - b, v:a } : r === 2 ? { u:n - a, v:n - b } : r === 3 ? { u:b, v:n - a } : { u:a, v:b };
+  },
+  /* まどの ある かべが 奥に 見えて いるか（まどの 外を 見る しぐさは その ときだけ） */
+  winSeen(){ return this.r === 0 || this.r === 3; },
   /* 前の おへやの 長さ（うちのこの はば＝46 だった ころの 数）と いまの % を かえる。うごきの 速さ・近さの しきいを 前と 同じに する ため */
   len(old){ return old * this.PET * 100 / (46 * this.n); },
   old(d){ return d * 46 * this.n / (this.PET * 100); },
@@ -3755,12 +3806,50 @@ const Room = {
     const D = n * this.cw;
     world.style.width = world.style.height = D.toFixed(2) + 'px';
     world.style.setProperty('--cw', this.cw.toFixed(3) + 'px');
+    this.walls();
+    this.spots();
+    this.place();
+    this.camera(0);
+    return true;
+  },
+  /* うちのこが 行く 場所（おへやの 向きで かわる）。まんなか OUTFIT_SPOT は 見た目の まんなかの 少し 手前（向きに よらない） */
+  spots(){
+    const n = this.n;
     Object.assign(BOWL, this.pt(1, n - 1.5));
     Object.assign(BED, this.pt(n - 1.5, 1.1));
     Object.assign(WIN, this.pt(.85, n / 2));
-    Object.assign(OUTFIT_SPOT, this.pt(n / 2 + .3, n / 2 + .3));
-    this.place();
-    this.camera(0);
+    OUTFIT_SPOT.x = 50; OUTFIT_SPOT.y = this.Y0 + 25 + 15 / n;
+  },
+  /* かべ 4まい（0＝まど u=0・1＝とけい v=0・2＝ドア u=N・3＝たな v=N）の うち、奥に 見える 2まいに wl（左）・wr（右）。ゆかの もようも まわす */
+  walls(){
+    ['#wallL', '#wallR', '#wallC', '#wallD'].forEach((sel, i) => {
+      const el = $(sel), l = i === this.r, r = i === (this.r + 1) % 4;
+      el.classList.toggle('wl', l); el.classList.toggle('wr', r); el.hidden = !l && !r;
+    });
+    world.style.setProperty('--rot', String(this.r));
+    $('#rotL').hidden = $('#rotR').hidden = false;
+  },
+  /* おへやを 90° まわす（d＝+1：左へ・−1：右へ。見た目だけ）。おせわの とちゅう・なでている あいだは まわさない。
+     おへやを いちど ふわっと けして（.turning）、見えない あいだに 入れかえる。うちのこは 同じ マスに いる */
+  turn(d){
+    if (!this.cw || this.turnT || Pet.busy || dragging) return false;
+    const go = () => {
+      this.turnT = null;
+      if (Pet.busy) return;
+      const c = this.cell(Pet.x, Pet.y), n = this.n;
+      this.r = (this.r + (d > 0 ? 1 : 3)) % 4;
+      try { localStorage.setItem(ROT_KEY, String(this.r)); } catch(e){}
+      /* あるいている とちゅうなら その場で とまる（moveTo の つづきを やめる）。うしろすがた（まどの 外を 見る）も すわりなおす */
+      Pet.tok++; Pet.el.style.transition = '';
+      if (!Pet.sleeping && (Pet.pose === 'walk' || (POSE[Pet.pose] && POSE[Pet.pose].back))) Pet.setPose('sit', true);
+      this.walls(); this.spots(); this.place();
+      const p = this.pt(clamp(c.u, .35, n - .35), clamp(c.v, .35, n - .35));
+      Pet.x = p.x; Pet.y = p.y; Pet.apply();
+    };
+    if (calmMotion()){ go(); return true; }
+    world.classList.remove('turning'); void world.offsetWidth; world.classList.add('turning');
+    this.turnT = setTimeout(go, 140);
+    setTimeout(() => world.classList.remove('turning'), 320);
     return true;
   },
   place(){
@@ -3788,11 +3877,23 @@ const Room = {
     const b = this.bounds();
     return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - 20) / (b.y1 - b.y0));
   },
+  /* 「中」の ズーム（0〜1）＝はじめの 見え方：ぜんたいから ちかくへ .36 だけ よった 大きさ（2026-12-03 オーナーの 声「中を もう少し 引きに」。前は .5）。
+     おへやの 高さ（かべの 上から ゆかの 手前の かどまで）が わくから はみださない ように、高さが おさまる 大きさの 9わりまで。
+     ぜんたいと ほとんど 同じに なる とき（ひくい わく）は null＝だんかいは 2つ（ぜんたい・ちかく） */
+  midZ(){
+    const b = this.bounds(), kf = this.fitK();
+    if (kf > .94) return null;
+    const kh = Math.min(1, (stage.clientHeight - 20) / (b.y1 - b.y0)) * .9;
+    const z = Math.min(.36, (kh - kf) / (1 - kf));
+    return z * (1 - kf) < .06 ? null : z;
+  },
+  /* いまの ズーム（0〜1）。mid＝「中」を えらんでいる あいだは、わくの 大きさ・おへやの ひろさが かわっても「中」の まま */
+  zv(){ if (this.mid){ const m = this.midZ(); return m == null ? 0 : m; } return clamp(this.z, 0, 1); },
   /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
   camera(ms, ease){
     if (!this.cw) return;
     const W = stage.clientWidth, H = stage.clientHeight, b = this.bounds(), kf = this.fitK();
-    const k = kf + (1 - kf) * clamp(this.z, 0, 1), D = this.n * this.cw, m = 8;
+    const z = this.zv(), k = kf + (1 - kf) * z, D = this.n * this.cw, m = 8;
     const px = Pet.x / 100 * D, py = Pet.y / 100 * D - .5 * this.cw;
     const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
     const tx = bw + m * 2 <= W ? (W - bw) / 2 - b.x0 * k : clamp(W / 2 - px * k, W - m - b.x1 * k, m - b.x0 * k);
@@ -3801,20 +3902,30 @@ const Room = {
     world.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
     this.k = k; this.tx = tx;
     stage.style.setProperty('--ik', (1 / k).toFixed(4));
-    const btn = $('#zoomBtn'), near = this.z > .75;
+    const btn = $('#zoomBtn'), st = this.stageOf();
     btn.hidden = kf > .98;
-    btn.setAttribute('aria-pressed', String(near));
-    btn.setAttribute('aria-label', near ? 'おへや ぜんたいを 見る' : this.z > .25 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
+    btn.setAttribute('aria-pressed', String(st === 2));
+    btn.setAttribute('aria-label', st === 2 ? 'おへや ぜんたいを 見る' : st === 1 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
   },
-  /* 虫めがねの つぎの だんかい：ぜんたい →（ひろい おへやは まんなか →）ちかく → ぜんたい */
-  nextZoom(){ return this.z > .75 ? 0 : this.z > .25 || this.fitK() >= .5 ? 1 : .5; },
+  /* いまの だんかい：0＝ぜんたい・1＝中・2＝ちかく（指で ひろげた とちゅうの 大きさは いちばん 近い だんかい） */
+  stageOf(){
+    const z = this.zv(), m = this.midZ();
+    if (m == null) return z > .5 ? 2 : 0;
+    return z > (m + 1) / 2 ? 2 : z > m / 2 ? 1 : 0;
+  },
+  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい（「中」が ない ときは ぜんたい ⇔ ちかく） */
+  stepZoom(){
+    const st = this.stageOf(), m = this.midZ();
+    if (st === 0 && m != null) this.setZoom(m, null, true);
+    else this.setZoom(st === 2 ? 0 : 1);
+  },
   /* いま 画面に 出ている 倍率（カメラが うごいている とちゅうでも） */
   scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },
-  setZoom(z, ms){
-    this.z = clamp(z, 0, 1);
+  setZoom(z, ms, mid){
+    this.z = clamp(z, 0, 1); this.mid = !!mid;
     this.camera(ms == null ? 360 : ms, 'cubic-bezier(.3,.8,.3,1)');
   },
-  saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.z.toFixed(2)); } catch(e){} this.hintOff(); },
+  saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.mid ? 'm' : 'z' + this.z.toFixed(2)); } catch(e){} this.hintOff(); },
   /* 虫めがねの ひとこと：ななめの おへやに なって はじめて ひらいた ときに 1回だけ（ズームを つかったら もう 出さない） */
   hint(){
     let seen = true;
@@ -3827,8 +3938,15 @@ const Room = {
     clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hintOff(), 7000);
   },
   hintOff(){ clearTimeout(this.hintT); $('#zoomHint').hidden = true; },
+  /* 端末に おぼえた ズームと 向き。ズームが ない・前の 形（数だけ）なら「中」から */
   loadZoom(){
-    try { const v = localStorage.getItem(ZOOM_KEY), z = v == null ? NaN : parseFloat(v); if (z >= 0 && z <= 1) this.z = z; } catch(e){}
+    this.mid = true; this.z = 0;
+    try {
+      const v = localStorage.getItem(ZOOM_KEY), z = typeof v === 'string' && v.charAt(0) === 'z' ? parseFloat(v.slice(1)) : NaN;
+      if (z >= 0 && z <= 1){ this.z = z; this.mid = false; }
+      const r = localStorage.getItem(ROT_KEY);
+      this.r = r === '1' ? 1 : r === '2' ? 2 : r === '3' ? 3 : 0;
+    } catch(e){}
   },
 };
 /* 画面の 点 → #world の 中の px（ズームで わった もの）。fx・おやつ・ハートは #world の 中に おく＝ズームと いっしょに 大きさが かわる */
@@ -4177,6 +4295,7 @@ function idleTick(delay){
    うごく 多さは「おちつき」（2026-11-26 オーナー）：あるく（行き先も）・しぐさ は それぞれ 3回に 1回 くらい。体勢が かわるのは 15〜20秒に 1回 くらい。
    行き先：ベッドで ふせる、ごはん皿の 前で すわる、まどの 下で たつ、ラグの まんなかで ごろん（ねこは 多め）、ゆかの においを かぐ */
 const SIT_POSES = ['sit','stand'];
+function bowlSide(){ return BOWL.x <= 50 ? 1 : -1; }
 const IDLE = [
   { id:'walk',  w:() => 20, run:() => { const p = Room.rand(Math.random(), Math.random()); return Pet.moveTo(p.x, p.y, .7 + Math.random() * .4, Math.random() < .5 ? 'sit' : 'stand'); } },
   { id:'sit',   w:c => c.pose === 'stand' ? 24 : c.pose === 'sit' ? 0 : POSE[c.pose] && POSE[c.pose].back ? 14 : 30, run:() => Pet.setPose('sit', true) },
@@ -4184,8 +4303,9 @@ const IDLE = [
   { id:'hop',   w:c => c.mood > 60 && SIT_POSES.indexOf(c.pose) >= 0 ? 6 : 0, run:() => { Pet.jump(); Pet.flash('happy', 1000); Pet.wag(1200); } },
   { id:'chat',  w:c => c.chat ? 14 : 0, run:() => { lastChat = now(); Pet.say(ambientLine()); } },
   /* おなかが すいたら ごはん皿の 前へ 行って すわって まわりを 見る */
-  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
-    run:async () => { await Pet.moveTo(BOWL.x + Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
+  /* お皿の よこ（おへやの まんなかの がわ＝まわした 向きで 左右が かわる。bowlSide） */
+  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - bowlSide() * Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
+    run:async () => { await Pet.moveTo(BOWL.x + bowlSide() * Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
   /* ベッドで ふせる（夕方・夜・おなか いっぱいは 多め） */
   { id:'bed',   w:c => c.pose === 'down' ? 0 : (c.tod === 'evening' || c.tod === 'night' || c.full > 85) ? 8 : 4,
     run:() => Pet.moveTo(BED.x, BED.y - Room.len(.5), .8, 'down') },
@@ -4193,7 +4313,7 @@ const IDLE = [
   { id:'lie',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.setPose('down', true) },
   { id:'beg',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.poseFor('beg', 2400) },
   /* まどの 下で 外を 見る（だんかい 4）：うしろを むいて すわり、見あげて 耳ぴく・きょろきょろ。ときどき ふりかえって「なあに？」 */
-  { id:'win',   w:c => c.tod === 'night' ? 2 : 5, run:async () => {
+  { id:'win',   w:c => !Room.winSeen() ? 0 : c.tod === 'night' ? 2 : 5, run:async () => {
       const at = p => !Pet.busy && !Pet.sleeping && Pet.pose === p;
       await Pet.moveTo(WIN.x, WIN.y, .8, 'bsit');
       if (!at('bsit')) return; await sleep(600);
@@ -4221,7 +4341,7 @@ const IDLE = [
   /* 季節（だんかい 3。もようがえの 季節の かざりつけが「あり」の とき）：雪・花びらの 日は 上を 見あげて ぴょん（つかまえる）、
      つゆの 雨の 日は まどの 下で ふせて 外を 気に する */
   /* だんかい 4：雪・花びら・おちば（もみじがり）は まどの 下へ 行って うしろを むいて 見あげて ぴょん、雨は うしろを むいて ふせて ながめる（雪・雨は まどの 中に ふる） */
-  { id:'catch', w:c => (c.weather === 'snow' || c.weather === 'petals' || c.weather === 'leaves') && !calmMotion() ? 8 : 0,
+  { id:'catch', w:c => (c.weather === 'snow' || c.weather === 'petals' || c.weather === 'leaves') && !calmMotion() && Room.winSeen() ? 8 : 0,
     run:async () => {
       const at = p => !Pet.busy && !Pet.sleeping && Pet.pose === p;
       await Pet.moveTo(WIN.x, WIN.y, .9, 'bsit');
@@ -4232,7 +4352,7 @@ const IDLE = [
       if (now() - lastChat > 30000){ lastChat = now(); const w = weatherOf(); Pet.say(w === 'petals' ? 'はなびらだ！' : w === 'leaves' ? 'はっぱだ！' : 'ゆきだ！', 1600); }
       await sleep(700); if (at('bup')) Pet.jump();
     } },
-  { id:'rainwin', w:c => c.weather === 'rain' && c.pose !== 'bdown' ? 7 : 0,
+  { id:'rainwin', w:c => c.weather === 'rain' && c.pose !== 'bdown' && Room.winSeen() ? 7 : 0,
     run:async () => {
       const at = () => !Pet.busy && !Pet.sleeping && Pet.pose === 'bdown';
       await Pet.moveTo(WIN.x + Room.len(2), WIN.y + Room.len(1), .8, 'bdown');
@@ -4686,7 +4806,9 @@ Pet.el.addEventListener('pointerup', endDrag);
 Pet.el.addEventListener('pointercancel', () => { drag = null; dragging = false; Pet.lean(null); });
 /* ズーム：右下の ボタン（ぜんたい ⇔ ちかく）、2本の 指で ひろげる・つまむ、パソコンは Ctrl＋ホイール（トラックパッドの ピンチ）。
    2本目の 指が ついたら なでるのを やめる。ゆびを はなしたら 端末に おぼえる */
-$('#zoomBtn').addEventListener('click', () => { Room.setZoom(Room.nextZoom()); Room.saveZoom(); });
+$('#zoomBtn').addEventListener('click', () => { Room.stepZoom(); Room.saveZoom(); });
+$('#rotL').addEventListener('click', () => Room.turn(1));
+$('#rotR').addEventListener('click', () => Room.turn(-1));
 {
   let pinch = null;
   const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -5051,7 +5173,8 @@ const Game = {
     /* あるいている とちゅうでも まんなかへ すぐ（moveTo の ゆっくりした left・top の transition を けす。のこると すわった まま すべる＝診断 C5-1） */
     Pet.tok++; Pet.el.style.transition = '';
     Room.loadZoom();
-    Room.setLevel(levelInfo(S.stats.love).lv);   /* おへやの ひろさは なかよしLv から */
+    /* おへやの ひろさは なかよしLv から。ひろさが 同じでも、おぼえた 向き・ズームに 合わせて ならべなおす */
+    if (!Room.setLevel(levelInfo(S.stats.love).lv)) Room.layout();
     Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.mount();
     renderStats();
     updateClock();
@@ -5576,7 +5699,7 @@ function applyRoom(){
   if (!S) return;
   const R = S.room;
   const W = findDecor('wall', R.wall), F = findDecor('floor', R.floor), G = findDecor('rug', R.rug), B = findDecor('bed', R.bed), V = findDecor('view', R.view);
-  $('#wallL').style.background = $('#wallR').style.background = wallBg(W);
+  world.querySelectorAll('.wall').forEach(el => { el.style.background = wallBg(W); });
   $('#floor').style.background = floorBg(F);
   stage.style.setProperty('--slab', mix(F.c2, '#6A4A34', .28));   /* ゆかの あつみの 色（ゆかより 少し こく） */
   const rug = $('.rug');
@@ -5601,11 +5724,11 @@ function floorItem(it){
   } catch(e){}
 }
 function renderSeason(){
-  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather'), gl1 = $('#evGl1'), gl2 = $('#evGl2');
+  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather');
   const ev = S && S.room.season ? activeEvent() : null;
   const sd = ev ? SEASON_DECOR[ev.decor] : null;
   /* ガーランドは かべ 2まいに 1本ずつ、置きものは ゆかの 上（場所は Room.place） */
-  gl1.innerHTML = gl2.innerHTML = sd && sd.g ? garland(sd.g[0], sd.g[1]) : '';
+  { const g = sd && sd.g ? garland(sd.g[0], sd.g[1]) : ''; world.querySelectorAll('.wall .gl').forEach(el => { el.innerHTML = g; }); }
   box.innerHTML = sd ? `<div class="evitem">${sd.item}</div>` : '';
   hang.innerHTML = sd && sd.hang ? sd.hang : (ev && ev.decor === 'tsuyu' ? SEASON_DECOR.tsuyu.item : '');
   if (ev && ev.decor === 'tsuyu'){ box.querySelector('.evitem') && box.querySelector('.evitem').remove(); }
