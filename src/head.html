@@ -668,7 +668,7 @@ button{font:inherit;color:inherit}
 .zoomhint{position:absolute;right:10px;bottom:66px;z-index:460;background:rgba(255,255,255,.94);color:#3A3147;font-size:12px;font-weight:700;padding:6px 12px;border-radius:14px;white-space:nowrap;pointer-events:none;box-shadow:0 3px 0 rgba(58,49,71,.12);animation:fadein .3s ease}
 .zoomhint::after{content:"";position:absolute;right:16px;bottom:-6px;width:12px;height:12px;background:inherit;transform:rotate(45deg);border-radius:0 0 3px 0}
 .zoomhint[hidden]{display:none}
-/* 家具を うごかす（2026-12-03 だんかい 2）：ゆかの マス目 .fgrid（ゆかと 同じ 形＝中の x が u・y が v。おへやの 向き --rot で ゆかと いっしょに まわる）、おける ところの しるし .fmark、下の 帯 .roomedit */
+/* 家具を うごかす（2026-12-03 だんかい 2）：ゆかの マス目 .fgrid（ゆかと 同じ 形＝中の x が u・y が v。おへやの 向き --rot で ゆかと いっしょに まわる）、おける ところの しるし .fmark、おへやの 下の メニュー .roomedit */
 .fgrid{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(calc(45deg - var(--rot,0) * 90deg));z-index:4;pointer-events:none;--gl:rgba(58,49,71,.3);
   background:linear-gradient(var(--gl) 2px,transparent 2px) 0 -1px/calc(100% / var(--n,5)) calc(100% / var(--n,5)),linear-gradient(90deg,var(--gl) 2px,transparent 2px) -1px 0/calc(100% / var(--n,5)) calc(100% / var(--n,5));box-shadow:inset 0 0 0 2px var(--gl)}
 .fgrid[hidden],.fmark[hidden]{display:none}
@@ -682,16 +682,20 @@ button{font:inherit;color:inherit}
 .furn-sel{filter:drop-shadow(0 0 2px #FFFFFF) drop-shadow(0 0 5px rgba(34,128,102,.95))}
 .furn-no{animation:furnNo .32s ease}
 @keyframes furnNo{0%,100%{margin-left:0}25%{margin-left:-6px}75%{margin-left:6px}}
-.roomedit{position:absolute;left:8px;right:8px;bottom:8px;z-index:470;box-sizing:border-box;padding:10px 10px 10px;border-radius:20px;background:rgba(255,255,255,.96);color:#3A3147;box-shadow:0 4px 0 rgba(58,49,71,.14);display:grid;gap:8px}
+/* うごかす メニュー：おへやの 下（メーターと 下の ボタンの 場所。ひらいている あいだ その 2つは かくす＝.app.editing）。高さは RoomEdit.open が
+   かくす 2つと 同じに する（min-height）＝おへやの わくの 大きさは かわらない。色は トークン（ダークも） */
+.roomedit{box-sizing:border-box;padding:14px 12px;border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:var(--lift);display:grid;gap:10px;align-content:center}
 .roomedit[hidden]{display:none}
 .roomedit:focus{outline:none}
-.re-hint{margin:0;min-height:19px;font-size:13px;font-weight:700;line-height:1.45;text-align:center}
-.re-items{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-.re-item{min-height:40px;min-width:54px;padding:0 10px;border:0;border-radius:999px;background:#EFEAE4;color:#3A3147;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 2px transparent}
-.re-item[aria-pressed="true"]{background:#DDF3EC;box-shadow:inset 0 0 0 2.5px #2E8F74}
+.app.editing .stats,.app.editing .dock{display:none}
+.re-hint{margin:0;min-height:21px;font-size:14px;font-weight:700;line-height:1.5;text-align:center}
+.re-items{display:flex;gap:6px}
+.re-item{flex:1 1 0;min-width:0;min-height:46px;padding:0 2px;border:0;border-radius:14px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 2px transparent}
+.re-item[aria-pressed="true"]{background:color-mix(in srgb,var(--mint) 16%,var(--surface));box-shadow:inset 0 0 0 2.5px var(--mint)}
 .re-acts{display:flex;gap:8px}
-.re-btn{flex:1 1 0;min-height:44px;border:0;border-radius:14px;background:#EFEAE4;color:#3A3147;font:inherit;font-size:14px;font-weight:900;cursor:pointer}
-.re-btn.primary{background:var(--mint);color:var(--on-mint)}
+.re-btn{flex:1 1 0;min-height:50px;border:0;border-radius:16px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px;font-weight:900;cursor:pointer}
+.re-btn.primary{background:var(--mint);color:var(--on-mint);box-shadow:0 4px 0 color-mix(in srgb,var(--mint) 60%,#000)}
+.re-btn.primary:active{transform:translateY(2px);box-shadow:0 2px 0 color-mix(in srgb,var(--mint) 60%,#000)}
 .re-btn[disabled]{opacity:.5;cursor:default}
 
 .levelup{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;background:var(--scrim);padding-inline:16px;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));animation:fadein .25s ease}

@@ -188,11 +188,11 @@ const Persist = {
 const stage = $('#stage'), world = $('#world');
 const ZOOM_KEY = 'uchinoko-biyori:room-zoom';   /* 'm'＝中／'z0.00'〜'z1.00'。数だけの 前の 形は 読まない（はじめの 見え方＝中 から） */
 const ROT_KEY = 'uchinoko-biyori:room-rot';     /* おへやの 向き 0〜3 */
+const ZOOM_STEP = 1.45;   /* 虫めがねの だんかいの あいだは これ以上の 倍率の 差（Room.wholeStep） */
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 }, RUG = { x:50, y:71 };   /* まどの 下・まんなか・ラグの まんなか（Room.layout が 入れなおす） */
 const Room = {
   n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null,
-  inset:0,      /* 下に あける px（家具を うごかす 帯の 高さ。RoomEdit） */
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
@@ -311,7 +311,7 @@ const Room = {
   },
   fitK(){
     const b = this.bounds();
-    return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0));
+    return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - 20) / (b.y1 - b.y0));
   },
   /* 「中」の ズーム（0〜1）＝はじめの 見え方：ぜんたいから ちかくへ .36 だけ よった 大きさ（2026-12-03 オーナーの 声「中を もう少し 引きに」。前は .5）。
      おへやの 高さ（かべの 上から ゆかの 手前の かどまで）が わくから はみださない ように、高さが おさまる 大きさの 9わりまで。
@@ -319,7 +319,7 @@ const Room = {
   midZ(){
     const b = this.bounds(), kf = this.fitK();
     if (kf > .94) return null;
-    const kh = Math.min(1, (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0)) * .9;
+    const kh = Math.min(1, (stage.clientHeight - 20) / (b.y1 - b.y0)) * .9;
     const z = Math.min(.36, (kh - kf) / (1 - kf));
     return z * (1 - kf) < .06 ? null : z;
   },
@@ -328,7 +328,7 @@ const Room = {
   /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
   camera(ms, ease){
     if (!this.cw) return;
-    const W = stage.clientWidth, H = stage.clientHeight - this.inset, b = this.bounds(), kf = this.fitK();
+    const W = stage.clientWidth, H = stage.clientHeight, b = this.bounds(), kf = this.fitK();
     const z = this.zv(), k = kf + (1 - kf) * z, D = this.n * this.cw, m = 8;
     const px = Pet.x / 100 * D, py = Pet.y / 100 * D - .5 * this.cw;
     const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
@@ -341,7 +341,8 @@ const Room = {
     const btn = $('#zoomBtn'), st = this.stageOf();
     btn.hidden = kf > .98;
     btn.setAttribute('aria-pressed', String(st === 2));
-    btn.setAttribute('aria-label', st === 2 ? 'おへや ぜんたいを 見る' : st === 1 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
+    const w = this.wholeStep();
+    btn.setAttribute('aria-label', st === 2 ? (w ? 'おへや ぜんたいを 見る' : 'ひいて 見る') : st === 1 && w ? 'もっと ちかくで 見る' : 'ちかくで 見る');
   },
   /* いまの だんかい：0＝ぜんたい・1＝中・2＝ちかく（指で ひろげた とちゅうの 大きさは いちばん 近い だんかい） */
   stageOf(){
@@ -349,11 +350,19 @@ const Room = {
     if (m == null) return z > .5 ? 2 : 0;
     return z > (m + 1) / 2 ? 2 : z > m / 2 ? 1 : 0;
   },
-  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい（「中」が ない ときは ぜんたい ⇔ ちかく） */
+  /* 「ぜんたい」を 虫めがねの だんかいに 入れるか（2026-12-03 オーナーの 声「遠と 中が あまり かわらない。違和感」）：
+     「中」の 大きさが ぜんたいの ZOOM_STEP 倍に とどかない とき（LINE の ひくい わく・せまい おへや）は ぜんたいを とばす。
+     「中」が ない ときは ぜんたいが ひいた 見え方。ぜんたいは 2本の 指で いつでも 見られる（家具を うごかす ときも ぜんたい） */
+  wholeStep(){
+    const m = this.midZ(); if (m == null) return true;
+    const kf = this.fitK(); return (kf + (1 - kf) * m) / kf >= ZOOM_STEP;
+  },
+  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい。ぜんたいを とばす ときは 中 ⇔ ちかく（「中」が ない ときは ぜんたい ⇔ ちかく） */
   stepZoom(){
     const st = this.stageOf(), m = this.midZ();
-    if (st === 0 && m != null) this.setZoom(m, null, true);
-    else this.setZoom(st === 2 ? 0 : 1);
+    if (st === 2){ const w = this.wholeStep(); this.setZoom(w ? 0 : m, null, !w); }
+    else if (st === 0 && m != null) this.setZoom(m, null, true);
+    else this.setZoom(1);
   },
   /* いま 画面に 出ている 倍率（カメラが うごいている とちゅうでも） */
   scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CfXa5DZaTgq0d134FaQGskuEwuecYzkxgYct2ny+prw=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SJY/lHRiCM/fkH0l+yshBKTPGAaubOMLFOUSE73H8JQ=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -695,7 +695,7 @@ button{font:inherit;color:inherit}
 .zoomhint{position:absolute;right:10px;bottom:66px;z-index:460;background:rgba(255,255,255,.94);color:#3A3147;font-size:12px;font-weight:700;padding:6px 12px;border-radius:14px;white-space:nowrap;pointer-events:none;box-shadow:0 3px 0 rgba(58,49,71,.12);animation:fadein .3s ease}
 .zoomhint::after{content:"";position:absolute;right:16px;bottom:-6px;width:12px;height:12px;background:inherit;transform:rotate(45deg);border-radius:0 0 3px 0}
 .zoomhint[hidden]{display:none}
-/* 家具を うごかす（2026-12-03 だんかい 2）：ゆかの マス目 .fgrid（ゆかと 同じ 形＝中の x が u・y が v。おへやの 向き --rot で ゆかと いっしょに まわる）、おける ところの しるし .fmark、下の 帯 .roomedit */
+/* 家具を うごかす（2026-12-03 だんかい 2）：ゆかの マス目 .fgrid（ゆかと 同じ 形＝中の x が u・y が v。おへやの 向き --rot で ゆかと いっしょに まわる）、おける ところの しるし .fmark、おへやの 下の メニュー .roomedit */
 .fgrid{position:absolute;left:50%;top:71%;width:70.9%;height:70.9%;transform:translate(-50%,-50%) scaleY(.5) rotate(calc(45deg - var(--rot,0) * 90deg));z-index:4;pointer-events:none;--gl:rgba(58,49,71,.3);
   background:linear-gradient(var(--gl) 2px,transparent 2px) 0 -1px/calc(100% / var(--n,5)) calc(100% / var(--n,5)),linear-gradient(90deg,var(--gl) 2px,transparent 2px) -1px 0/calc(100% / var(--n,5)) calc(100% / var(--n,5));box-shadow:inset 0 0 0 2px var(--gl)}
 .fgrid[hidden],.fmark[hidden]{display:none}
@@ -709,16 +709,20 @@ button{font:inherit;color:inherit}
 .furn-sel{filter:drop-shadow(0 0 2px #FFFFFF) drop-shadow(0 0 5px rgba(34,128,102,.95))}
 .furn-no{animation:furnNo .32s ease}
 @keyframes furnNo{0%,100%{margin-left:0}25%{margin-left:-6px}75%{margin-left:6px}}
-.roomedit{position:absolute;left:8px;right:8px;bottom:8px;z-index:470;box-sizing:border-box;padding:10px 10px 10px;border-radius:20px;background:rgba(255,255,255,.96);color:#3A3147;box-shadow:0 4px 0 rgba(58,49,71,.14);display:grid;gap:8px}
+/* うごかす メニュー：おへやの 下（メーターと 下の ボタンの 場所。ひらいている あいだ その 2つは かくす＝.app.editing）。高さは RoomEdit.open が
+   かくす 2つと 同じに する（min-height）＝おへやの わくの 大きさは かわらない。色は トークン（ダークも） */
+.roomedit{box-sizing:border-box;padding:14px 12px;border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:var(--lift);display:grid;gap:10px;align-content:center}
 .roomedit[hidden]{display:none}
 .roomedit:focus{outline:none}
-.re-hint{margin:0;min-height:19px;font-size:13px;font-weight:700;line-height:1.45;text-align:center}
-.re-items{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-.re-item{min-height:40px;min-width:54px;padding:0 10px;border:0;border-radius:999px;background:#EFEAE4;color:#3A3147;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 2px transparent}
-.re-item[aria-pressed="true"]{background:#DDF3EC;box-shadow:inset 0 0 0 2.5px #2E8F74}
+.app.editing .stats,.app.editing .dock{display:none}
+.re-hint{margin:0;min-height:21px;font-size:14px;font-weight:700;line-height:1.5;text-align:center}
+.re-items{display:flex;gap:6px}
+.re-item{flex:1 1 0;min-width:0;min-height:46px;padding:0 2px;border:0;border-radius:14px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 2px transparent}
+.re-item[aria-pressed="true"]{background:color-mix(in srgb,var(--mint) 16%,var(--surface));box-shadow:inset 0 0 0 2.5px var(--mint)}
 .re-acts{display:flex;gap:8px}
-.re-btn{flex:1 1 0;min-height:44px;border:0;border-radius:14px;background:#EFEAE4;color:#3A3147;font:inherit;font-size:14px;font-weight:900;cursor:pointer}
-.re-btn.primary{background:var(--mint);color:var(--on-mint)}
+.re-btn{flex:1 1 0;min-height:50px;border:0;border-radius:16px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px;font-weight:900;cursor:pointer}
+.re-btn.primary{background:var(--mint);color:var(--on-mint);box-shadow:0 4px 0 color-mix(in srgb,var(--mint) 60%,#000)}
+.re-btn.primary:active{transform:translateY(2px);box-shadow:0 2px 0 color-mix(in srgb,var(--mint) 60%,#000)}
 .re-btn[disabled]{opacity:.5;cursor:default}
 
 .levelup{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;background:var(--scrim);padding-inline:16px;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));animation:fadein .25s ease}
@@ -1416,17 +1420,19 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
     <div class="shade"></div>
     <div class="toast" id="toast" role="status"></div>
     <div class="hint" id="hint" hidden>なでなでしてみてね</div>
-    <!-- 家具を うごかす（2026-12-03 だんかい 2。js_features.js の RoomEdit）：ひらいている あいだ だけ 出る -->
-    <div class="roomedit" id="roomEdit" tabindex="-1" aria-label="家具を うごかす" hidden>
-      <p class="re-hint" id="reHint" role="status"></p>
-      <div class="re-items" id="reItems" role="group" aria-label="うごかす 家具"></div>
-      <div class="re-acts"><button class="re-btn" id="reReset" type="button">もとの ばしょに</button><button class="re-btn primary" id="reDone" type="button">おわる</button></div>
-    </div>
     <div class="zoomhint" id="zoomHint" hidden>ここを おすと ちかくで 見られるよ</div>
     <button class="rotbtn" id="rotL" type="button" aria-label="おへやを 左に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9.5A7.5 7.5 0 1 1 5 14"/><path d="M4.5 4.5v5.2h5.2"/></svg></button>
     <button class="rotbtn" id="rotR" type="button" aria-label="おへやを 右に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 9.5A7.5 7.5 0 1 0 19 14"/><path d="M19.5 4.5v5.2h-5.2"/></svg></button>
     <button class="zoombtn" id="zoomBtn" type="button" aria-pressed="false" aria-label="ちかくで 見る" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/><path class="zb-plus" d="M10.5 7.5v6"/></svg></button>
   </section>
+
+  <!-- 家具を うごかす メニュー（2026-12-03 だんかい 2。js_features.js の RoomEdit）：ひらいている あいだ だけ、メーターと 下の ボタンの かわりに 出る
+       （オーナーの 声：おへやの 中に 置くと おへやが 小さく なる → メーターと メニューの 場所へ。おへやの わくの 大きさは かえない） -->
+  <div class="roomedit" id="roomEdit" tabindex="-1" aria-label="家具を うごかす" hidden>
+    <p class="re-hint" id="reHint" role="status"></p>
+    <div class="re-items" id="reItems" role="group" aria-label="うごかす 家具"></div>
+    <div class="re-acts"><button class="re-btn" id="reReset" type="button">もとの ばしょに</button><button class="re-btn primary" id="reDone" type="button">おわる</button></div>
+  </div>
 
   <section class="stats" aria-label="ようす">
     <div class="meter" id="mFull" style="--c:var(--honey)">
@@ -3904,11 +3910,11 @@ const Persist = {
 const stage = $('#stage'), world = $('#world');
 const ZOOM_KEY = 'uchinoko-biyori:room-zoom';   /* 'm'＝中／'z0.00'〜'z1.00'。数だけの 前の 形は 読まない（はじめの 見え方＝中 から） */
 const ROT_KEY = 'uchinoko-biyori:room-rot';     /* おへやの 向き 0〜3 */
+const ZOOM_STEP = 1.45;   /* 虫めがねの だんかいの あいだは これ以上の 倍率の 差（Room.wholeStep） */
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 }, RUG = { x:50, y:71 };   /* まどの 下・まんなか・ラグの まんなか（Room.layout が 入れなおす） */
 const Room = {
   n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null,
-  inset:0,      /* 下に あける px（家具を うごかす 帯の 高さ。RoomEdit） */
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
@@ -4027,7 +4033,7 @@ const Room = {
   },
   fitK(){
     const b = this.bounds();
-    return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0));
+    return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - 20) / (b.y1 - b.y0));
   },
   /* 「中」の ズーム（0〜1）＝はじめの 見え方：ぜんたいから ちかくへ .36 だけ よった 大きさ（2026-12-03 オーナーの 声「中を もう少し 引きに」。前は .5）。
      おへやの 高さ（かべの 上から ゆかの 手前の かどまで）が わくから はみださない ように、高さが おさまる 大きさの 9わりまで。
@@ -4035,7 +4041,7 @@ const Room = {
   midZ(){
     const b = this.bounds(), kf = this.fitK();
     if (kf > .94) return null;
-    const kh = Math.min(1, (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0)) * .9;
+    const kh = Math.min(1, (stage.clientHeight - 20) / (b.y1 - b.y0)) * .9;
     const z = Math.min(.36, (kh - kf) / (1 - kf));
     return z * (1 - kf) < .06 ? null : z;
   },
@@ -4044,7 +4050,7 @@ const Room = {
   /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
   camera(ms, ease){
     if (!this.cw) return;
-    const W = stage.clientWidth, H = stage.clientHeight - this.inset, b = this.bounds(), kf = this.fitK();
+    const W = stage.clientWidth, H = stage.clientHeight, b = this.bounds(), kf = this.fitK();
     const z = this.zv(), k = kf + (1 - kf) * z, D = this.n * this.cw, m = 8;
     const px = Pet.x / 100 * D, py = Pet.y / 100 * D - .5 * this.cw;
     const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
@@ -4057,7 +4063,8 @@ const Room = {
     const btn = $('#zoomBtn'), st = this.stageOf();
     btn.hidden = kf > .98;
     btn.setAttribute('aria-pressed', String(st === 2));
-    btn.setAttribute('aria-label', st === 2 ? 'おへや ぜんたいを 見る' : st === 1 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
+    const w = this.wholeStep();
+    btn.setAttribute('aria-label', st === 2 ? (w ? 'おへや ぜんたいを 見る' : 'ひいて 見る') : st === 1 && w ? 'もっと ちかくで 見る' : 'ちかくで 見る');
   },
   /* いまの だんかい：0＝ぜんたい・1＝中・2＝ちかく（指で ひろげた とちゅうの 大きさは いちばん 近い だんかい） */
   stageOf(){
@@ -4065,11 +4072,19 @@ const Room = {
     if (m == null) return z > .5 ? 2 : 0;
     return z > (m + 1) / 2 ? 2 : z > m / 2 ? 1 : 0;
   },
-  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい（「中」が ない ときは ぜんたい ⇔ ちかく） */
+  /* 「ぜんたい」を 虫めがねの だんかいに 入れるか（2026-12-03 オーナーの 声「遠と 中が あまり かわらない。違和感」）：
+     「中」の 大きさが ぜんたいの ZOOM_STEP 倍に とどかない とき（LINE の ひくい わく・せまい おへや）は ぜんたいを とばす。
+     「中」が ない ときは ぜんたいが ひいた 見え方。ぜんたいは 2本の 指で いつでも 見られる（家具を うごかす ときも ぜんたい） */
+  wholeStep(){
+    const m = this.midZ(); if (m == null) return true;
+    const kf = this.fitK(); return (kf + (1 - kf) * m) / kf >= ZOOM_STEP;
+  },
+  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい。ぜんたいを とばす ときは 中 ⇔ ちかく（「中」が ない ときは ぜんたい ⇔ ちかく） */
   stepZoom(){
     const st = this.stageOf(), m = this.midZ();
-    if (st === 0 && m != null) this.setZoom(m, null, true);
-    else this.setZoom(st === 2 ? 0 : 1);
+    if (st === 2){ const w = this.wholeStep(); this.setZoom(w ? 0 : m, null, !w); }
+    else if (st === 0 && m != null) this.setZoom(m, null, true);
+    else this.setZoom(1);
   },
   /* いま 画面に 出ている 倍率（カメラが うごいている とちゅうでも） */
   scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },
@@ -6019,7 +6034,7 @@ function wireRoomTab(root, rerender){
 
 /* ===== 家具を うごかす（2026-12-03 ななめの おへや だんかい 2。docs/PROJECT.md 5章） =====
    きせかえの「おへや」タブの「家具を うごかす」から。ひらいている あいだ：おへや ぜんたいが 見える ズームに して マス目を 出す・おせわの ボタンは おせない。
-   うごかし方：下の 帯で 家具を えらぶ（おへやの 家具を タップしても）→ おきたい マスを タップ。家具を 指で ひっぱっても うごく。
+   うごかし方：おへやの 下の メニュー（メーターと 下の ボタンの 場所に 出る）で 家具を えらぶ（おへやの 家具を タップしても）→ おきたい マスを タップ。家具を 指で ひっぱっても うごく。
    1回 うごかす たびに Act.run('place')（ルール・LINE版は サーバーが 場所を 確かめる）。おける ところかは 画面でも 同じ 関数で 先に 見る（しるしの 色） */
 const RoomEdit = {
   on:false, sel:null, drag:null, z0:0, mid0:true, busy:false,
@@ -6041,8 +6056,11 @@ const RoomEdit = {
     /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない） */
     $('#reItems').innerHTML = FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden)
       .map(f => `<button class="re-item" type="button" data-f="${f.id}" aria-pressed="false">${esc(f.ja)}</button>`).join('');
-    $('#roomEdit').hidden = false;
-    Room.inset = $('#roomEdit').offsetHeight + 12;
+    /* メニューは メーターと 下の ボタンの 場所に（オーナーの 声：おへやの 中に 置くと おへやが 小さく なる）。高さを かくす 2つと 同じに
+       ＝おへやの わくの 大きさは かわらない（メニューの 中身が それより 高い ときだけ わくが ちぢむ→ ResizeObserver が ならべなおす） */
+    const bar = $('#roomEdit'), top = $('.stats').getBoundingClientRect().top, bot = $('.dock').getBoundingClientRect().bottom;
+    bar.style.minHeight = bot > top ? (bot - top).toFixed(2) + 'px' : '';
+    $('#app').classList.add('editing'); bar.hidden = false;
     Room.setZoom(0);
     this.say();
     $('#roomEdit').focus({ preventScroll:true });   /* キーボード・読みあげは 帯から（Tab で 家具の ボタンへ） */
@@ -6052,8 +6070,7 @@ const RoomEdit = {
     if (!this.on) return;
     this.on = false; this.pick(null); this.drag = null;
     stage.classList.remove('editing');
-    $('#fgrid').hidden = true; $('#roomEdit').hidden = true;
-    Room.inset = 0;
+    $('#fgrid').hidden = true; $('#roomEdit').hidden = true; $('#app').classList.remove('editing');
     Room.setZoom(this.z0, null, this.mid0);   /* ひらく 前の ズーム（「中」なら 中）へ */
     finish();
     const b = $('#actDress'); if (b) b.focus({ preventScroll:true });

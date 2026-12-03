@@ -240,6 +240,11 @@ def scenes(line, run=False, home=False, claude=False):
     for cat in ['floor', 'rug', 'bed', 'view']:
         add('room_' + cat, "dressSlot='room'; roomCat='%s'; openDress()" % cat, '#sheet')
     add('album_souv_all', "SOUVENIRS.forEach(x => S.souv.have[x.id] = 2); openAlbum('souv')", '#sheet')
+    # 家具を うごかす メニュー（2026-12-03 だんかい 2。メーターと 下の ボタンの 場所に 出る）：はじめ・家具を えらんだ とき（5つ）・かさなる・またせる・もとに もどした
+    for name, js in ([('roomedit', '')] + [('roomedit_' + f, "RoomEdit.pick('%s')" % f) for f in ['rug', 'bed', 'bowl', 'plant', 'lamp']]
+                     + [('roomedit_say', "RoomEdit.say(%s)" % json.dumps(t, ensure_ascii=False)) for t in
+                        ['そこは ほかの 家具と かさなるよ', 'いまは うごかせなかったよ。すこし まってね', 'もとの ばしょに もどしたよ', 'いまは もどせなかったよ。すこし まってね']]):
+        add(name, "RoomEdit.open(); await new Promise(r => setTimeout(r, 250)); " + js, '#roomEdit')
     # パズル（2026-11-15。2026-11-16 から ページごと うつる 画面 #pzPage）：えらぶ・はじめ・「？」・×の たしかめ・
     # おわり（クリア・ほうび おわり・クリアできない・つながらない・いそがしい・きろく されない）・ふきだしの ことば（ひくい 画面でも）
     add('play_pick', 'openPlay()', '#sheet')

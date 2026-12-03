@@ -556,7 +556,7 @@ function wireRoomTab(root, rerender){
 
 /* ===== 家具を うごかす（2026-12-03 ななめの おへや だんかい 2。docs/PROJECT.md 5章） =====
    きせかえの「おへや」タブの「家具を うごかす」から。ひらいている あいだ：おへや ぜんたいが 見える ズームに して マス目を 出す・おせわの ボタンは おせない。
-   うごかし方：下の 帯で 家具を えらぶ（おへやの 家具を タップしても）→ おきたい マスを タップ。家具を 指で ひっぱっても うごく。
+   うごかし方：おへやの 下の メニュー（メーターと 下の ボタンの 場所に 出る）で 家具を えらぶ（おへやの 家具を タップしても）→ おきたい マスを タップ。家具を 指で ひっぱっても うごく。
    1回 うごかす たびに Act.run('place')（ルール・LINE版は サーバーが 場所を 確かめる）。おける ところかは 画面でも 同じ 関数で 先に 見る（しるしの 色） */
 const RoomEdit = {
   on:false, sel:null, drag:null, z0:0, mid0:true, busy:false,
@@ -578,8 +578,11 @@ const RoomEdit = {
     /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない） */
     $('#reItems').innerHTML = FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden)
       .map(f => `<button class="re-item" type="button" data-f="${f.id}" aria-pressed="false">${esc(f.ja)}</button>`).join('');
-    $('#roomEdit').hidden = false;
-    Room.inset = $('#roomEdit').offsetHeight + 12;
+    /* メニューは メーターと 下の ボタンの 場所に（オーナーの 声：おへやの 中に 置くと おへやが 小さく なる）。高さを かくす 2つと 同じに
+       ＝おへやの わくの 大きさは かわらない（メニューの 中身が それより 高い ときだけ わくが ちぢむ→ ResizeObserver が ならべなおす） */
+    const bar = $('#roomEdit'), top = $('.stats').getBoundingClientRect().top, bot = $('.dock').getBoundingClientRect().bottom;
+    bar.style.minHeight = bot > top ? (bot - top).toFixed(2) + 'px' : '';
+    $('#app').classList.add('editing'); bar.hidden = false;
     Room.setZoom(0);
     this.say();
     $('#roomEdit').focus({ preventScroll:true });   /* キーボード・読みあげは 帯から（Tab で 家具の ボタンへ） */
@@ -589,8 +592,7 @@ const RoomEdit = {
     if (!this.on) return;
     this.on = false; this.pick(null); this.drag = null;
     stage.classList.remove('editing');
-    $('#fgrid').hidden = true; $('#roomEdit').hidden = true;
-    Room.inset = 0;
+    $('#fgrid').hidden = true; $('#roomEdit').hidden = true; $('#app').classList.remove('editing');
     Room.setZoom(this.z0, null, this.mid0);   /* ひらく 前の ズーム（「中」なら 中）へ */
     finish();
     const b = $('#actDress'); if (b) b.focus({ preventScroll:true });

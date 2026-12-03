@@ -734,14 +734,16 @@ async def room_checks(page, snap, errors):
     await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
     await page.evaluate("() => document.querySelector('#furnGo').scrollIntoView({ block: 'center' })")
     await snap('room_tab_furn')
+    pre = await page.evaluate("() => { const s = document.querySelector('#stage').getBoundingClientRect(); return { stage: [Math.round(s.width), Math.round(s.height)], raw: s.height, bottom: Math.round(document.querySelector('.dock').getBoundingClientRect().bottom) }; }")
     await page.click('#furnGo')
     # とじた シートの 中の スクロールを もどす（見た目の 確かめが、とじた シートの 上の ほうの 文字を 画面の 中と かぞえない ように）
     await page.evaluate("() => { const sh = document.querySelector('#sheetWrap .sheet'); if (sh) sh.scrollTop = 0; }")
     await poll(page, '() => RoomEdit.on', timeout=6000)
     await page.wait_for_timeout(500)
-    ed = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), bar = document.querySelector('#roomEdit').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect();
+    ed = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), bar = document.querySelector('#roomEdit').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect(), wr = document.querySelector('#world').getBoundingClientRect(), bb = Room.bounds();
         return { on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: !document.querySelector('#fgrid').hidden, z: Room.z,
-                 bar: bar.bottom <= s.bottom && bar.left >= s.left && bar.right <= s.right, clear: f.bottom <= bar.top + 2, zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display, rotBtn: getComputedStyle(document.querySelector('#rotL')).display,
+                 bar: bar.top >= s.bottom && bar.left >= 0 && bar.right <= innerWidth && bar.height >= 120 && getComputedStyle(document.querySelector('.stats')).display === 'none' && getComputedStyle(document.querySelector('.dock')).display === 'none' && document.querySelector('#app').classList.contains('editing'),
+                 clear: f.bottom <= s.bottom + 1 && wr.top + bb.y0 * Room.k >= s.top - 1, k1: Room.k > .999, stage: [Math.round(s.width), Math.round(s.height)], raw: s.height, barBottom: Math.round(bar.bottom), fill: Math.max((bb.x1 - bb.x0) * Room.k / s.width, (bb.y1 - bb.y0) * Room.k / s.height), zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display, rotBtn: getComputedStyle(document.querySelector('#rotL')).display,
                  items: [...document.querySelectorAll('#reItems button')].map(b => b.textContent), hit: [...document.querySelectorAll('#reItems button, #roomEdit .re-btn')].every(b => b.getBoundingClientRect().height >= 40),
                  reset: document.querySelector('#reReset').disabled, hint: document.querySelector('#reHint').textContent, place: S.room.place || null }; }""")
     await snap('room_edit')
@@ -779,7 +781,7 @@ async def room_checks(page, snap, errors):
         const c = [[1, 3], [1.5, 1.5], [2, 1], [n - 2, n - 1.5], [1, 1.5]].map(c => RoomEdit.snap('bed', { u: c[0], v: c[1] })).find(s => !s.bad && (s.at[0] !== now[0] || s.at[1] !== now[1]));
         if (c) RoomEdit.put('bed', c); return c ? c.at : null; }"""); await page.wait_for_timeout(500)
     await page.click('#reDone'); await page.wait_for_timeout(700)
-    end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden,
+    end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden && getComputedStyle(document.querySelector('.stats')).display !== 'none' && getComputedStyle(document.querySelector('.dock')).display !== 'none' && !document.querySelector('#app').classList.contains('editing'),
         cls: document.querySelector('#stage').classList.contains('editing'), mid: Room.mid, rotBtn: getComputedStyle(document.querySelector('#rotL')).display, bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: S.room.place ? Room.pt(S.room.place.bed[0], S.room.place.bed[1]) : null,
         left: document.querySelector('.cushion').style.left, saved: (JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room || {}).place || null })""")
     await snap('room_edit_done')
@@ -812,6 +814,9 @@ async def room_checks(page, snap, errors):
         bad.append(f'まわした おへやで 家具を うごかす：{cell} {r1} {mk} {[x, y]} {kk} {k1}')
     print('家具を うごかす：', ed['items'], '／ おさら', t1, '／ かさなる', t2, '／ ひっぱる', t3['plant'], '／ キー', l0, '→', l1, '／ もとに', t4, '／ おわり', end['bed'], went)
     line = await page.evaluate("() => !!(window.Act && Act.remote)")
+    # メニューは メーターと 下の ボタンの 場所（2026-12-03 オーナーの 声）：おへやの わくの 大きさは かわらない・メニューの 下の はしは 前の ボタンの 下の はし・おへやは わく いっぱい
+    if not (ed['stage'][0] == pre['stage'][0] and abs(ed['stage'][1] - pre['stage'][1]) <= 1 and abs(ed['barBottom'] - pre['bottom']) <= 1 and (ed['fill'] >= .9 or ed['k1'])):
+        errors.append(f'家具を うごかす メニューの 場所が ちがいます：{pre} → {ed["stage"]} {ed["raw"]} {ed["barBottom"]} {ed["fill"]}')
     if not (ed['on'] and ed['busy'] and ed['dock'] and ed['grid'] and ed['z'] == 0 and ed['bar'] and ed['clear'] and ed['zoomBtn'] == 'none' and ed['rotBtn'] == 'none' and ed['items'] == ['ラグ', 'ベッド', 'おさら', 'うえき', 'ライト']
             and ed['hit'] and ed['reset'] and ed['place'] is None and sel[0] == 'bowl' and 'おさら' in sel[1] and sel[2]
             and t1 == [2.5, n - 1] and t2[0] == [2.5, n - 1] and 'かさなる' in t2[1]
@@ -951,20 +956,40 @@ async def view_checks(page, snap, errors):
     await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     keep = await page.evaluate("() => ({ z: localStorage.getItem('uchinoko-biyori:room-zoom'), r: Room.r, mid: Room.mid, zz: Room.z })")
     # 前の 形（数だけ）の おぼえ → 読まずに「中」から
-    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
+    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), w: Room.wholeStep(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
     has_mid = st['m'] is not None
     if not st['mid'] or st['st'] != (1 if has_mid else 0):
         bad.append(f'はじめが 中で ない：{st}')
     if has_mid and not (st['k'] > st['kf'] + .05 and st['k'] < .95 and st['top'] >= 0 and st['bot'] <= st['H']):
         bad.append(f'中の 大きさ：{st}')
     await snap('view_mid')
+    # 虫めがねの だんかい（2026-12-03 オーナーの 声「遠と 中が あまり かわらない」）：「中」が ぜんたいの 1.45倍に とどかない ときは ぜんたいを とばして 中 ⇔ ちかく
+    skip = has_mid and not st['w']
     seq = []
-    for _ in range(3 if has_mid else 2):
+    for _ in range(3 if has_mid and not skip else 2):
         await page.click('#zoomBtn'); await page.wait_for_timeout(500)
         seq.append(await page.evaluate("() => [Room.stageOf(), localStorage.getItem('uchinoko-biyori:room-zoom'), document.querySelector('#zoomBtn').getAttribute('aria-label'), document.querySelector('#zoomBtn').getAttribute('aria-pressed')]"))
-    want = [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']]
+    want = ([[2, 'z1.00', 'ひいて 見る', 'true'], [1, 'm', 'ちかくで 見る', 'false']] if skip
+            else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid
+            else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']])
     if seq != want:
-        bad.append(f'虫めがねの 順：{seq}')
+        bad.append(f'虫めがねの 順：{seq}（とばす {skip}）')
+    # おへやの ひろさを かえて：だんかいの あいだの 倍率の 差は どれも 1.3 以上（「中」が ある とき）・とばす ときも 2本の 指の ぜんたい（z 0）から 虫めがねで「中」へ もどれる
+    steps = await page.evaluate("""() => { const n0 = Room.n, out = [];
+      for (const n of [5, 6, 7, 8]){ Room.n = n; Room.layout(); const kf = Room.fitK(), m = Room.midZ(), w = Room.wholeStep(); Room.setZoom(1, 0);
+        const ks = [Room.k]; for (let i = 0; i < 3; i++){ Room.stepZoom(); Room.camera(0); ks.push(Room.k); }
+        Room.setZoom(0, 0); Room.stepZoom(); Room.camera(0);
+        out.push({ n, kf, m, w, ratio: m == null ? null : (kf + (1 - kf) * m) / kf, ks, back: [Room.mid, Room.stageOf()] }); }
+      Room.n = n0; Room.layout(); Room.loadZoom(); Room.camera(0); return out; }""")
+    for x in steps:
+        ks = x['ks']; r = [max(ks[i], ks[i + 1]) / min(ks[i], ks[i + 1]) for i in range(3)]
+        if x['m'] is None:
+            ok = x['w'] and abs(ks[0] - 1) < 1e-3 and abs(ks[1] - x['kf']) < 1e-3 and abs(ks[2] - 1) < 1e-3
+        else:
+            ok = (x['w'] == (x['ratio'] >= 1.45) and min(r[:2 if x['w'] else 3]) >= 1.3 and x['back'] == [True, 1]
+                  and (abs(ks[1] - x['kf']) < 1e-3 if x['w'] else ks[1] > x['kf'] * 1.05 and abs(ks[2] - 1) < 1e-3))
+        if not ok:
+            bad.append(f'虫めがねの だんかい（{x["n"]}×{x["n"]}）：{x} {r}')
     re = await page.evaluate("() => { Room.loadZoom(); return [Room.mid, Room.z]; }")
     if re != ([True, 0] if has_mid else [False, 0]):
         bad.append(f'おぼえた ズーム：{re}')
