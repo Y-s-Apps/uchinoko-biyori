@@ -469,7 +469,7 @@ function applyRoom(){
   if (!S) return;
   const R = S.room;
   const W = findDecor('wall', R.wall), F = findDecor('floor', R.floor), G = findDecor('rug', R.rug), B = findDecor('bed', R.bed), V = findDecor('view', R.view);
-  $('#wallL').style.background = $('#wallR').style.background = wallBg(W);
+  world.querySelectorAll('.wall').forEach(el => { el.style.background = wallBg(W); });
   $('#floor').style.background = floorBg(F);
   stage.style.setProperty('--slab', mix(F.c2, '#6A4A34', .28));   /* ゆかの あつみの 色（ゆかより 少し こく） */
   const rug = $('.rug');
@@ -495,11 +495,11 @@ function floorItem(it){
   } catch(e){}
 }
 function renderSeason(){
-  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather'), gl1 = $('#evGl1'), gl2 = $('#evGl2');
+  const box = $('#evDeco'), hang = $('#evHang'), weather = $('#weather');
   const ev = S && S.room.season ? activeEvent() : null;
   const sd = ev ? SEASON_DECOR[ev.decor] : null;
   /* ガーランドは かべ 2まいに 1本ずつ、置きものは ゆかの 上（場所は Room.place） */
-  gl1.innerHTML = gl2.innerHTML = sd && sd.g ? garland(sd.g[0], sd.g[1]) : '';
+  { const g = sd && sd.g ? garland(sd.g[0], sd.g[1]) : ''; world.querySelectorAll('.wall .gl').forEach(el => { el.innerHTML = g; }); }
   box.innerHTML = sd ? `<div class="evitem">${sd.item}</div>` : '';
   hang.innerHTML = sd && sd.hang ? sd.hang : (ev && ev.decor === 'tsuyu' ? SEASON_DECOR.tsuyu.item : '');
   if (ev && ev.decor === 'tsuyu'){ box.querySelector('.evitem') && box.querySelector('.evitem').remove(); }
@@ -559,7 +559,7 @@ function wireRoomTab(root, rerender){
    うごかし方：下の 帯で 家具を えらぶ（おへやの 家具を タップしても）→ おきたい マスを タップ。家具を 指で ひっぱっても うごく。
    1回 うごかす たびに Act.run('place')（ルール・LINE版は サーバーが 場所を 確かめる）。おける ところかは 画面でも 同じ 関数で 先に 見る（しるしの 色） */
 const RoomEdit = {
-  on:false, sel:null, drag:null, z0:0, busy:false,
+  on:false, sel:null, drag:null, z0:0, mid0:true, busy:false,
   EL:{ rug:'.rug', bed:'.cushion', bowl:'.bowl', plant:'.plant', lamp:'.lamp' },
   el(id){ return world.querySelector(this.EL[id]); },
   /* シートを とじた すぐ あと（きせかえを 見せる「にあう？」の とちゅう など）は おせわが あくまで まつ（4秒まで） */
@@ -572,7 +572,7 @@ const RoomEdit = {
     if (!S || !Room.cw || !begin()) return false;
     this.on = true; this.sel = null; this.drag = null; this.busy = false;
     Room.hintOff();
-    this.z0 = Room.z;
+    this.z0 = Room.z; this.mid0 = Room.mid;
     stage.classList.add('editing');
     $('#fgrid').style.setProperty('--n', String(Room.n)); $('#fgrid').hidden = false;
     /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない） */
@@ -591,7 +591,7 @@ const RoomEdit = {
     stage.classList.remove('editing');
     $('#fgrid').hidden = true; $('#roomEdit').hidden = true;
     Room.inset = 0;
-    Room.setZoom(this.z0);
+    Room.setZoom(this.z0, null, this.mid0);   /* ひらく 前の ズーム（「中」なら 中）へ */
     finish();
     const b = $('#actDress'); if (b) b.focus({ preventScroll:true });
     if (!Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','おへや、いいね！'])); }
@@ -703,15 +703,15 @@ const RoomEdit = {
     if (this.sel && c.u > -.5 && c.v > -.5 && c.u < Room.n + .5 && c.v < Room.n + .5) this.put(this.sel, this.snap(this.sel, c));
   },
   cancel(e){ const d = this.drag; if (d && d.pid === e.pointerId){ this.drag = null; if (d.id) this.el(d.id).classList.remove('furn-drag'); this.mark(null); Room.place(); } },
-  /* キーボード：家具を えらんで やじるしで 半マスずつ（上＝奥） */
+  /* キーボード：家具を えらんで やじるしで 半マスずつ（上＝画面の 奥。おへやを まわして いても 見た目の むき＝Room.dir） */
   key(e){
     if (!this.on) return;
     if (e.key === 'Escape'){ e.preventDefault(); this.close(); return; }
     const step = { ArrowUp:[-.5, -.5], ArrowDown:[.5, .5], ArrowLeft:[-.5, .5], ArrowRight:[.5, -.5] }[e.key];
     if (!step || !this.sel) return;
     e.preventDefault();
-    const F = Room.furn();
-    this.put(this.sel, this.snap(this.sel, { u:F[this.sel][0] + step[0], v:F[this.sel][1] + step[1] }));
+    const F = Room.furn(), d = Room.dir(step[0], step[1]);
+    this.put(this.sel, this.snap(this.sel, { u:F[this.sel][0] + d[0], v:F[this.sel][1] + d[1] }));
   },
 };
 stage.addEventListener('pointerdown', e => RoomEdit.down(e));

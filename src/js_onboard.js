@@ -175,7 +175,7 @@ const Onboard = {
       ${err ? `<div class="oberr" role="alert">${esc(err)}</div>` : ''}
       <label class="upload">${CAMERA}写真からむかえる<input type="file" accept="image/*" id="obFile" aria-label="犬か猫の写真をえらぶ"></label>
       <button class="linkbtn" type="button" id="obManual">写真なしで、種類からえらぶ</button>
-      <button class="linkbtn" type="button" id="obImport">引っこしコードで受け取る</button>
+      <button class="linkbtn" type="button" id="obImport">引っこしファイルで受け取る</button>
       ${this.canCancel ? '<button class="linkbtn" type="button" id="obBack">もどる</button>' : ''}
       ${HOME ? '' : `<p class="note obcheck" id="obCheck" aria-live="polite"${Persist.checking ? '' : ' hidden'}>クラウドの セーブを たしかめています…</p>`}
       <p class="note">${HOME
@@ -188,32 +188,28 @@ const Onboard = {
     $('#obImport').addEventListener('click', () => this.importView());
     const back = $('#obBack'); if (back) back.addEventListener('click', () => this.close());
   },
+  /* 引っこしファイルで 受け取る（2026-12-03：引っこしは ファイルだけ。貼りつけは なくした＝オーナー決定） */
   importView(err){
     this.busy = true;
     this.show();
     this.box.innerHTML = `<div class="ob-step">
-      <h2 class="brand" style="font-size:24px">引っこしコードで受け取る</h2>
-      <p class="lead">前の場所で コピーした 引っこしコードを 貼りつけるか、保存した ファイル（${MOVE_FILE}）を えらんでください。なかよし度や きせかえも、そのまま 引きつぎます。</p>
+      <h2 class="brand" style="font-size:24px">引っこしファイルで受け取る</h2>
+      <p class="lead">前の 場所で 保存した 引っこしファイル（${MOVE_FILE}）を えらんでください。なかよし度や きせかえも、そのまま 引きつぎます。</p>
       ${err ? `<div class="oberr" role="alert">${esc(err)}</div>` : ''}
-      <textarea class="codebox" id="imCode" rows="6" ${CODE_ATTRS} placeholder="UCHINOKO ではじまるコード" aria-label="引っこしコード"></textarea>
-      <button class="btn primary" type="button" id="imGo">貼りつけたコードで受け取る</button>
-      <label class="btn filebtn">ファイルからえらぶ<input type="file" id="imFile" accept=".txt,text/plain"></label>
+      <label class="btn primary filebtn" id="imPick"><span>ファイルからえらぶ</span><input type="file" id="imFile" accept=".txt,text/plain"></label>
       <button class="linkbtn" type="button" id="imBack">もどる</button>
     </div>`;
-    const take = async text => {
-      const r = readMoveCode(text);
+    const take = async r => {
+      const inp = $('#imFile');
+      if (!inp) return;   /* 読んでいる あいだに「もどる」を おした */
       if (!r.st) return this.importView(moveErrorText(r));
-      if (!await this.waitCloud($('#imGo'))) return;
+      inp.disabled = true;
+      if (!await this.waitCloud($('#imPick span'))) return;
       S = r.st; this.busy = false;
       Persist.schedule();
       Game.start('ただいま！');
     };
-    $('#imGo').addEventListener('click', () => take($('#imCode').value));
-    $('#imFile').addEventListener('change', async e => {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      if (f.size > MOVE_MAX) return this.importView(moveErrorText({ reason:'big', got:f.size }));
-      try { take(await readTextFile(f)); } catch(er){ take(''); }
-    });
+    $('#imFile').addEventListener('change', async e => { const r = await readMoveFile(e.target); if (r) take(r); });
     $('#imBack').addEventListener('click', () => this.welcome());
   },
   scan(preview){

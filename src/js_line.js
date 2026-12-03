@@ -212,12 +212,12 @@ const LineApp = {
     location.href = 'https://miniapp.line.me/' + LINE_CFG.liffId;
     return true;
   },
-  /* 引っこしコードで受け取るところに出す、LINE版だけの決まり */
+  /* 引っこしファイルで受け取るところに出す、LINE版だけの決まり */
   moveText(){
     if (LineSync.state !== 'on') return '';
     return LineServer.importable
-      ? 'LINEに ほぞんしている子には、引っこしコードで 受け取れるのは 1回だけです。'
-      : 'LINEに ほぞんしている子には、もう 引っこしコードで 受け取りずみです（1回だけ）。';
+      ? 'LINEに ほぞんしている子には、引っこしで 受け取れるのは 1回だけです。'
+      : 'LINEに ほぞんしている子には、もう 引っこしで 受け取りずみです（1回だけ）。';
   },
   paint(){
     const sh = document.getElementById('sheet');
@@ -267,9 +267,9 @@ const LineApp = {
         : obNote.dataset.orig;
     }
     /* 引っこしのシート：この端末に とっておいた子（3-2） */
-    if (sh && sh.querySelector('#mvIn')) LineKeep.paint(sh);
-    /* 引っこしのシート（#mvInBox）と、はじめての画面の「引っこしコードで受け取る」（#imGo） */
-    for (const anchor of [sh && sh.querySelector('#mvIn'), document.querySelector('#ob #imCode')]){
+    if (sh && sh.querySelector('#mvRecv')) LineKeep.paint(sh);
+    /* 引っこしのシートの「ファイルで受け取る」（#mvInBox）と、はじめての画面の「引っこしファイルで受け取る」（#imPick） */
+    for (const anchor of [sh && sh.querySelector('#mvInBox'), document.querySelector('#ob #imPick')]){
       if (!anchor) continue;
       const text = this.moveText();
       let p = anchor.parentNode.querySelector('.line-move');
@@ -358,7 +358,7 @@ function lineServerClock(serverNow){
 }
 
 /* セーブの中身を、引っこしコードと同じ形にする（サーバーへ おくるときは 写真の控えを入れない。サーバーは写真を受け取らない。
-   photo：とっておいた子の コードを コピーするとき＝ふつうの 引っこしコードと同じく 写真の控えも） */
+   photo：とっておいた子を ファイルで 保存するとき＝ふつうの 引っこしファイルと同じく 写真の控えも） */
 function lineEncodeCode(st, photo = false){
   const o = JSON.parse(JSON.stringify(st));
   if (o.pet && !photo) o.pet.photo = null;
@@ -415,10 +415,12 @@ const LineSync = {
     if (!S || this.state !== 'on') return null;
     const p = this.pendingCode;
     if (p && p.st === S){
-      /* 引っこしコードで受け取った子は、取りこみ口（1回だけ）から入れる（番号は とどくまで 同じ） */
+      /* 引っこしファイルで受け取った子は、取りこみ口（1回だけ）から入れる（番号は とどくまで 同じ）。
+         おくるのは 読んだ ときに 作りなおした コード（写真の控えを ぬいた もの。ファイルの 文字の まま おくると 写真の控えも
+         サーバーに とどいていた＝ポリシーの「サーバーには 送りません」と ちがった。2026-12-03 点検 2） */
       if (!p.rid) p.rid = lineRid();
       this.markUnsent(S, 'import', p.rid);
-      const r = await this.send('POST', '/import', { code:p.text, rid:p.rid });
+      const r = await this.send('POST', '/import', { code:p.code, rid:p.rid });
       this.pendingCode = null;
       LineServer.importable = false;
       this.apply(r.save, { photo:S.pet.photo });
@@ -467,7 +469,7 @@ const LineSync = {
     this.pendingCode = null;
     this.markUnsent(null);
     if (e.code === 'already') LineServer.importable = false;
-    this.reload(e.code === 'already' ? '引っこしコードで 受け取れるのは 1回だけでした。LINEに ほぞんしている子に もどります' : 'コードを サーバーで 読めませんでした。LINEに ほぞんしている子に もどります');
+    this.reload(e.code === 'already' ? '引っこしで 受け取れるのは 1回だけでした。LINEに ほぞんしている子に もどります' : '引っこしファイルを サーバーで 読めませんでした。LINEに ほぞんしている子に もどります');
     return true;
   },
   async send(method, path, body){
@@ -813,7 +815,7 @@ const LineSync = {
       while (v == null){
         v = await Modal.show({ label:'この端末の子',
           html:() => this.guestHtml(g, `<h3>この端末の ${esc(g.pet.name)}を<br>LINEに つれてくる？</h3>
-            <p>LINEには まだ 子がいません。${esc(g.pet.name)}（なかよしLv ${lv}）を つれてこられるのは 1回だけです（引っこしコードと あわせて）。やめておくと、あたらしい子を むかえます。${esc(g.pet.name)}は この端末に とっておきます。</p>
+            <p>LINEには まだ 子がいません。${esc(g.pet.name)}（なかよしLv ${lv}）を つれてこられるのは 1回だけです（引っこしファイルと あわせて）。やめておくと、あたらしい子を むかえます。${esc(g.pet.name)}は この端末に とっておきます。</p>
             <div class="btnrow"><button class="btn" type="button" data-close="no">やめておく</button><button class="btn primary" type="button" data-close="take">つれてくる</button></div>`) });
       }
       while (v === 'take'){
@@ -851,62 +853,44 @@ const LineSync = {
 };
 
 /* ----- この端末に とっておいた子（引っこし・バックアップ の シート。診断 3-2） -----
-   LINEの子と いれかわったときに とっておいた子（line-guest）を 出す。コードを コピーでき、LINEの中で つながっていて
-   取りこみ（1回）が のこっていれば「LINEに つれてくる」も。いまの子と LINEへ つれていった子は 出さない */
+   LINEの子と いれかわったときに とっておいた子（line-guest）を 出す。ファイルで 保存でき（2026-12-03 から。前は コードの コピー）、
+   LINEの中で つながっていて 取りこみ（1回）が のこっていれば「LINEに つれてくる」も。いまの子と LINEへ つれていった子は 出さない */
 const LineKeep = {
   kids(){ return LineSync.keepList().filter(k => !k.b && !(S && LineSync.samePet(k.st, S))); },
   canBring(){ return LineSync.state === 'on' && !!LineServer.member && LineServer.importable && LineSync.created != null; },
   paint(sh){
-    const anchor = sh.querySelector('#mvIn');
+    const anchor = sh.querySelector('#mvRecv');
     if (!anchor) return;
     const kids = this.kids();
     const card = sh.querySelector('.keepcard');
-    const key = JSON.stringify([kids.map(k => [k.st.created, k.st.updated]), this.canBring(), LineSync.state, LineServer.importable]);
+    const off = moveSaveOff();
+    const key = JSON.stringify([kids.map(k => [k.st.created, k.st.updated]), this.canBring(), LineSync.state, LineServer.importable, off]);
     if (card && card.dataset.k === key) return;
     if (!kids.length){ if (card) card.remove(); return; }
     const bring = this.canBring();
     const el = card || document.createElement('div');
     el.className = 'card movecard keepcard';
     el.dataset.k = key;
+    const save = off ? 'この 端末の LINEでは、ファイルを 保存できません。' : 'ファイルで 保存すると、ホーム画面の アプリなどで あそべます。';
     el.innerHTML = `<h3>この端末に とっておいた子</h3>
       <p class="note">LINEの子と いれかわったときに、この端末に とっておいた子です。</p>
       ${kids.map((k, i) => `<div class="keepkid">
         <div class="keeprow"><div class="keepart ex-happy" aria-hidden="true">${renderPet(k.st.pet.look, { wear:this.wear(k.st) })}</div>
           <div class="keepinfo"><b>${esc(k.st.pet.name)}</b><span>なかよしLv ${levelInfo(k.st.stats.love).lv}</span></div></div>
-        <div class="btnrow"><button class="btn" type="button" data-kcopy="${i}">コードをコピー</button>${bring ? `<button class="btn primary" type="button" data-kbring="${i}">LINEに つれてくる</button>` : ''}</div>
-        <p class="note keepmsg" role="status" hidden></p>
+        ${off && !bring ? '' : `<div class="btnrow">${off ? '' : `<button class="btn" type="button" id="kp${i}Save">ファイルで保存</button>`}${bring ? `<button class="btn primary" type="button" data-kbring="${i}">LINEに つれてくる</button>` : ''}</div>`}
+        <p class="note keepmsg" id="kp${i}Msg" role="status" hidden></p>
       </div>`).join('')}
-      <p class="note">${bring ? 'LINEに つれてこられるのは 1回だけです（引っこしコードと あわせて）。'
-        : LineSync.state === 'on' && LineServer.member && !LineServer.importable ? 'LINEへの 引っこし（1回）は もう つかいました。コードを コピーすると、ホーム画面の アプリなどで あそべます。'
-        : 'コードを コピーすると、ホーム画面の アプリなどで あそべます。'}</p>`;
-    el.querySelectorAll('[data-kcopy]').forEach(b => b.addEventListener('click', () => this.copy(el, kids[Number(b.dataset.kcopy)].st, b)));
+      <p class="note">${bring ? 'LINEに つれてこられるのは 1回だけです（引っこしファイルと あわせて）。' + (off ? save : '')
+        : LineSync.state === 'on' && LineServer.member && !LineServer.importable ? 'LINEへの 引っこし（1回）は もう つかいました。' + save
+        : save}</p>`;
+    kids.forEach((k, i) => moveSaveWire(el, 'kp' + i, () => lineEncodeCode(k.st, true)));
     el.querySelectorAll('[data-kbring]').forEach(b => b.addEventListener('click', () => this.bring(kids[Number(b.dataset.kbring)].st)));
-    if (!card){
-      const take = anchor.closest('.movecard');
-      if (take) take.insertAdjacentElement('beforebegin', el); else anchor.insertAdjacentElement('beforebegin', el);
-    }
+    if (!card) anchor.insertAdjacentElement('beforebegin', el);
   },
   wear(st){
     const wear = wearFrom(st.pet);
     for (const k of ['head','face','neck']) if (!hasId(WEAR_BY_ID, wear[k])) wear[k] = hasId(WEAR_RENAMED, wear[k]) ? WEAR_RENAMED[wear[k]] : null;
     return wear;
-  },
-  async copy(el, st, btn){
-    const kid = btn.closest('.keepkid');
-    const msg = kid.querySelector('.keepmsg');
-    let ta = kid.querySelector('textarea');
-    const code = lineEncodeCode(st, true);
-    if (!ta){
-      ta = document.createElement('textarea');
-      ta.className = 'codebox'; ta.rows = 3; ta.readOnly = true; ta.hidden = true;
-      for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false'], ['aria-label', '引っこしコード']]) ta.setAttribute(k, v);
-      msg.insertAdjacentElement('beforebegin', ta);
-    }
-    ta.value = code;
-    const r = await copyText(ta);
-    msg.hidden = false;
-    if (r === 'copied'){ ta.hidden = true; msg.textContent = `コピーしました（${code.length.toLocaleString('ja-JP')}文字）。つれていく 先で 貼りつけてね。`; }
-    else { ta.hidden = false; try { ta.focus(); ta.select(); } catch(e){} msg.textContent = 'コードを ぜんぶ 選びました。表示された メニューの「コピー」を 押してね。'; }
   },
   async bring(g){
     if (!this.canBring() || !S || Act.waiting()) return;
@@ -915,7 +899,7 @@ const LineKeep = {
     const v = await Modal.show({
       label:'LINEに つれてくる',
       html:() => LineSync.guestHtml(g, `<h3>${esc(g.pet.name)}を<br>LINEに つれてくる？</h3>
-        <p>いまの ${esc(S.pet.name)}（なかよしLv ${lv}）と いれかわります。つれてこられるのは 1回だけです（引っこしコードと あわせて）。</p>
+        <p>いまの ${esc(S.pet.name)}（なかよしLv ${lv}）と いれかわります。つれてこられるのは 1回だけです（引っこしファイルと あわせて）。</p>
         <div class="btnrow"><button class="btn" type="button" data-close>やめておく</button><button class="btn primary" type="button" data-close="take">つれてくる</button></div>`),
     });
     if (v !== 'take') return;
@@ -1036,20 +1020,9 @@ const LineLeave = {
       html:() => `${petCard('', 'ex-sad')}<h3>LINEの データを<br>けしますか？</h3>
         <p>サーバーに ほぞんしている ${name}の データ（なかよし・おせわの記録・きせかえ・おみやげ など）を ぜんぶ けして、LINEとの 連携も 解除します。けしたら もとに もどせません。</p>
         <p>この端末の ${name}は のこるので、ゲストとして あそべます。</p>
-        <button class="btn" type="button" id="lvCopy">さきに 引っこしコードを コピー</button>
-        <p class="note" id="lvMsg" role="status">引っこしコードを ひかえておくと、あとで ホーム画面のアプリなどへ つれていけます。</p>
-        <textarea id="lvCode" readonly tabindex="-1" aria-hidden="true" ${CODE_ATTRS} style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0"></textarea>
+        ${moveSaveHtml('lv', '引っこしファイルを 保存しておくと、あとで ホーム画面の アプリなどへ つれていけます。', 'さきに ファイルで 保存', '')}
         <div class="btnrow"><button class="btn" type="button" data-close>やめておく</button><button class="btn warn" type="button" data-close="next">けす</button></div>`,
-      ready:box => {
-        const ta = box.querySelector('#lvCode'), msg = box.querySelector('#lvMsg');
-        box.querySelector('#lvCopy').addEventListener('click', async () => {
-          if (!S) return;
-          ta.value = encodeMoveCode();
-          const r = await copyText(ta);
-          msg.textContent = r === 'copied' ? 'コピーしました。メモなどに 貼りつけて とっておいてね。'
-            : 'コピーできませんでした。プロフィールの「引っこし・バックアップ」から ひかえてね。';
-        });
-      },
+      ready:box => moveSaveWire(box, 'lv', () => encodeMoveCode()),
     });
     if (v !== 'next') return;
     const v2 = await Modal.show({
@@ -1546,19 +1519,23 @@ Act.onWait = (why, quiet) => LineSync.waitNotice(why, quiet);
 const lineNewState = newState;
 newState = function(pet, t){ const st = lineNewState(pet, t); LineSync.fresh = st; LineSync.freshRid = null; return st; };
 
-/* 引っこしコード：LINEに ほぞんしているときは、取りこみ口（1回だけ）を通す */
+/* 引っこしファイル：LINEに ほぞんしているときは、取りこみ口（1回だけ）を通す。サーバーへ おくる コードは、読んだ すぐあと
+   （画面が その子を うごかす 前）に 写真の控えを ぬいて 作りなおす（lineEncodeCode。2026-12-03 点検 2） */
 const lineReadMoveCode = readMoveCode;
 readMoveCode = function(text){
   const r = lineReadMoveCode(text);
   if (r.st && LineSync.state === 'on'){
     if (!LineServer.importable) return { reason:'once' };
-    LineSync.pendingCode = { text:String(text), st:r.st };
+    LineSync.pendingCode = { code:lineEncodeCode(r.st), st:r.st };
   }
   return r;
 };
+/* LINEの 中（LIFF）では ダウンロードが つかえない：共有の メニューも ないなら「この 端末の LINEでは 保存できません」 */
+const lineMoveInLine = moveInLine;
+moveInLine = () => LineApp.inClient || lineMoveInLine();
 const lineMoveErrorText = moveErrorText;
 moveErrorText = function(r){
-  if (r && r.reason === 'once') return 'LINEに ほぞんしている子には、引っこしコードで 受け取れるのは 1回だけです。もう 受け取りずみなので、いまの子のままです。';
+  if (r && r.reason === 'once') return 'LINEに ほぞんしている子には、引っこしで 受け取れるのは 1回だけです。もう 受け取りずみなので、いまの子のままです。';
   return lineMoveErrorText(r);
 };
 

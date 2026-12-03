@@ -80,15 +80,18 @@ const Persist = {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
     catch(e){ if (HOME) this.failNotice(); }
   },
+  /* 引っこしファイルを その場で 保存できる（2026-12-03：引っこしは ファイルだけ。保存できない 端末では そう 出す） */
   failNotice(){
     if (this.failNoticed || !S) return;
     this.failNoticed = true;
     Modal.show({
       label:'ほぞんできませんでした',
       html:() => `${petCard('', 'ex-sad')}<h3>この端末に<br>ほぞんできませんでした</h3>
-        <p>端末の空きが すくないのかも しれません。${esc(S.pet.name)}を なくさないように、「引っこし・バックアップ」で コードを コピーするか、ファイルで 保存しておいてね。</p>
-        <div class="btnrow"><button class="btn" type="button" data-close>とじる</button><button class="btn primary" type="button" data-close="move">バックアップ</button></div>`,
-    }).then(v => { if (v === 'move') openMove(); });
+        <p>端末の空きが すくないのかも しれません。${esc(S.pet.name)}を なくさないように、引っこしファイルを 保存しておいてね。</p>
+        ${moveSaveHtml('fn', 'ファイルが あれば、あとで「引っこし・バックアップ」から もどせます。')}
+        <button class="btn" type="button" data-close>とじる</button>`,
+      ready:box => moveSaveWire(box, 'fn', () => encodeMoveCode()),
+    });
   },
   restoredNotice(){
     if (this.restored == null || !S) return;
@@ -179,19 +182,33 @@ const Persist = {
    u は 右の かべに そって 手前へ、v は 左の かべに そって 手前へ。画面では #world（ましかくの わく）の %：x = 50 + 50(u−v)/N、y = 46 + 25(u+v)/N。
    うちのこの 場所 Pet.x・Pet.y、家具の 場所は この %（よこ・たて とも わくの はばの %＝同じ 長さ）。
    カメラ：z＝0 は おへや ぜんたい、1 は ちかく（うちのこが 前と 同じ 大きさ）。ちかくでは うちのこを おいかける。見た目だけ（ルール・セーブに さわらない）。
-   ズームは 端末に おぼえる（ZOOM_KEY。うちのこ日和の キー。消す 処理は 書かない） */
+   だんかいは 3つ：ぜんたい・中（おへやの 高さが わくに おさまる 大きさ＝はじめの 見え方。Room.midZ）・ちかく。
+   回転（Room.r＝0〜3。左に 90° ずつ）：マス (u, v) は おへやの 場所の まま、見た目の マス (a, b) に なおして から % に（Room.view）。かべは 4まいの うち 奥の 2まい。
+   ズームと 向きは 端末に おぼえる（ZOOM_KEY・ROT_KEY。うちのこ日和の キー。消す 処理は 書かない） */
 const stage = $('#stage'), world = $('#world');
-const ZOOM_KEY = 'uchinoko-biyori:room-zoom';
+const ZOOM_KEY = 'uchinoko-biyori:room-zoom';   /* 'm'＝中／'z0.00'〜'z1.00'。数だけの 前の 形は 読まない（はじめの 見え方＝中 から） */
+const ROT_KEY = 'uchinoko-biyori:room-rot';     /* おへやの 向き 0〜3 */
 const ROOM_HINT_KEY = 'uchinoko-biyori:room-hint';   /* 虫めがねの ひとことを 見た しるし（端末に 1回だけ） */
 const WIN = { x:34, y:60 }, OUTFIT_SPOT = { x:50, y:74 }, RUG = { x:50, y:71 };   /* まどの 下・まんなか・ラグの まんなか（Room.layout が 入れなおす） */
 const Room = {
-  n:5, cw:0, z:0, k:1, tx:0, pinching:false, ro:null,
+  n:5, cw:0, z:0, mid:true, r:0, k:1, tx:0, pinching:false, ro:null, turnT:null,
   inset:0,      /* 下に あける px（家具を うごかす 帯の 高さ。RoomEdit） */
   Y0:46,        /* 奥の かどの たての 場所（わくの %） */
   PET:1.35,     /* うちのこの わくの はば（マス） */
   WH:2.2,       /* かべの 高さ（マス）。head.html の --wh と 同じ */
+  /* おへやの マス (u, v) → 見た目の マス (a, b)＝いまの 向きで 奥の かどから 右の かべぞい・左の かべぞい */
+  view(u, v){ const n = this.n, r = this.r; return r === 1 ? [v, n - u] : r === 2 ? [n - u, n - v] : r === 3 ? [n - v, u] : [u, v]; },
   /* マス (u, v) → わくの % */
-  pt(u, v){ return { x:50 + 50 * (u - v) / this.n, y:this.Y0 + 25 * (u + v) / this.n }; },
+  pt(u, v){ const p = this.view(u, v); return { x:50 + 50 * (p[0] - p[1]) / this.n, y:this.Y0 + 25 * (p[0] + p[1]) / this.n }; },
+  /* わくの % → マス（pt の ぎゃく） */
+  cell(x, y){
+    const n = this.n, r = this.r, s = (y - this.Y0) * n / 25, d = (x - 50) * n / 50, a = (s + d) / 2, b = (s - d) / 2;
+    return r === 1 ? { u:n - b, v:a } : r === 2 ? { u:n - a, v:n - b } : r === 3 ? { u:b, v:n - a } : { u:a, v:b };
+  },
+  /* 見た目の むき (da, db)＝奥の かどから 右の かべぞい・左の かべぞい → おへやの マスの むき（家具を やじるしで うごかす とき） */
+  dir(da, db){ const r = this.r; return r === 1 ? [-db, da] : r === 2 ? [-da, -db] : r === 3 ? [db, -da] : [da, db]; },
+  /* まどの ある かべが 奥に 見えて いるか（まどの 外を 見る しぐさは その ときだけ） */
+  winSeen(){ return this.r === 0 || this.r === 3; },
   /* 前の おへやの 長さ（うちのこの はば＝46 だった ころの 数）と いまの % を かえる。うごきの 速さ・近さの しきいを 前と 同じに する ため */
   len(old){ return old * this.PET * 100 / (46 * this.n); },
   old(d){ return d * 46 * this.n / (this.PET * 100); },
@@ -217,16 +234,53 @@ const Room = {
     const D = n * this.cw;
     world.style.width = world.style.height = D.toFixed(2) + 'px';
     world.style.setProperty('--cw', this.cw.toFixed(3) + 'px');
-    Object.assign(WIN, this.pt(.85, n / 2));
-    Object.assign(OUTFIT_SPOT, this.pt(n / 2 + .3, n / 2 + .3));
+    this.walls();
+    this.spots();
     this.place();
     this.camera(0);
     return true;
   },
+  /* まどの 下（おへやの 向きで かわる）と まんなか OUTFIT_SPOT（見た目の まんなかの 少し 手前＝向きに よらない）。
+     ごはん・ベッド・ラグの 場所は 家具の 置き方から（place） */
+  spots(){
+    const n = this.n;
+    Object.assign(WIN, this.pt(.85, n / 2));
+    OUTFIT_SPOT.x = 50; OUTFIT_SPOT.y = this.Y0 + 25 + 15 / n;
+  },
+  /* かべ 4まい（0＝まど u=0・1＝とけい v=0・2＝ドア u=N・3＝たな v=N）の うち、奥に 見える 2まいに wl（左）・wr（右）。ゆかの もようも まわす */
+  walls(){
+    ['#wallL', '#wallR', '#wallC', '#wallD'].forEach((sel, i) => {
+      const el = $(sel), l = i === this.r, r = i === (this.r + 1) % 4;
+      el.classList.toggle('wl', l); el.classList.toggle('wr', r); el.hidden = !l && !r;
+    });
+    world.style.setProperty('--rot', String(this.r));
+    $('#rotL').hidden = $('#rotR').hidden = false;
+  },
+  /* おへやを 90° まわす（d＝+1：左へ・−1：右へ。見た目だけ）。おせわの とちゅう・なでている あいだは まわさない。
+     おへやを いちど ふわっと けして（.turning）、見えない あいだに 入れかえる。うちのこは 同じ マスに いる */
+  turn(d){
+    if (!this.cw || this.turnT || Pet.busy || dragging) return false;
+    const go = () => {
+      this.turnT = null;
+      if (Pet.busy) return;
+      const c = this.cell(Pet.x, Pet.y), n = this.n;
+      this.r = (this.r + (d > 0 ? 1 : 3)) % 4;
+      try { localStorage.setItem(ROT_KEY, String(this.r)); } catch(e){}
+      /* あるいている とちゅうなら その場で とまる（moveTo の つづきを やめる）。うしろすがた（まどの 外を 見る）も すわりなおす */
+      Pet.tok++; Pet.el.style.transition = '';
+      if (!Pet.sleeping && (Pet.pose === 'walk' || (POSE[Pet.pose] && POSE[Pet.pose].back))) Pet.setPose('sit', true);
+      this.walls(); this.spots(); this.place();
+      const p = this.pt(clamp(c.u, .35, n - .35), clamp(c.v, .35, n - .35));
+      Pet.x = p.x; Pet.y = p.y; Pet.apply();
+    };
+    if (calmMotion()){ go(); return true; }
+    world.classList.remove('turning'); void world.offsetWidth; world.classList.add('turning');
+    this.turnT = setTimeout(go, 140);
+    setTimeout(() => world.classList.remove('turning'), 320);
+    return true;
+  },
   /* 家具の 置き方（マス）。セーブに そろった 置き方が あれば それ、なければ はじめの 置き方（js_data3.js の furnDefault） */
   furn(){ return S ? Rules.furn(S) : furnDefault(this.n); },
-  /* #world の % → マス（pt の ぎゃく） */
-  cell(x, y){ const a = (x - 50) * this.n / 50, b = (y - this.Y0) * this.n / 25; return { u:(a + b) / 2, v:(b - a) / 2 }; },
   /* 季節の 置きものの 場所：かべぎわの 候補から、家具と かさならない はじめの ところ（見た目だけ。セーブに 持たない） */
   decoSpot(F){
     const n = this.n, deco = { d:.9 };
@@ -259,11 +313,23 @@ const Room = {
     const b = this.bounds();
     return Math.min(1, (stage.clientWidth - 16) / (b.x1 - b.x0), (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0));
   },
+  /* 「中」の ズーム（0〜1）＝はじめの 見え方：ぜんたいから ちかくへ .36 だけ よった 大きさ（2026-12-03 オーナーの 声「中を もう少し 引きに」。前は .5）。
+     おへやの 高さ（かべの 上から ゆかの 手前の かどまで）が わくから はみださない ように、高さが おさまる 大きさの 9わりまで。
+     ぜんたいと ほとんど 同じに なる とき（ひくい わく）は null＝だんかいは 2つ（ぜんたい・ちかく） */
+  midZ(){
+    const b = this.bounds(), kf = this.fitK();
+    if (kf > .94) return null;
+    const kh = Math.min(1, (stage.clientHeight - this.inset - 20) / (b.y1 - b.y0)) * .9;
+    const z = Math.min(.36, (kh - kf) / (1 - kf));
+    return z * (1 - kf) < .06 ? null : z;
+  },
+  /* いまの ズーム（0〜1）。mid＝「中」を えらんでいる あいだは、わくの 大きさ・おへやの ひろさが かわっても「中」の まま */
+  zv(){ if (this.mid){ const m = this.midZ(); return m == null ? 0 : m; } return clamp(this.z, 0, 1); },
   /* カメラを いまの ズームと うちのこの 場所に 合わせる。ms：うごく 長さ（うちのこが あるく ときは 同じ 長さ・linear で いっしょに うごく） */
   camera(ms, ease){
     if (!this.cw) return;
     const W = stage.clientWidth, H = stage.clientHeight - this.inset, b = this.bounds(), kf = this.fitK();
-    const k = kf + (1 - kf) * clamp(this.z, 0, 1), D = this.n * this.cw, m = 8;
+    const z = this.zv(), k = kf + (1 - kf) * z, D = this.n * this.cw, m = 8;
     const px = Pet.x / 100 * D, py = Pet.y / 100 * D - .5 * this.cw;
     const bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
     const tx = bw + m * 2 <= W ? (W - bw) / 2 - b.x0 * k : clamp(W / 2 - px * k, W - m - b.x1 * k, m - b.x0 * k);
@@ -272,20 +338,30 @@ const Room = {
     world.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
     this.k = k; this.tx = tx;
     stage.style.setProperty('--ik', (1 / k).toFixed(4));
-    const btn = $('#zoomBtn'), near = this.z > .75;
+    const btn = $('#zoomBtn'), st = this.stageOf();
     btn.hidden = kf > .98;
-    btn.setAttribute('aria-pressed', String(near));
-    btn.setAttribute('aria-label', near ? 'おへや ぜんたいを 見る' : this.z > .25 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
+    btn.setAttribute('aria-pressed', String(st === 2));
+    btn.setAttribute('aria-label', st === 2 ? 'おへや ぜんたいを 見る' : st === 1 ? 'もっと ちかくで 見る' : 'ちかくで 見る');
   },
-  /* 虫めがねの つぎの だんかい：ぜんたい →（ひろい おへやは まんなか →）ちかく → ぜんたい */
-  nextZoom(){ return this.z > .75 ? 0 : this.z > .25 || this.fitK() >= .5 ? 1 : .5; },
+  /* いまの だんかい：0＝ぜんたい・1＝中・2＝ちかく（指で ひろげた とちゅうの 大きさは いちばん 近い だんかい） */
+  stageOf(){
+    const z = this.zv(), m = this.midZ();
+    if (m == null) return z > .5 ? 2 : 0;
+    return z > (m + 1) / 2 ? 2 : z > m / 2 ? 1 : 0;
+  },
+  /* 虫めがね：ぜんたい → 中 → ちかく → ぜんたい（「中」が ない ときは ぜんたい ⇔ ちかく） */
+  stepZoom(){
+    const st = this.stageOf(), m = this.midZ();
+    if (st === 0 && m != null) this.setZoom(m, null, true);
+    else this.setZoom(st === 2 ? 0 : 1);
+  },
   /* いま 画面に 出ている 倍率（カメラが うごいている とちゅうでも） */
   scale(){ const r = world.getBoundingClientRect(), D = this.n * this.cw; return D && r.width ? r.width / D : this.k || 1; },
-  setZoom(z, ms){
-    this.z = clamp(z, 0, 1);
+  setZoom(z, ms, mid){
+    this.z = clamp(z, 0, 1); this.mid = !!mid;
     this.camera(ms == null ? 360 : ms, 'cubic-bezier(.3,.8,.3,1)');
   },
-  saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.z.toFixed(2)); } catch(e){} this.hintOff(); },
+  saveZoom(){ try { localStorage.setItem(ZOOM_KEY, this.mid ? 'm' : 'z' + this.z.toFixed(2)); } catch(e){} this.hintOff(); },
   /* 虫めがねの ひとこと：ななめの おへやに なって はじめて ひらいた ときに 1回だけ（ズームを つかったら もう 出さない） */
   hint(){
     let seen = true;
@@ -298,8 +374,15 @@ const Room = {
     clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hintOff(), 7000);
   },
   hintOff(){ clearTimeout(this.hintT); $('#zoomHint').hidden = true; },
+  /* 端末に おぼえた ズームと 向き。ズームが ない・前の 形（数だけ）なら「中」から */
   loadZoom(){
-    try { const v = localStorage.getItem(ZOOM_KEY), z = v == null ? NaN : parseFloat(v); if (z >= 0 && z <= 1) this.z = z; } catch(e){}
+    this.mid = true; this.z = 0;
+    try {
+      const v = localStorage.getItem(ZOOM_KEY), z = typeof v === 'string' && v.charAt(0) === 'z' ? parseFloat(v.slice(1)) : NaN;
+      if (z >= 0 && z <= 1){ this.z = z; this.mid = false; }
+      const r = localStorage.getItem(ROT_KEY);
+      this.r = r === '1' ? 1 : r === '2' ? 2 : r === '3' ? 3 : 0;
+    } catch(e){}
   },
 };
 /* 画面の 点 → #world の 中の px（ズームで わった もの）。fx・おやつ・ハートは #world の 中に おく＝ズームと いっしょに 大きさが かわる */
@@ -651,6 +734,7 @@ function idleTick(delay){
    うごく 多さは「おちつき」（2026-11-26 オーナー）：あるく（行き先も）・しぐさ は それぞれ 3回に 1回 くらい。体勢が かわるのは 15〜20秒に 1回 くらい。
    行き先：ベッドで ふせる、ごはん皿の 前で すわる、まどの 下で たつ、ラグの まんなかで ごろん（ねこは 多め）、ゆかの においを かぐ */
 const SIT_POSES = ['sit','stand'];
+function bowlSide(){ return BOWL.x <= 50 ? 1 : -1; }
 const IDLE = [
   { id:'walk',  w:() => 20, run:() => { const p = Room.rand(Math.random(), Math.random()); return Pet.moveTo(p.x, p.y, .7 + Math.random() * .4, Math.random() < .5 ? 'sit' : 'stand'); } },
   { id:'sit',   w:c => c.pose === 'stand' ? 24 : c.pose === 'sit' ? 0 : POSE[c.pose] && POSE[c.pose].back ? 14 : 30, run:() => Pet.setPose('sit', true) },
@@ -658,8 +742,9 @@ const IDLE = [
   { id:'hop',   w:c => c.mood > 60 && SIT_POSES.indexOf(c.pose) >= 0 ? 6 : 0, run:() => { Pet.jump(); Pet.flash('happy', 1000); Pet.wag(1200); } },
   { id:'chat',  w:c => c.chat ? 14 : 0, run:() => { lastChat = now(); Pet.say(ambientLine()); } },
   /* おなかが すいたら ごはん皿の 前へ 行って すわって まわりを 見る */
-  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
-    run:async () => { await Pet.moveTo(BOWL.x + Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
+  /* お皿の よこ（おへやの まんなかの がわ＝まわした 向きで 左右が かわる。bowlSide） */
+  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - bowlSide() * Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
+    run:async () => { await Pet.moveTo(BOWL.x + bowlSide() * Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
   /* ベッドで ふせる（夕方・夜・おなか いっぱいは 多め） */
   { id:'bed',   w:c => c.pose === 'down' ? 0 : (c.tod === 'evening' || c.tod === 'night' || c.full > 85) ? 8 : 4,
     run:() => Pet.moveTo(BED.x, BED.y - Room.len(.5), .8, 'down') },
@@ -667,7 +752,7 @@ const IDLE = [
   { id:'lie',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.setPose('down', true) },
   { id:'beg',   w:c => c.pose === 'sit' ? 3 : 0, run:() => Pet.poseFor('beg', 2400) },
   /* まどの 下で 外を 見る（だんかい 4）：うしろを むいて すわり、見あげて 耳ぴく・きょろきょろ。ときどき ふりかえって「なあに？」 */
-  { id:'win',   w:c => c.tod === 'night' ? 2 : 5, run:async () => {
+  { id:'win',   w:c => !Room.winSeen() ? 0 : c.tod === 'night' ? 2 : 5, run:async () => {
       const at = p => !Pet.busy && !Pet.sleeping && Pet.pose === p;
       await Pet.moveTo(WIN.x, WIN.y, .8, 'bsit');
       if (!at('bsit')) return; await sleep(600);
@@ -695,7 +780,7 @@ const IDLE = [
   /* 季節（だんかい 3。もようがえの 季節の かざりつけが「あり」の とき）：雪・花びらの 日は 上を 見あげて ぴょん（つかまえる）、
      つゆの 雨の 日は まどの 下で ふせて 外を 気に する */
   /* だんかい 4：雪・花びら・おちば（もみじがり）は まどの 下へ 行って うしろを むいて 見あげて ぴょん、雨は うしろを むいて ふせて ながめる（雪・雨は まどの 中に ふる） */
-  { id:'catch', w:c => (c.weather === 'snow' || c.weather === 'petals' || c.weather === 'leaves') && !calmMotion() ? 8 : 0,
+  { id:'catch', w:c => (c.weather === 'snow' || c.weather === 'petals' || c.weather === 'leaves') && !calmMotion() && Room.winSeen() ? 8 : 0,
     run:async () => {
       const at = p => !Pet.busy && !Pet.sleeping && Pet.pose === p;
       await Pet.moveTo(WIN.x, WIN.y, .9, 'bsit');
@@ -706,7 +791,7 @@ const IDLE = [
       if (now() - lastChat > 30000){ lastChat = now(); const w = weatherOf(); Pet.say(w === 'petals' ? 'はなびらだ！' : w === 'leaves' ? 'はっぱだ！' : 'ゆきだ！', 1600); }
       await sleep(700); if (at('bup')) Pet.jump();
     } },
-  { id:'rainwin', w:c => c.weather === 'rain' && c.pose !== 'bdown' ? 7 : 0,
+  { id:'rainwin', w:c => c.weather === 'rain' && c.pose !== 'bdown' && Room.winSeen() ? 7 : 0,
     run:async () => {
       const at = () => !Pet.busy && !Pet.sleeping && Pet.pose === 'bdown';
       await Pet.moveTo(WIN.x + Room.len(2), WIN.y + Room.len(1), .8, 'bdown');
@@ -1160,7 +1245,9 @@ Pet.el.addEventListener('pointerup', endDrag);
 Pet.el.addEventListener('pointercancel', () => { drag = null; dragging = false; Pet.lean(null); });
 /* ズーム：右下の ボタン（ぜんたい ⇔ ちかく）、2本の 指で ひろげる・つまむ、パソコンは Ctrl＋ホイール（トラックパッドの ピンチ）。
    2本目の 指が ついたら なでるのを やめる。ゆびを はなしたら 端末に おぼえる */
-$('#zoomBtn').addEventListener('click', () => { Room.setZoom(Room.nextZoom()); Room.saveZoom(); });
+$('#zoomBtn').addEventListener('click', () => { Room.stepZoom(); Room.saveZoom(); });
+$('#rotL').addEventListener('click', () => Room.turn(1));
+$('#rotR').addEventListener('click', () => Room.turn(-1));
 {
   let pinch = null;
   const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -1353,7 +1440,7 @@ function openMenu(){
       <button class="btn" type="button" id="mMove">引っこし・バックアップ</button>
       <button class="btn warn" type="button" id="mNew">新しい子をむかえる</button>
     </div>
-    <p class="note">${Persist.mode === 'cloud' ? 'あなたの アカウントに 保存しています。ほかの 端末で 開いても 同じ子に 会えます。' : HOME ? 'この端末に 保存しています。ときどき 引っこしコードを コピーしておくと、バックアップに なります。' : 'この ブラウザに 保存しています。'}</p>`;
+    <p class="note">${Persist.mode === 'cloud' ? 'あなたの アカウントに 保存しています。ほかの 端末で 開いても 同じ子に 会えます。' : HOME ? 'この端末に 保存しています。ときどき「引っこし・バックアップ」で ファイルに 保存しておくと、バックアップに なります。' : 'この ブラウザに 保存しています。'}</p>`;
   openSheet('プロフィール', html, sh => {
     sh.querySelector('#mEdit').addEventListener('click', () => { if (Act.waiting()) return; closeSheet(); Onboard.openEdit(); });
     sh.querySelector('#mMove').addEventListener('click', () => openMove());
@@ -1370,9 +1457,13 @@ function openMenu(){
   });
 }
 
-/* ----- move code: carry a pet to another place ----- */
+/* ----- move code: carry a pet to another place -----
+   引っこしは ファイルだけ（2026-12-03 オーナー決定）：コードを 画面に 出して コピーする・貼りつける 道は なくした（コードが とても 長く
+   〈写真入りで 2万文字ほど〉、運ぶ とちゅうで 切れて いつも しっぱいしていた）。ファイルの 中身は いままでと 同じ 引っこしコード
+   （UCHINOKO2:<長さ>:<base64>。前の UCHINOKO1 も 読める＝前に 保存した ファイルも 受け取れる） */
 const MOVE_PREFIX = 'UCHINOKO2:';
 const MOVE_MAX = 2e6; /* a real code is well under 1MB (the photo is capped at 400k) */
+const MOVE_FILE = 'uchinoko-hikkoshi.txt';
 function encodeMoveCode(){
   const bytes = new TextEncoder().encode(JSON.stringify(S));
   let bin = '';
@@ -1396,13 +1487,16 @@ function readMoveCode(text){
   return st ? { st } : { reason:'broken', got:b64.length, need };
 }
 function decodeMoveCode(text){ return readMoveCode(text).st || null; }
+/* 受け取れなかった わけ（えらんだ ファイルの 中身。read：ファイルを 読みこめなかった） */
 function moveErrorText(r){
   const n = v => Number(v || 0).toLocaleString('ja-JP');
-  if (r.reason === 'empty') return 'コードが 空っぽです。コピーした コードを 貼りつけてから 押してね。';
-  if (r.reason === 'noprefix') return `「UCHINOKO」で はじまる コードが 見つかりませんでした（貼りつけた 文字数：${n(r.got)}）。コピーが うまく いっていないかも しれません。「ファイルで保存」の 方法も ためしてみてね。`;
-  if (r.reason === 'big') return `コードが 大きすぎて 読めませんでした（${n(r.got)}文字）。うちのこ日和の 引っこしコードか、たしかめてね。`;
-  if (r.reason === 'short') return `コードが 途中で 切れています（${n(r.need)}文字のうち ${n(r.got)}文字）。もう一度 まるごと コピーするか、「ファイルで保存」の 方法を ためしてみてね。`;
-  return `コードを 読みとれませんでした（${n(r.got)}文字）。もう一度 コピーし直してみてね。`;
+  const again = '前の 場所で もう一度「ファイルで保存」を してね。';
+  if (r.reason === 'read') return 'ファイルを 読みこめませんでした。もう一度 えらんでね。';
+  if (r.reason === 'empty') return 'ファイルが 空っぽでした。「ファイルで保存」で 保存した ファイルを えらんでね。';
+  if (r.reason === 'noprefix') return `この ファイルは 引っこしファイルでは ないみたい（${n(r.got)}文字）。「ファイルで保存」で 保存した ファイルを えらんでね。`;
+  if (r.reason === 'big') return 'ファイルが 大きすぎて 読めませんでした。うちのこ日和の 引っこしファイルか、たしかめてね。';
+  if (r.reason === 'short') return `ファイルが 途中で 切れています（${n(r.need)}文字のうち ${n(r.got)}文字）。${again}`;
+  return `ファイルを 読みとれませんでした（${n(r.got)}文字）。${again}`;
 }
 function decodeMovePayload(b64){
   try {
@@ -1428,86 +1522,105 @@ function decodeMovePayload(b64){
     return carryExtras(o, st);
   } catch(e){ return null; }
 }
-const MOVE_FILE = 'uchinoko-hikkoshi.txt';
-/* copy: async clipboard, then the older copy command, then leave the text selected */
-async function copyText(el){
-  try { if (navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(el.value); return 'copied'; } } catch(e){}
-  try {
-    el.removeAttribute('readonly'); el.focus(); el.setSelectionRange(0, el.value.length);
-    if (document.execCommand && document.execCommand('copy')) return 'copied';
-  } catch(e){}
-  try { el.focus(); el.setSelectionRange(0, el.value.length); } catch(e){}
-  return 'selected';
+/* LINEの 中の ブラウザ（LIFF・トークの リンク）は ダウンロード（<a download>）を つかえない（LINE Developers「LIFFブラウザと外部ブラウザの違い」）。
+   LINE版は js_line.js が LIFF の 判定（liff.isInClient）も 足す */
+let moveInLine = () => / Line\//i.test(navigator.userAgent || '');
+/* ファイルを 共有の メニュー（iPhone の「ファイルに保存」など）で わたせるか */
+function moveCanShare(file){
+  try { return !!(file && navigator.share && navigator.canShare && navigator.canShare({ files:[file] })); } catch(e){ return false; }
 }
-/* save the code as a small text file: Claude's download prompt, the share sheet, or a plain download */
-async function saveMoveFile(code){
+/* この 端末では ファイルを 保存できないと 先に わかる（ホーム画面版・LINE版：LINEの 中で、共有の メニューも ない） */
+function moveSaveOff(){
+  if (!HOME || !moveInLine()) return false;
+  try { return !moveCanShare(new File(['x'], MOVE_FILE, { type:'text/plain' })); } catch(e){ return true; }
+}
+/* save the code as a small text file: Claude's download prompt, the share sheet, or a plain download.
+   返す 値：saved（保存した・共有の メニューで わたした）・downloaded（ダウンロードに たのんだ＝できたかは わからない）・
+   declined（とりやめた）・unavailable（この 端末では 保存できない）。保存できていないのに「保存しました」と 言わない（2026-12-03 点検 1） */
+async function saveMoveFile(code, name = MOVE_FILE){
   if (!HOME){
     const dl = await useCap('downloads');
     if (!dl) return 'unavailable';
-    try { await dl.save({ filename:MOVE_FILE, data:code }); return 'saved'; }
+    try { await dl.save({ filename:name, data:code }); return 'saved'; }
     catch(e){ return e && e.code === 'declined' ? 'declined' : 'unavailable'; }
   }
-  try {
-    const file = new File([code], MOVE_FILE, { type:'text/plain' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })){ await navigator.share({ files:[file], title:'うちのこ日和 引っこしコード' }); return 'saved'; }
-  } catch(e){ if (e && e.name === 'AbortError') return 'declined'; }
+  let file = null;
+  try { file = new File([code], name, { type:'text/plain' }); } catch(e){}
+  if (moveCanShare(file)){
+    try { await navigator.share({ files:[file], title:'うちのこ日和 引っこしファイル' }); return 'saved'; }
+    catch(e){ if (e && e.name === 'AbortError') return 'declined'; }
+  }
+  if (moveInLine()) return 'unavailable';
   try {
     const url = URL.createObjectURL(new Blob([code], { type:'text/plain' }));
-    const a = document.createElement('a'); a.href = url; a.download = MOVE_FILE; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return 'saved';
+    return 'downloaded';
   } catch(e){ return 'unavailable'; }
+}
+function moveSaveText(r){
+  if (r === 'saved') return `「${MOVE_FILE}」を 保存しました。つれていく 先で「ファイルからえらぶ」で えらんでね。`;
+  if (r === 'downloaded') return `ダウンロードを はじめました。「${MOVE_FILE}」が 保存されたか、ダウンロードの 一覧で たしかめてね。`;
+  if (r === 'declined') return '保存を とりやめました。';
+  if (r === 'off') return 'この 端末の LINEでは、ファイルを 保存できません。';
+  return 'この 端末では、ファイルを 保存できませんでした。';
+}
+/* 「ファイルで保存」の ボタンと ひとこと（引っこしの シート・ほぞんできなかった ポップアップ・LINEの「データを けす」）。
+   ボタンは `${id}Save`、ひとことは `${id}Msg`（hint は おす 前の ひとこと）。保存できない 端末では ボタンを 出さずに そう 書く */
+function moveSaveHtml(id, hint = '', label = 'ファイルで保存', cls = 'primary'){
+  if (moveSaveOff()) return `<p class="note movemsg" id="${id}Msg" role="status">${moveSaveText('off')}</p>`;
+  return `<button class="btn ${cls}" type="button" id="${id}Save">${esc(label)}</button>
+        <p class="note movemsg" id="${id}Msg" role="status"${hint ? '' : ' hidden'}>${esc(hint)}</p>`;
+}
+/* code：おしたときに 引っこしコードを 作る（共有の メニューは おした すぐあとに ひらく＝さきに await しない） */
+function moveSaveWire(root, id, code){
+  const btn = root.querySelector('#' + id + 'Save'), msg = root.querySelector('#' + id + 'Msg');
+  if (!btn || !msg) return;
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { const r = await saveMoveFile(code()); msg.textContent = moveSaveText(r); msg.hidden = false; }
+    finally { btn.disabled = false; }
+  });
 }
 function readTextFile(file){
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(file); });
 }
-const CODE_ATTRS = 'autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"';
+/* えらんだ 引っこしファイルを 読む（readMoveCode の 答え。大きすぎる・読みこめない ときも わけを 返す。えらばなかったら null）。
+   読んだら 空に もどす（しっぱいの あと 同じ ファイルを もう一度 えらんでも 読む。2026-12-03 点検 8） */
+async function readMoveFile(input){
+  const f = input.files && input.files[0];
+  if (!f) return null;
+  try {
+    if (f.size > MOVE_MAX) return { reason:'big', got:f.size };
+    let text;
+    try { text = await readTextFile(f); } catch(e){ return { reason:'read' }; }
+    return readMoveCode(text);
+  } finally { try { input.value = ''; } catch(e){} }
+}
 function openMove(){
   if (!S) return;
-  const code = encodeMoveCode();
-  const len = code.length.toLocaleString('ja-JP');
   const html = `<p class="sheet-sub">${esc(S.pet.name)}を、ほかの 場所（ホーム画面の アプリや 別の 端末）へ つれていけます。</p>
     <div class="card movecard"><h3>この子をつれていく</h3>
-      <textarea class="codebox" id="mvOut" rows="4" ${CODE_ATTRS} aria-label="引っこしコード">${esc(code)}</textarea>
-      <div class="btnrow"><button class="btn primary" type="button" id="mvCopy">コードをコピー</button><button class="btn" type="button" id="mvSave">ファイルで保存</button></div>
-      <p class="note" id="mvMsg" role="status">コードは ${len}文字 あります。つれていく 先の「引っこしコードで受け取る」で、貼りつけるか、保存した ファイルを えらんでね。</p>
+      ${moveSaveHtml('mv', `引っこしファイル（${MOVE_FILE}）を 保存して、つれていく 先の「ファイルからえらぶ」で えらんでね。ときどき 保存しておくと、バックアップにも なります。`)}
     </div>
-    <div class="card movecard"><h3>コードで受け取る</h3>
-      <textarea class="codebox" id="mvIn" rows="3" ${CODE_ATTRS} placeholder="UCHINOKO ではじまるコード" aria-label="受け取る引っこしコード"></textarea>
-      <div id="mvInBox" class="btnrow"><button class="btn" type="button" id="mvTake">受け取る</button><label class="btn filebtn">ファイルからえらぶ<input type="file" id="mvFile" accept=".txt,text/plain"></label></div>
+    <div class="card movecard" id="mvRecv"><h3>ファイルで受け取る</h3>
+      <div id="mvInBox"><label class="btn filebtn">ファイルからえらぶ<input type="file" id="mvFile" accept=".txt,text/plain"></label></div>
     </div>`;
   openSheet('引っこし・バックアップ', html, sh => {
-    const out = sh.querySelector('#mvOut'), msg = sh.querySelector('#mvMsg');
-    sh.querySelector('#mvCopy').addEventListener('click', async () => {
-      const r = await copyText(out);
-      msg.textContent = r === 'copied'
-        ? `コピーしました（${len}文字）。つれていく 先で 貼りつけてね。`
-        : 'コードを ぜんぶ 選びました。表示された メニューの「コピー」を 押してね。メニューが 出ないときは「ファイルで保存」が かんたんです。';
-    });
-    sh.querySelector('#mvSave').addEventListener('click', async () => {
-      const r = await saveMoveFile(code);
-      msg.textContent = r === 'saved' ? `「${MOVE_FILE}」を 保存しました。つれていく 先で「ファイルからえらぶ」で えらんでね。`
-        : r === 'declined' ? '保存を とりやめました。' : 'ここでは ファイルの 保存が できませんでした。コードの コピーを ためしてね。';
-    });
-    const take = (text, pre) => {
+    moveSaveWire(sh, 'mv', () => encodeMoveCode());
+    const take = r => {
       if (Act.waiting()) return;
-      const r = pre || readMoveCode(text);
       const box = sh.querySelector('#mvInBox');
       sh.querySelectorAll('.mverr').forEach(e => e.remove());
       if (!r.st){ box.insertAdjacentHTML('beforebegin', `<p class="oberr mverr" role="alert" style="margin:0">${esc(moveErrorText(r))}</p>`); return; }
       const st = r.st;
-      box.classList.remove('btnrow');
-      box.innerHTML = `<div class="confirm"><p>いまの ${esc(S.pet.name)}は、コードの ${esc(st.pet.name)}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
+      box.innerHTML = `<div class="confirm"><p>いまの ${esc(S.pet.name)}は、ファイルの ${esc(st.pet.name)}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
         <div class="row"><button class="btn" type="button" id="mvNo">やめる</button><button class="btn warn" type="button" id="mvYes">受け取る</button></div></div>`;
       box.querySelector('#mvNo').addEventListener('click', () => closeSheet());
       box.querySelector('#mvYes').addEventListener('click', () => { S = st; closeSheet(); Persist.schedule(); Game.start('ただいま！'); });
     };
-    sh.querySelector('#mvTake').addEventListener('click', () => take(sh.querySelector('#mvIn').value));
-    sh.querySelector('#mvFile').addEventListener('change', async e => {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      if (f.size > MOVE_MAX){ take('', { reason:'big', got:f.size }); return; }
-      try { take(await readTextFile(f)); } catch(err){ take(''); }
-    });
+    sh.querySelector('#mvFile').addEventListener('change', async e => { const r = await readMoveFile(e.target); if (r) take(r); });
   });
 }
 
@@ -1525,7 +1638,8 @@ const Game = {
     /* あるいている とちゅうでも まんなかへ すぐ（moveTo の ゆっくりした left・top の transition を けす。のこると すわった まま すべる＝診断 C5-1） */
     Pet.tok++; Pet.el.style.transition = '';
     Room.loadZoom();
-    Room.setLevel(levelInfo(S.stats.love).lv);   /* おへやの ひろさは なかよしLv から */
+    /* おへやの ひろさは なかよしLv から。ひろさが 同じでも、おぼえた 向き・ズームに 合わせて ならべなおす */
+    if (!Room.setLevel(levelInfo(S.stats.love).lv)) Room.layout();
     Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.mount();
     renderStats();
     updateClock();

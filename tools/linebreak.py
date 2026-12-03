@@ -201,7 +201,10 @@ def scenes(line, run=False, home=False, claude=False):
     # はじめての画面（子がいないとき）
     add('ob_welcome', '', '#ob', 300, False)
     add('ob_import', 'Onboard.importView()', '#ob', 300, False)
-    add('ob_import_err', "Onboard.importView(moveErrorText({reason:'short', need:52345, got:1200}))", '#ob', 300, False)
+    # 引っこしファイルで 受け取れなかった わけ（2026-12-03 から ファイルだけ。read＝ファイルを 読みこめなかった）
+    for r in ["{reason:'read'}", "{reason:'empty', got:0}", "{reason:'noprefix', got:12345}", "{reason:'big', got:2000001}",
+              "{reason:'short', need:52345, got:1200}", "{reason:'broken', got:52345, need:52345}"]:
+        add('ob_import_err', "Onboard.importView(moveErrorText(%s))" % r, '#ob', 300, False)
     for err in ['この写真は 読みこめませんでした。JPEGか PNGの 写真で ためしてね。',
                 '犬か猫が 写っている 写真を えらんでね。顔が はっきり 写っている 写真が おすすめです。',
                 'この写真は 読みとれませんでした。ちがう 写真で ためしてね。']:
@@ -217,10 +220,21 @@ def scenes(line, run=False, home=False, claude=False):
                      ('room_tab', "openDress(); await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-slot=\"room\"]').click()"),
                      ('album_diary', "openAlbum('diary')"), ('album_souv', "openAlbum('souv')"), ('album_stamp', "openAlbum('stamp')"),
                      ('profile', 'openMenu()'), ('profile_new', "openMenu(); await new Promise(r => setTimeout(r, 300)); document.querySelector('#mNew').click()"),
-                     ('move', 'openMove()'),
-                     ('move_err', "openMove(); await new Promise(r => setTimeout(r, 300)); document.querySelector('#mvIn').value='abc'; document.querySelector('#mvTake').click()"),
-                     ('move_ok', "openMove(); await new Promise(r => setTimeout(r, 300)); document.querySelector('#mvIn').value=encodeMoveCode(); document.querySelector('#mvTake').click()")]:
+                     ('move', 'openMove()')]:
         add(name, js, '#sheet')
+    # 引っこし・バックアップ（2026-12-03 から ファイルだけ）：ファイルを えらぶ（ちがう・空・大きすぎる・読みこめない・切れた・こわれた・べつの 子の たしかめ）、
+    # 「ファイルで保存」の あとの ひとこと、LINEの 中で 保存できない とき
+    pick = ("openMove(); await new Promise(r => setTimeout(r, 300)); const pick = async t => { const inp = document.querySelector('#mvFile'), dt = new DataTransfer();"
+            " dt.items.add(new File([t], 'uchinoko-hikkoshi.txt', { type:'text/plain' })); inp.files = dt.files; inp.dispatchEvent(new Event('change'));"
+            " await new Promise(r => setTimeout(r, 250)); }; ")
+    for name, js in [('move_err', "await pick('abc')"), ('move_err_empty', "await pick('')"), ('move_err_big', "await pick('x'.repeat(2e6 + 1))"),
+                     ('move_err_read', "const f = readTextFile; readTextFile = () => Promise.reject(new Error('read')); await pick('abc'); readTextFile = f"),
+                     ('move_err_short', "await pick(encodeMoveCode().slice(0, -200))"), ('move_err_broken', "await pick('UCHINOKO2:8:AAAAAAAA')"),
+                     ('move_ok', "await pick(encodeMoveCode())")]:
+        add(name, pick + js, '#sheet')
+    for r in ['saved', 'downloaded', 'declined', 'unavailable']:
+        add('move_msg_' + r, "openMove(); await new Promise(r => setTimeout(r, 300)); const m = document.querySelector('#mvMsg'); m.textContent = moveSaveText('%s'); m.hidden = false" % r, '#sheet')
+    add('move_off', 'const f = moveInLine; moveInLine = () => true; openMove(); moveInLine = f', '#sheet')
     for slot in ['face', 'neck']:
         add('dress_' + slot, "dressSlot='%s'; openDress()" % slot, '#sheet')
     for cat in ['floor', 'rug', 'bed', 'view']:
@@ -360,6 +374,12 @@ def scenes(line, run=False, home=False, claude=False):
         add('move_line_keep', on + keep + 'openMove(); LineApp.paint()', '#sheet')
         add('move_line_keep_used', on + keep + 'LineServer.importable=false; openMove(); LineApp.paint()', '#sheet')
         add('move_line_keep_guest', keep + 'openMove(); LineApp.paint()', '#sheet')
+        # LINEの 中で 共有の メニューが ある とき（iPhone など）は「ファイルで保存」の ボタン（ない ときは 上の 場面＝ボタンなしで「保存できません」。2026-12-03）
+        share = "Object.defineProperty(navigator, 'canShare', { configurable:true, value:() => true }); Object.defineProperty(navigator, 'share', { configurable:true, value:async () => {} });"
+        add('move_line_share', on + share + 'openMove(); LineApp.paint()', '#sheet')
+        add('move_line_keep_share', on + share + keep + 'openMove(); LineApp.paint()', '#sheet')
+        add('move_line_keep_share_used', on + share + keep + 'LineServer.importable=false; openMove(); LineApp.paint()', '#sheet')
+        add('move_line_keep_saved', on + share + keep + "openMove(); LineApp.paint(); const m = document.querySelector('#kp0Msg'); m.textContent = moveSaveText('saved'); m.hidden = false", '#sheet')
         for st in ['loading', 'failed']:
             add('profile_line_' + st, "LineApp.state='%s'; LineApp.error='timeout'; openMenu(); LineApp.paint()" % st, '#sheet')
         add('profile_line_outside', "LineApp.state='ready'; LineApp.inClient=false; openMenu(); LineApp.paint()", '#sheet')
@@ -386,6 +406,8 @@ def scenes(line, run=False, home=False, claude=False):
     add('anniv', 'annivModal({years:3})', '.levelup .card')
     add('trick_learned', "Modal.show({label:'げいをおぼえた', html:`${petCard()}<h3>げい「${esc('くるっとターン')}」を<br>おぼえた！</h3><p>これからは いつでも見せてくれます。<br>♥+5</p><button class=\"btn primary\" type=\"button\" data-close>すごいね！</button>`})", '.levelup .card')
     add('failnotice', 'Persist.failNoticed=false; Persist.failNotice()', '.levelup .card')
+    add('failnotice_saved', "Persist.failNoticed=false; Persist.failNotice(); const m = document.querySelector('#fnMsg'); m.textContent = moveSaveText('saved'); m.hidden = false", '.levelup .card')
+    add('failnotice_off', 'const f = moveInLine; moveInLine = () => true; Persist.failNoticed=false; Persist.failNotice(); moveInLine = f', '.levelup .card')
     add('restored', 'Persist.restored=now()-864e5; Persist.restoredNotice()', '.levelup .card')
     if line:
         on = ("LineSync.state='on'; LineServer.member={id:'x'}; LineSync.created=1; LineApp.state='ready'; LineApp.inClient=true;"
@@ -408,6 +430,9 @@ def scenes(line, run=False, home=False, claude=False):
         add('line_leave_1', on + 'LineLeave.busy=false; LineLeave.start()', '.levelup .card')
         add('line_leave_2', on + "LineLeave.busy=false; LineLeave.start(); await new Promise(r => setTimeout(r, 400)); document.querySelector('.levelup [data-close=\"next\"]').click()", '.levelup .card', 700)
         add('line_leave_done', on + "LineServer.call=async()=>({deauth:'none'}); LineLeave.busy=false; LineLeave.run(esc(S.pet.name))", '.levelup .card')
+        share = "Object.defineProperty(navigator, 'canShare', { configurable:true, value:() => true }); Object.defineProperty(navigator, 'share', { configurable:true, value:async () => {} });"
+        add('move_line_leave_share', on + share + 'LineLeave.busy=false; LineLeave.start()', '.levelup .card')
+        add('move_line_leave_saved', on + share + "LineLeave.busy=false; LineLeave.start(); await new Promise(r => setTimeout(r, 300)); const m = document.querySelector('#lvMsg'); m.textContent = moveSaveText('saved'); m.hidden = false", '.levelup .card')
         card = (on + "LineServer.card={on:true,left:%d,perDay:3}; window.liff=Object.assign(window.liff||{}, {isApiAvailable:()=>true});"
                 "LineServer.call=async()=>({card:{on:true,left:%d,perDay:3}}); LineCard.busy=false; LineCard.start()")
         add('line_card', card % (2, 2), '.levelup .card', 1500)
@@ -417,7 +442,7 @@ def scenes(line, run=False, home=False, claude=False):
             add('line_notice_now', "localStorage.removeItem(LINE_NOTICE_KEY); LineNotice.shown=false; LineNotice.check()", '.levelup .card')
         # おしらせ（診断 5-6）：ポリシーを かえるとき・本サービスを終えるとき の 文の 見本
         for n in ["{id:'lb1', title:'プライバシーポリシーを かえます', when:'2027年1月15日から', text:'AIの 読みとりに つかう 会社を かえます。くわしくは プライバシーポリシーを 見てね。', link:'privacy'}",
-                  "{id:'lb2', title:'うちのこ日和を おわります', when:'2027年3月31日まで', text:'それまでに「引っこし・バックアップ」の 引っこしコードで、ホーム画面の アプリなどへ つれていけます。', link:'terms'}",
+                  "{id:'lb2', title:'うちのこ日和を おわります', when:'2027年3月31日まで', text:'それまでに「引っこし・バックアップ」の 引っこしファイルで、ホーム画面の アプリなどへ つれていけます。', link:'terms'}",
                   "{id:'lb3', title:'利用規約を かえました'}"]:
             add('line_notice', "localStorage.removeItem(LINE_NOTICE_KEY); LineNotice.list=[%s]; LineNotice.shown=false; LineNotice.check()" % n, '.levelup .card')
     if line:

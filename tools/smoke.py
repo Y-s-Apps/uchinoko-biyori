@@ -14,13 +14,16 @@
   python3 tools/smoke.py --dark     # ダークモードで（--line・--fresh と いっしょにも使える）
   python3 tools/smoke.py --claude   # Claude版（src/out/claude/＝アーティファクトに 出す 形）：クラウドの セーブの まねで、はじめての画面の
                                     # とちゅうに クラウドの子が 届いたとき（診断 3-7）と、うちのこラン（P5：レースの こうえん・アジリティの バランス →
-                                    # ほうび・ベストが クラウドの セーブに 入る・ひらきなおしても・はじめての 端末でも のこる）
+                                    # ほうび・ベストが クラウドの セーブに 入る・ひらきなおしても・はじめての 端末でも のこる）、引っこし（Claude の ダウンロード・
+                                    # ファイルで 受け取ると クラウドにも 入る。2026-12-03）
   python3 tools/smoke.py --size 375x667   # ちがう 大きさの 画面で（既定は 390x844。パズルの 画面が スクロールなしで 入るかも 見る）
 
 見た目の確かめ（どの画面でも）：文字と地の色の差（ふつうの文字 4.5・大きい文字 3 より小さい）、11px より小さい文字、
 シートの「とじる」の さわれる所（44px より小さい）を数える（診断 4-1・4-2・4-4）。ホーム画面版では、Service Worker が
 自分のキャッシュだけを見るか（組織の ほかのアプリが 同じ URL を とっていても、オフラインで うちのこ日和が ひらく。診断 2-4）、
-右上の ボタンの名前が むかえた日だけ 出るか（診断 4-5）も見る。
+右上の ボタンの名前が むかえた日だけ 出るか（診断 4-5）も見る。引っこし・バックアップ（2026-12-03 から ファイルだけ）は
+`move_checks`：「ファイルで保存」（ダウンロード・共有の メニューの まね・LINEの 中で 保存できない とき）と ファイルで 受け取る、
+ほぞんできなかった ポップアップ。
 
 必要なもの：pip install playwright（Chromium はインストール済みのものを使います）
 ページエラーか CSP の違反が1件でもあれば終了コード1で終わります。
@@ -271,6 +274,7 @@ async def main(args):
         await pose_checks(page, snap, errors)
         await stage3_checks(page, snap, errors)
         await stage4_checks(page, snap, errors)
+        await view_checks(page, snap, errors)
         await room_checks(page, snap, errors)
         if args.line:
             info = await page.evaluate('''() => ({
@@ -322,6 +326,7 @@ async def main(args):
                 if pad < 22 + args.android_inset:
                     errors.append('シートの下のすき間が足りません（%spx）' % pad)
             await close_sheet()
+        await move_checks(page, snap, errors, args)   # 引っこし・バックアップ（2026-12-03：ファイルだけ）
         # パズル（2026-11-15。2026-11-16 から ページごと うつる 画面）：盤も おわりの 知らせも スクロールなしで 画面に 入るか。
         # タップで 1手（えらぶ → となり）、のこりは いちばん多く けせる手で さいごまで。おわりの 知らせと ほうび
         await page.click('#actPlay'); await page.wait_for_timeout(450)
@@ -700,26 +705,22 @@ async def room_checks(page, snap, errors):
         return { n: Room.n, want: roomSize(levelInfo(S.stats.love).lv), z: Room.z, k: +Room.scale().toFixed(3), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
                  pet: +(p.width).toFixed(1), petIn: p.left >= s.left - 2 && p.right <= s.right + 2, btn: !b.hidden && b.getBoundingClientRect().width >= 44, label: b.getAttribute('aria-label'),
                  saved: localStorage.getItem('uchinoko-biyori:room-zoom'), ik: getComputedStyle(document.querySelector('#stage')).getPropertyValue('--ik').trim() }; }"""
+    # 虫めがねの じゅん・おぼえる 値・回転は view_checks。ここは ふきだしの 大きさ（ズームで かわらない）と おへやが わくに 入るか
     await page.evaluate("() => { Room.setZoom(0, 0); }")
     a = await page.evaluate(geo)
-    steps = [a]
-    for _ in range(3):
-        await page.click('#zoomBtn'); await page.wait_for_timeout(500)
-        steps.append(await page.evaluate(geo))
-        if steps[-1]['z'] == 0:
-            break
-    near = max(steps, key=lambda x: x['z'])
     await page.evaluate("() => { Room.setZoom(1, 0); Pet.say('ズームの ためし', 1500); }")
     await page.wait_for_timeout(450)
+    near = await page.evaluate(geo)
     bub = await page.evaluate("() => { const b = document.querySelector('#bubble').getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect(); return { h: +b.height.toFixed(1), inside: b.left >= s.left && b.right <= s.right }; }")
     await snap('room_near')
     await page.evaluate("() => { Room.setZoom(0, 0); Pet.say('ズームの ためし', 1500); }")
     await page.wait_for_timeout(450)
     bub0 = await page.evaluate("() => +document.querySelector('#bubble').getBoundingClientRect().height.toFixed(1)")
-    print('おへやの ズーム：', [(x['z'], x['k'], x['pet']) for x in steps], 'ふきだしの 高さ', bub0, bub['h'])
-    if not (a['n'] == a['want'] and a['fit'] and a['btn'] and a['petIn'] and near['z'] == 1 and near['k'] == 1 and near['saved'] == '1.00' and near['petIn']
-            and steps[-1]['z'] == 0 and steps[-1]['saved'] == '0.00' and abs(bub0 - bub['h']) < 1.5 and bub['inside'] and a['label'] == 'ちかくで 見る' and near['label'] == 'おへや ぜんたいを 見る'):
-        bad.append(f'ズーム：{steps} {bub} {bub0}')
+    await page.evaluate("() => { Room.setZoom(0, 0, true); }")   # はじめの 見え方（中）に もどす
+    print('おへやの ズーム：', [(x['z'], x['k'], x['pet']) for x in (a, near)], 'ふきだしの 高さ', bub0, bub['h'])
+    if not (a['n'] == a['want'] and a['fit'] and a['btn'] and a['petIn'] and near['z'] == 1 and near['k'] == 1 and near['petIn']
+            and abs(bub0 - bub['h']) < 1.5 and bub['inside']):
+        bad.append(f'ズーム：{a} {near} {bub} {bub0}')
     # Lv で ひろがる（セーブは かえずに 画面だけ ためす）
     sizes = await page.evaluate("() => { const out = ROOM_SIZES.map(([lv, n]) => { Room.setLevel(lv); return [n, Room.n, Math.round(parseFloat(document.querySelector('#world').style.width) / Room.cw)]; }); Room.setLevel(levelInfo(S.stats.love).lv); return out; }")
     if any(x[0] != x[1] or x[0] != x[2] for x in sizes):
@@ -737,7 +738,7 @@ async def room_checks(page, snap, errors):
     await page.wait_for_timeout(500)
     ed = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), bar = document.querySelector('#roomEdit').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect();
         return { on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: !document.querySelector('#fgrid').hidden, z: Room.z,
-                 bar: bar.bottom <= s.bottom && bar.left >= s.left && bar.right <= s.right, clear: f.bottom <= bar.top + 2, zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display,
+                 bar: bar.bottom <= s.bottom && bar.left >= s.left && bar.right <= s.right, clear: f.bottom <= bar.top + 2, zoomBtn: getComputedStyle(document.querySelector('#zoomBtn')).display, rotBtn: getComputedStyle(document.querySelector('#rotL')).display,
                  items: [...document.querySelectorAll('#reItems button')].map(b => b.textContent), hit: [...document.querySelectorAll('#reItems button, #roomEdit .re-btn')].every(b => b.getBoundingClientRect().height >= 40),
                  reset: document.querySelector('#reReset').disabled, hint: document.querySelector('#reHint').textContent, place: S.room.place || null }; }""")
     await snap('room_edit')
@@ -773,26 +774,241 @@ async def room_checks(page, snap, errors):
     await page.evaluate("() => RoomEdit.put('bed', RoomEdit.snap('bed', { u: 1, v: 3 }))"); await page.wait_for_timeout(500)
     await page.click('#reDone'); await page.wait_for_timeout(700)
     end = await page.evaluate("""() => ({ on: RoomEdit.on, busy: Pet.busy, dock: document.querySelector('#actFeed').getAttribute('aria-disabled') === 'true', grid: document.querySelector('#fgrid').hidden, bar: document.querySelector('#roomEdit').hidden,
-        cls: document.querySelector('#stage').classList.contains('editing'), bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: Room.pt(1, 3),
+        cls: document.querySelector('#stage').classList.contains('editing'), mid: Room.mid, rotBtn: getComputedStyle(document.querySelector('#rotL')).display, bed: S.room.place && S.room.place.bed, BED: [BED.x, BED.y], want: Room.pt(1, 3),
         left: document.querySelector('.cushion').style.left, saved: (JSON.parse(localStorage.getItem('uchinoko-biyori:v1') || '{}').room || {}).place || null })""")
     await snap('room_edit_done')
     # 置いた ベッドへ ねに いく（行き先が 家具の 場所に ついて くる）→ もとの ばしょに もどして おく（つぎの ためしの ため）
     await page.evaluate("() => { clearTimeout(idleT); window.idleTick = () => {}; }")
     went = await page.evaluate("async () => { await IDLE.find(x => x.id === 'bed').run(); return [Pet.x === BED.x, Pet.pose]; }")
     await page.evaluate("async () => { await Act.run('place', { id: 'reset' }); applyRoom(); commit(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }")
+    # おへやを まわして いても（向き 1）：タップした マスに おける・しるしは その マスの 上・やじるし ↑ は 見た目の 奥へ
+    await page.evaluate("() => { Room.r = 1; Room.walls(); Room.spots(); Room.place(); Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); RoomEdit.open(); }")
+    await poll(page, '() => RoomEdit.on', timeout=6000)
+    await page.wait_for_timeout(500)
+    cell = await page.evaluate("() => { const n = Room.n; return [[n - 1, 2.5], [2.5, n - 1], [2, 2], [n - 2, n - 2]].find(c => !RoomEdit.snap('plant', { u: c[0], v: c[1] }).bad); }")
+    await page.click('#reItems [data-f="plant"]'); await page.wait_for_timeout(150)
+    x, y = await page.evaluate(spot, cell)
+    mk = await page.evaluate("c => { RoomEdit.mark('plant', { at: c, bad: false }); const r = document.querySelector('#fmark').getBoundingClientRect(); RoomEdit.mark(null); return [r.left + r.width / 2, r.top + r.height / 2]; }", cell)
+    await page.mouse.click(x, y); await page.wait_for_timeout(500)
+    r1 = await page.evaluate("() => S.room.place && S.room.place.plant")
+    await snap('room_edit_rot')
+    await page.click('#reItems [data-f="plant"]'); await page.wait_for_timeout(100)
+    if await page.evaluate("() => RoomEdit.sel") != 'plant':
+        await page.click('#reItems [data-f="plant"]')
+    kk = await page.evaluate("""() => { const k0 = Rules.furn(S).plant, d = Room.dir(-.5, -.5), s = RoomEdit.snap('plant', { u: k0[0] + d[0], v: k0[1] + d[1] });
+        return { k0, d, want: s.bad ? k0 : s.at, up: Room.pt(k0[0] + d[0], k0[1] + d[1]).y < Room.pt(k0[0], k0[1]).y }; }""")
+    await page.keyboard.press('ArrowUp'); await page.wait_for_timeout(400)
+    k1 = await page.evaluate("() => Rules.furn(S).plant")
+    await page.click('#reDone'); await page.wait_for_timeout(600)
+    await page.evaluate("async () => { clearTimeout(idleT); await Act.run('place', { id: 'reset' }); Room.r = 0; Room.walls(); Room.spots(); applyRoom(); commit(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
+    print('家具を うごかす（まわした おへや）：マス', cell, '→', r1, '／ しるしの ずれ', [round(mk[0] - x, 1), round(mk[1] - y, 1)], '／ ↑', kk['k0'], '→', k1)
+    if not (r1 == cell and abs(mk[0] - x) < 3 and abs(mk[1] - y) < 3 and kk['d'] == [.5, -.5] and kk['up'] and k1 == kk['want']):
+        bad.append(f'まわした おへやで 家具を うごかす：{cell} {r1} {mk} {[x, y]} {kk} {k1}')
     print('家具を うごかす：', ed['items'], '／ おさら', t1, '／ かさなる', t2, '／ ひっぱる', t3['plant'], '／ キー', l0, '→', l1, '／ もとに', t4, '／ おわり', end['bed'], went)
     line = await page.evaluate("() => !!(window.Act && Act.remote)")
-    if not (ed['on'] and ed['busy'] and ed['dock'] and ed['grid'] and ed['z'] == 0 and ed['bar'] and ed['clear'] and ed['zoomBtn'] == 'none' and ed['items'] == ['ラグ', 'ベッド', 'おさら', 'うえき', 'ライト']
+    if not (ed['on'] and ed['busy'] and ed['dock'] and ed['grid'] and ed['z'] == 0 and ed['bar'] and ed['clear'] and ed['zoomBtn'] == 'none' and ed['rotBtn'] == 'none' and ed['items'] == ['ラグ', 'ベッド', 'おさら', 'うえき', 'ライト']
             and ed['hit'] and ed['reset'] and ed['place'] is None and sel[0] == 'bowl' and 'おさら' in sel[1] and sel[2]
             and t1 == [2.5, n - 1] and t2[0] == [2.5, n - 1] and 'かさなる' in t2[1]
             and mid['mark'] and mid['sel'] == 'plant' and mid['drag'] and t3['plant'] == [n - 1.5, n - 1] and t3['mark'] and t3['keys'] == 'bed,bowl,lamp,plant,rug'
             and (line or (t3['saved'] and t3['saved'].get('place', {}).get('plant') == [n - 1.5, n - 1]))
             and l1 == [l0[0] - .5, l0[1] - .5] and t4 == [None, True]
-            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['bed'] == [1, 3]
+            and not end['on'] and not end['busy'] and not end['dock'] and end['grid'] and end['bar'] and not end['cls'] and end['mid'] and end['rotBtn'] != 'none' and end['bed'] == [1, 3]
             and abs(end['BED'][0] - end['want']['x']) < .01 and went == [True, 'down']):
         bad.append(f'家具を うごかす：{ed} {sel} {t1} {t2} {mid} {t3} {l0} {l1} {t4} {end} {went}')
     if bad:
         errors.append('ななめの おへやが ちがいます：' + ' / '.join(bad))
+
+
+# 共有の メニューの まね（iPhone の「ファイルに保存」など。ヘッドレスの Chromium には ない）：わたした ファイルは window.__shared に、
+# window.__abort で「とじた」
+MOVE_SHARE_JS = '''() => { window.__shared = []; window.__abort = false;
+  Object.defineProperty(navigator, 'canShare', { configurable:true, value:d => !!(d && d.files && d.files.length) });
+  Object.defineProperty(navigator, 'share', { configurable:true, value:async d => {
+    if (window.__abort){ const e = new Error('abort'); e.name = 'AbortError'; throw e; }
+    const f = d.files[0]; window.__shared.push({ name:f.name, type:f.type, text:await f.text() }); } }); }'''
+MOVE_UNSHARE_JS = "() => { delete navigator.canShare; delete navigator.share; }"
+MOVE_SHEET_JS = '''() => { const s = document.getElementById('sheet'), m = s.querySelector('#mvMsg');
+  return { text:s.innerText, ta:s.querySelectorAll('textarea').length, save:!!s.querySelector('#mvSave'), file:!!s.querySelector('#mvFile'),
+           msg:m ? m.textContent : null, err:(s.querySelector('.mverr') || {}).textContent || '', confirm:(s.querySelector('.confirm') || {}).innerText || '' }; }'''
+
+
+def move_code(st, v=2):
+    """引っこしファイルの 中身（引っこしコード。UCHINOKO1 は 前の 形＝長さなし）"""
+    import base64
+    b = base64.b64encode(json.dumps(st, ensure_ascii=False).encode()).decode()
+    return f'UCHINOKO2:{len(b)}:{b}' if v == 2 else f'UCHINOKO1:{b}'
+
+
+def move_file(text, name='uchinoko-hikkoshi.txt'):
+    return {'name': name, 'mimeType': 'text/plain', 'buffer': text.encode()}
+
+
+async def move_checks(page, snap, errors, args):
+    """引っこし・バックアップ（2026-12-03：ファイルだけ。コードを 出して コピーする・貼りつける 道は なくした＝オーナー決定）：
+    シートに コードの 箱・コピー・貼りつけが ない・「ファイルで保存」（ダウンロード＝「保存しました」と 言いきらない〈点検 1〉／
+    共有の メニュー＝「保存しました」／とじた＝「とりやめました」）・ダウンロードした ファイルを そのまま 読める・
+    LINEの 中で 共有の メニューも ない ときは ボタンを 出さずに そう 書く・ファイルで 受け取る（ちがう ファイルの わけ・
+    同じ ファイルを もう一度 えらんでも 読む〈点検 8〉・切れた ファイル・べつの 子の ファイルは たしかめてから）・前の 形（UCHINOKO1）も 読める・
+    ほぞんできなかった ポップアップに「ファイルで保存」。ホーム画面版と LINE版（ゲスト）。子は かえない（たしかめで「やめる」）"""
+    bad = []
+
+    def want(cond, label, info=None):
+        if not cond:
+            bad.append(label + ('' if info is None else '  ' + json.dumps(info, ensure_ascii=False, default=str)[:300]))
+
+    name0 = await page.evaluate('S.pet.name')
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    await snap('move')
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want(g['ta'] == 0 and g['save'] and g['file'] and 'コピー' not in g['text'] and '貼りつけ' not in g['text'],
+         'シートに コードの 箱・コピー・貼りつけが なく「ファイルで保存」と「ファイルからえらぶ」が ある', g)
+    # ダウンロード（共有の メニューが ない ブラウザ）：保存できたかは わからない
+    async with page.expect_download() as dl:
+        await page.click('#mvSave')
+    d = await dl.value
+    body = open(await d.path(), encoding='utf-8').read()
+    await page.wait_for_timeout(200)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    back = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? [r.st.pet.name, r.st.created === S.created] : r.reason; }", body)
+    want(d.suggested_filename == 'uchinoko-hikkoshi.txt' and body.startswith('UCHINOKO2:') and back == [name0, True],
+         'ダウンロードした ファイル（uchinoko-hikkoshi.txt）を そのまま 読める', [d.suggested_filename, body[:24], back])
+    want('ダウンロードを はじめました' in (g['msg'] or '') and '保存しました' not in (g['msg'] or ''), 'ダウンロードの ときは「保存しました」と 言いきらない', g['msg'])
+    await snap('move_downloaded')
+    # 受け取り：ちがう ファイル → わけ（同じ ファイルを もう一度 えらんでも）。切れた ファイル。べつの 子の ファイル → たしかめ（やめる）
+    errs = []
+    for f in ['これは ちがう ファイル', 'これは ちがう ファイル']:
+        await page.evaluate("() => { const e = document.querySelector('#sheet .mverr'); if (e) e.remove(); }")
+        await page.set_input_files('#mvFile', files=[move_file(f)]); await page.wait_for_timeout(400)
+        errs.append((await page.evaluate(MOVE_SHEET_JS))['err'])
+    want('引っこしファイルでは ないみたい' in errs[0] and errs[1] == errs[0], 'ちがう ファイルの わけ（同じ ファイルを もう一度 えらんでも 読む）', errs)
+    await snap('move_err')
+    other = sample_state()
+    other['pet']['name'] = 'こむぎ'
+    other['created'] -= 30 * 864e5
+    await page.set_input_files('#mvFile', files=[move_file(move_code(other)[:-200], 'a.txt')]); await page.wait_for_timeout(400)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('途中で 切れています' in g['err'], '切れた ファイルの わけ', g['err'])
+    await page.set_input_files('#mvFile', files=[move_file(move_code(other))]); await page.wait_for_timeout(400)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('こむぎ' in g['confirm'] and 'ファイルの' in g['confirm'] and not g['err'], 'べつの 子の ファイルは たしかめてから（ファイルの こむぎに 置きかわる）', g)
+    await snap('move_confirm')
+    await page.click('#mvNo'); await page.wait_for_timeout(400)
+    r1 = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? r.st.pet.name : r.reason; }", move_code(other, 1))
+    want(await page.evaluate('S.pet.name') == name0 and r1 == 'こむぎ', '「やめる」で いまの子の まま・前の 形（UCHINOKO1）の ファイルも 読める', r1)
+    # 共有の メニュー（iPhone の「ファイルに保存」など）
+    await page.evaluate(MOVE_SHARE_JS)
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    await page.click('#mvSave'); await page.wait_for_timeout(300)
+    sh = await page.evaluate('window.__shared')
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want(len(sh) == 1 and sh[0]['name'] == 'uchinoko-hikkoshi.txt' and sh[0]['type'] == 'text/plain' and sh[0]['text'].startswith('UCHINOKO2:') and '保存しました' in (g['msg'] or ''),
+         '共有の メニューで わたすと「保存しました」', [[[x['name'], x['type'], x['text'][:20]] for x in sh], g['msg']])
+    await snap('move_saved')
+    await page.evaluate('window.__abort = true')
+    await page.click('#mvSave'); await page.wait_for_timeout(300)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    want('とりやめました' in (g['msg'] or ''), '共有の メニューを とじたら「とりやめました」', g['msg'])
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    # LINEの 中（LIFF・トークの リンク）は ダウンロードが つかえない：共有の メニューも ないなら ボタンを 出さずに そう 書く（受け取りは できる）
+    await page.evaluate(MOVE_UNSHARE_JS)
+    await page.evaluate("() => { window.__mil = moveInLine; moveInLine = () => true; }")
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    r = await page.evaluate("saveMoveFile('UCHINOKO2:1:x')")
+    want(not g['save'] and g['file'] and '保存できません' in (g['msg'] or ''), 'LINEの 中で 共有の メニューも ない ときは ボタンを 出さない', g)
+    want(r == 'unavailable', 'LINEの 中では ダウンロードに たよらない', r)
+    await snap('move_off')
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    await page.evaluate(MOVE_SHARE_JS)
+    await page.evaluate('openMove()'); await page.wait_for_timeout(450)
+    g = await page.evaluate(MOVE_SHEET_JS)
+    await page.evaluate('closeSheet()'); await page.wait_for_timeout(350)
+    await page.evaluate(MOVE_UNSHARE_JS)
+    await page.evaluate("() => { moveInLine = window.__mil; }")
+    want(g['save'], 'LINEの 中でも 共有の メニューが あれば ボタンを 出す', g)
+    # ほぞんできなかった ポップアップ：その場で「ファイルで保存」（前は「引っこし・バックアップ」へ あんない）
+    await page.evaluate("() => { Persist.failNoticed = false; Persist.failNotice(); }"); await page.wait_for_timeout(600)
+    await snap('failnotice')
+    g = await page.evaluate("() => { const c = document.querySelector('.levelup .card'); return c ? { text:c.innerText, save:!!c.querySelector('#fnSave') } : null; }")
+    want(g and g['save'] and 'コピー' not in g['text'], 'ほぞんできなかった ポップアップに「ファイルで保存」', g)
+    if g:
+        await page.click('.levelup [data-close]'); await page.wait_for_timeout(500)
+    print('引っこし（ファイルだけ）：', 'ok' if not bad else bad)
+    errors.extend('引っこし：' + b for b in bad)
+
+
+async def view_checks(page, snap, errors):
+    """おへやの 見え方（2026-12-03 オーナーの 声）：ズームは ぜんたい → 中 → ちかく の 3だんかいで「中」が はじめ（前の 形の おぼえは 読まない）、
+    回転ボタン（左・右に 90° ずつ。かべは 奥の 2まい・うちのこと 家具は 同じ マス・4回で もとに もどる・おせわの とちゅうは まわさない・
+    まどが 見えない 向きでは まどの 外を 見に 行かない）"""
+    bad = []
+    await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
+    keep = await page.evaluate("() => ({ z: localStorage.getItem('uchinoko-biyori:room-zoom'), r: Room.r, mid: Room.mid, zz: Room.z })")
+    # 前の 形（数だけ）の おぼえ → 読まずに「中」から
+    st = await page.evaluate("() => { localStorage.setItem('uchinoko-biyori:room-zoom', '0.00'); Room.loadZoom(); Room.camera(0); return { mid: Room.mid, m: Room.midZ(), st: Room.stageOf(), k: Room.k, kf: Room.fitK(), hid: document.querySelector('#zoomBtn').hidden, H: stage.clientHeight, top: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y0 * Room.k, bot: world.getBoundingClientRect().top - stage.getBoundingClientRect().top + Room.bounds().y1 * Room.k }; }")
+    has_mid = st['m'] is not None
+    if not st['mid'] or st['st'] != (1 if has_mid else 0):
+        bad.append(f'はじめが 中で ない：{st}')
+    if has_mid and not (st['k'] > st['kf'] + .05 and st['k'] < .95 and st['top'] >= 0 and st['bot'] <= st['H']):
+        bad.append(f'中の 大きさ：{st}')
+    await snap('view_mid')
+    seq = []
+    for _ in range(3 if has_mid else 2):
+        await page.click('#zoomBtn'); await page.wait_for_timeout(500)
+        seq.append(await page.evaluate("() => [Room.stageOf(), localStorage.getItem('uchinoko-biyori:room-zoom'), document.querySelector('#zoomBtn').getAttribute('aria-label'), document.querySelector('#zoomBtn').getAttribute('aria-pressed')]"))
+    want = [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false'], [1, 'm', 'もっと ちかくで 見る', 'false']] if has_mid else [[2, 'z1.00', 'おへや ぜんたいを 見る', 'true'], [0, 'z0.00', 'ちかくで 見る', 'false']]
+    if seq != want:
+        bad.append(f'虫めがねの 順：{seq}')
+    re = await page.evaluate("() => { Room.loadZoom(); return [Room.mid, Room.z]; }")
+    if re != ([True, 0] if has_mid else [False, 0]):
+        bad.append(f'おぼえた ズーム：{re}')
+    # 回転
+    info = """() => { const s = stage.getBoundingClientRect(), p = Pet.el.getBoundingClientRect(), c = Room.cell(Pet.x, Pet.y), n = Room.n, b = Room.pt(1, n - 1.5),
+      bowl = world.querySelector('.bowl'), vis = ['wallL','wallR','wallC','wallD'].filter(id => !document.getElementById(id).hidden),
+      cls = ['wallL','wallR','wallC','wallD'].map(id => { const e = document.getElementById(id); return e.classList.contains('wl') ? 'L' : e.classList.contains('wr') ? 'R' : '-'; }).join('');
+      return { r: Room.r, vis, cls, u: +c.u.toFixed(2), v: +c.v.toFixed(2), x: +Pet.x.toFixed(2), y: +Pet.y.toFixed(2), saved: localStorage.getItem('uchinoko-biyori:room-rot'),
+        inside: p.left >= s.left - 1 && p.right <= s.right + 1 && p.top >= s.top - 1 && p.bottom <= s.bottom + 1,
+        bowl: Math.abs(parseFloat(bowl.style.left) - b.x) < .01 && Math.abs(parseFloat(bowl.style.top) - b.y) < .01 && Math.abs(BOWL.x - b.x) < .01,
+        rot: getComputedStyle(world).getPropertyValue('--rot').trim(), win: IDLE.find(i => i.id === 'win').w({ tod:'day' }) }; }"""
+    await page.evaluate("() => { Pet.x = Room.pt(1.5, 2.5).x; Pet.y = Room.pt(1.5, 2.5).y; Pet.apply(); }")
+    a0 = await page.evaluate(info)
+    CLS = ['LR--', '-LR-', '--LR', 'R--L']
+    seen = [a0]
+    for i in range(4):
+        await page.click('#rotL'); await page.wait_for_timeout(450)
+        a = await page.evaluate(info); seen.append(a)
+        if i in (0, 1):
+            await snap(f'view_rot{a["r"]}')
+    for a in seen:
+        r = a['r']
+        if not (a['cls'] == CLS[r] and len(a['vis']) == 2 and a['u'] == 1.5 and a['v'] == 2.5 and a['inside'] and a['bowl'] and a['rot'] == str(r) and (a['win'] > 0) == (r in (0, 3))):
+            bad.append(f'回転 {r}：{a}')
+    if [a['r'] for a in seen] != [(a0['r'] + i) % 4 for i in range(5)] or seen[4]['x'] != a0['x'] or seen[4]['y'] != a0['y'] or seen[1]['saved'] != str(seen[1]['r']):
+        bad.append(f'回転の 順：{[(a["r"], a["x"], a["y"], a["saved"]) for a in seen]}')
+    await page.click('#rotR'); await page.wait_for_timeout(450)
+    r1 = await page.evaluate('() => Room.r')
+    await page.evaluate('() => { Pet.busy = true; }')
+    await page.click('#rotL'); await page.wait_for_timeout(450)
+    r2 = await page.evaluate('() => { Pet.busy = false; return Room.r; }')
+    await page.click('#rotL'); await page.wait_for_timeout(450)
+    r3 = await page.evaluate('() => Room.r')
+    if not (r1 == (a0['r'] + 3) % 4 and r2 == r1 and r3 == a0['r']):
+        bad.append(f'右まわり・おせわの とちゅう：{r1} {r2} {r3}')
+    # あるいている とちゅうに まわす → その場で とまって すわる
+    walk = await page.evaluate("async () => { Pet.el.style.transition = ''; const p = Room.pt(Room.n - 1, 1); Pet.moveTo(p.x, p.y, .6, 'stand'); await new Promise(r => setTimeout(r, 300)); Room.turn(1); await new Promise(r => setTimeout(r, 600)); const c = Room.cell(Pet.x, Pet.y); const o = { pose: Pet.pose, u: c.u, v: c.v, r: Room.r }; Room.turn(-1); await new Promise(r => setTimeout(r, 500)); return o; }")
+    if not (walk['pose'] == 'sit' and abs(walk['u'] - (await page.evaluate('() => Room.n')) + 1) < .01 and abs(walk['v'] - 1) < .01):
+        bad.append(f'あるいている とちゅうの 回転：{walk}')
+    # ボタン：さわれる 大きさ・かさならない・おへやの 中
+    btn = await page.evaluate("""() => { const s = stage.getBoundingClientRect(), q = id => document.getElementById(id).getBoundingClientRect(), a = q('rotL'), b = q('rotR'), z = q('zoomBtn');
+      return { size: [a.width, a.height, b.width, b.height], gap: b.left - a.right, zgap: z.left - b.right, inside: a.left >= s.left && b.right <= s.right && a.bottom <= s.bottom && b.bottom <= s.bottom,
+        labels: [document.getElementById('rotL').getAttribute('aria-label'), document.getElementById('rotR').getAttribute('aria-label')] }; }""")
+    if not (min(btn['size']) >= 44 and btn['gap'] >= 4 and btn['zgap'] >= 8 and btn['inside'] and btn['labels'] == ['おへやを 左に まわす', 'おへやを 右に まわす']):
+        bad.append(f'回転ボタン：{btn}')
+    print('おへやの 見え方：中', st['m'] and round(st['m'], 3), 'k', round(st['k'], 3), '／ 虫めがね', [x[0] for x in seq], '／ 回転', [a['cls'] for a in seen], '／ ボタン', btn['size'])
+    await page.evaluate("""k => { if (k.z == null) { Room.mid = true; Room.z = 0; } else { localStorage.setItem('uchinoko-biyori:room-zoom', k.z); Room.loadZoom(); }
+      Room.mid = k.mid; Room.z = k.zz; Pet.setPose('sit'); Pet.tok++; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); window.idleTick = window.__idle; }""", keep)
+    if bad:
+        errors.append('おへやの 見え方（ズーム・回転）が ちがいます：' + ' / '.join(bad))
 
 
 async def stage3_checks(page, snap, errors):
@@ -1432,6 +1648,10 @@ CLAUDE_MOCK = r'''(() => {
       set: async v => { C.sets.push({ name: v.pet && v.pet.name, created: v.created }); C.doc = JSON.parse(JSON.stringify(v)); keep(); },
     }) };
     if (name === 'user') return { id: async () => 'u-smoke' };
+    /* ダウンロード（引っこしファイル。2026-12-03）：わたした ものは window.__dl に、window.__dlNo で「ことわった」 */
+    if (name === 'downloads') return { save: async o => {
+      if (window.__dlNo) throw Object.assign(new Error('declined'), { code:'declined' });
+      (window.__dl = window.__dl || []).push({ filename:o.filename, data:String(o.data) }); } };
     throw Object.assign(new Error('not in this test'), { code:'not_granted' });
   } };
 })();'''
@@ -1599,6 +1819,36 @@ async def claude_cloud(args):
         await snap('select_cloud')
         ok(b['run'] == cr and b['best'][0] == b['park'] and 'あと1回' in b['note'], 'はじめての 端末でも クラウドの ベストと きょうの 回数', b)
         await page.evaluate("() => RunUI.close()")
+        await ctx.close()
+        # 引っこし（2026-12-03：ファイルだけ）：Claude版の「ファイルで保存」は Claude の ダウンロード（できたら「保存しました」・ことわったら「とりやめました」）。
+        # ファイルで 受け取ると その子に なり、クラウドの セーブにも 入る
+        print('H. 引っこし（ファイルだけ）：Claude の ダウンロードで 保存・ファイルで 受け取る')
+        ctx, page = await open_page(cloud_pet, 300, 'H')
+        await page.wait_for_timeout(2500)
+        await page.evaluate("() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; Nudge.shown = dayKey(); openMove(); }")
+        await page.wait_for_timeout(450)
+        g = await page.evaluate(MOVE_SHEET_JS)
+        await page.click('#mvSave'); await page.wait_for_timeout(400)
+        dl = await page.evaluate('window.__dl || []')
+        msg = (await page.evaluate(MOVE_SHEET_JS))['msg']
+        back = await page.evaluate("t => { const r = readMoveCode(t); return r.st ? r.st.pet.name : r.reason; }", dl[0]['data'] if dl else '')
+        await page.screenshot(path=os.path.join(args.out, 'claude_move_saved.png'))
+        ok(g['ta'] == 0 and g['save'] and g['file'] and 'コピー' not in g['text'] and len(dl) == 1 and dl[0]['filename'] == 'uchinoko-hikkoshi.txt' and back == 'クラウド' and '保存しました' in (msg or ''),
+           'Claude の ダウンロードで 保存（「保存しました」）・その ファイルを 読める', [g, [x['filename'] for x in dl], back, msg])
+        await page.evaluate('window.__dlNo = true')
+        await page.click('#mvSave'); await page.wait_for_timeout(400)
+        msg = (await page.evaluate(MOVE_SHEET_JS))['msg']
+        ok('とりやめました' in (msg or ''), 'ダウンロードを ことわったら「とりやめました」', msg)
+        other = sample_state()
+        other['pet']['name'] = 'こむぎ'
+        other['created'] -= 30 * 864e5
+        await page.set_input_files('#mvFile', files=[move_file(move_code(other))]); await page.wait_for_timeout(400)
+        g = await page.evaluate(MOVE_SHEET_JS)
+        await page.screenshot(path=os.path.join(args.out, 'claude_move_confirm.png'))
+        if g['confirm']:
+            await page.click('#mvYes'); await page.wait_for_timeout(2200)
+        c = await page.evaluate("() => ({ name: S.pet.name, cloud: window.__cloud.doc && window.__cloud.doc.pet.name })")
+        ok('こむぎ' in g['confirm'] and c == {'name': 'こむぎ', 'cloud': 'こむぎ'}, 'ファイルで 受け取ると その子に なり、クラウドの セーブにも 入る', [g['confirm'], c])
         await ctx.close()
         print('  スクリーンショット：' + ', '.join(os.path.basename(x) for x in shots))
         await browser.close()
