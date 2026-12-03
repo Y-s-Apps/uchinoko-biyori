@@ -21,7 +21,7 @@ import argparse, asyncio, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import webfonts  # noqa: E402
-from smoke import sample_state, ROOT, CHROMIUM_ARGS, serve  # noqa: E402
+from smoke import sample_state, ROOT, CHROMIUM_ARGS, serve, room3d_sub  # noqa: E402
 
 
 def line_notice_ids():
@@ -194,8 +194,9 @@ def agi_finish(miss, c='first-field', pre=''):
     return RUN_FRESH + pre + run_go(c) + agi_flags(miss) + "for (let g = 0; g < 40000 && sim.status === 'running'; g++){ %s }\nawait new Promise(r => setTimeout(r, 400)); " % AGI_AUTO
 
 
-def scenes(line, run=False, home=False, claude=False):
-    """(名前, 出すための JS, しらべる場所, 待つms, いまの子が いるか)。home は ホーム画面版だけの 場面（ぼうけん）も"""
+def scenes(line, run=False, home=False, claude=False, room3d=False):
+    """(名前, 出すための JS, しらべる場所, 待つms, いまの子が いるか)。home は ホーム画面版だけの 場面（ぼうけん）も。
+    room3d は 3D の おへやが 入っている LINE版（build.sh の ROOM3D_LINE）の 場面も＝名前が room3d で はじまる 場面は その ページで ひらく"""
     S = []
     add = lambda name, js, root, wait=450, pet=True: S.append((name, js, root, wait, pet))
     # はじめての画面（子がいないとき）
@@ -450,6 +451,9 @@ def scenes(line, run=False, home=False, claude=False):
         add('line_notify_invite', on + "LineServer.notify={on:null,ready:true,hour:21}; LineNotify.asked=false; LineNotify.invite()", '.levelup .card')
         for t in ['よるの おしらせを オンに したよ。\n21時に LINEで おしらせします', 'よるの おしらせを オフに したよ', 'いまは かえられませんでした。\nすこし あとで ためしてね']:
             add('toast', 'toast(%s)' % json.dumps(t), '#toast', 450)
+    if room3d:
+        # 3D の おへや（2026-12-03）：「3D」ボタンの ひとこと（トーストは 下で ぜんぶ）
+        add('room3d_hint', "document.getElementById('zoomHint').hidden = true; Room3D.btn.hidden = false; Room3D.tip.hidden = false", '#r3dHint', 300)
     # トースト
     for t in toast_texts():
         add('toast', 'toast(%s)' % json.dumps(t), '#toast', 450)
@@ -507,11 +511,12 @@ async def run(args, width):
             await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())
         page = await ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
-        cur = {'pet': None}
+        cur = {'pet': None, 'sub': ''}
         notice_ids = line_notice_ids() if args.line else []
+        sub3d = room3d_sub() if args.line else None   # 3D の おへやが 入っている ページ（''・'dev/'・None）
 
-        async def load(pet):
-            if cur['pet'] is pet:
+        async def load(pet, sub=''):
+            if cur['pet'] is pet and cur['sub'] == sub:
                 return
             await page.goto(f'http://127.0.0.1:{port}/about:blank')
             await page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('uchinoko-biyori:')).forEach(k => localStorage.removeItem(k)); sessionStorage.clear()")
@@ -522,11 +527,11 @@ async def run(args, width):
                 st['pet']['name'] = 'だいず'
                 st['stats']['love'] = 2600
                 await page.evaluate('s => localStorage.setItem("uchinoko-biyori:v1", s)', json.dumps(st))
-            await page.goto(f'http://127.0.0.1:{port}/')
+            await page.goto(f'http://127.0.0.1:{port}/{sub}')
             await page.wait_for_timeout(1400)
             await page.evaluate('document.fonts.ready')
             await clear()
-            cur['pet'] = pet
+            cur['pet'] = pet; cur['sub'] = sub
 
         async def clear():
             await page.evaluate('''() => { document.querySelectorAll('.levelup').forEach(e => e.remove());
@@ -536,6 +541,7 @@ async def run(args, width):
               try { if (typeof RunUI !== 'undefined'){ RunUI.close(); RunUI.gl = null; } } catch(e){}
               try { if (typeof PomeUI !== 'undefined') PomeUI.close(); localStorage.removeItem('pome.courses'); } catch(e){}
               try { delete window.visualViewport; } catch(e){}
+              const h = document.getElementById('r3dHint'); if (h) h.hidden = true;
               const t = document.getElementById('toast'); if (t) t.classList.remove('show'); }''')
             await page.wait_for_timeout(380)
 
@@ -557,8 +563,12 @@ async def run(args, width):
                 await page.screenshot(path=os.path.join(shots, f'{n_scenes:03d}_{name}.png'))
             await clear()
 
-        for name, js, root, wait, pet in scenes(args.line, run=True, home=not args.line and not args.claude, claude=args.claude):   # うちのこランは 3つの 版（Claude版は P5、LINE版は P6）
+        for name, js, root, wait, pet in scenes(args.line, run=True, home=not args.line and not args.claude, claude=args.claude, room3d=sub3d is not None):   # うちのこランは 3つの 版（Claude版は P5、LINE版は P6）
             if args.only and not any(o in name for o in args.only):
+                continue
+            if name.startswith('room3d'):   # 3D の おへやの 場面は 3D が 入っている ページで（開発用だけの ビルドでは /dev/）
+                await load(pet, sub3d)
+                await check(name, js, root, wait)
                 continue
             # 子がいない画面と いる画面で ページを ひらきなおす。LINE版の「つれてくる？」なども 状態を変えるので 毎回
             fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep')

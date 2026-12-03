@@ -53,6 +53,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             games = ('http://%s/games/' % self.headers.get('Host', '')).encode()   # ポメと風の帰り道の iframe（CSP の frame-src。2026-12-01）
             body = open(idx, 'rb').read().replace((HOME_ORIGIN + 'run-').encode(), here).replace((LINE_ORIGIN + 'run-').encode(), here)
             body = body.replace((HOME_ORIGIN + 'games/').encode(), games).replace((LINE_ORIGIN + 'games/').encode(), games)   # LINE版の frame-src も（2026-12-01）
+            body = body.replace((LINE_ORIGIN + 'room3d-').encode(), ('http://%s/room3d-' % self.headers.get('Host', '')).encode())   # 3D の おへやの ファイル（LINE版の CSP。2026-12-03）
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
@@ -438,6 +439,8 @@ async def main(args):
             if run_kept is not True and run_kept != 'なし':
                 errors.append('ランの ファイルが Service Worker に とっておかれていません')
             await ctx.set_offline(False)
+        if args.line and not args.fresh:
+            await room3d_checks(browser, port, args, errors, shots)   # 3D の おへや（ROOM3D_LINE。入っていなければ なにも しない）
         if not args.fresh:
             await title_checks(browser, port, args, errors, shots)
         await browser.close()
@@ -997,6 +1000,245 @@ async def title_checks(browser, port, args, errors, shots, init=None, label=''):
     await p4.close()
     print(f'タイトル画面{label}：', {'ロゴ': a['logo'], 'ひとこと': a['sub'], 'うちのこ': a['pet'], 'わく': a['box']}, f'／じどうで {took}秒 ／ 読みなおし',
           '出ない' if c['hidden'] else '出た', '／ タップ', 'おわる' if d['hidden'] else 'のこる', '／ はじめて', '出ない' if e['hidden'] else '出た', '／ スクリプトの 前', 'おおう' if f0['top'] and f0['inner'] == 'hidden' else 'おおわない', '→ 5秒で', 'きえる' if f1['vis'] == 'hidden' else 'のこる')
+    await ctx.close()
+
+
+def room3d_sub():
+    """3D の おへや（build.sh の ROOM3D_LINE）が 入っている LINE版の ページ：''＝3ページ とも（1）・'dev/'＝開発用だけ（dev）・None＝入っていない（0）"""
+    def has(sub):
+        f = os.path.join(ROOT, 'src', 'out', 'line', sub, 'index.html')
+        return os.path.isfile(f) and b'\nconst Room3D = ' in open(f, 'rb').read()
+    return '' if has('') else 'dev/' if has('dev/') else None
+
+
+R3D_STATE_JS = r"""() => { const st = document.getElementById('stage'), s = st.getBoundingClientRect(), b = Room3D.btn, br = b.getBoundingClientRect(), z = document.getElementById('zoomBtn').getBoundingClientRect(),
+    rr = document.getElementById('rotR').getBoundingClientRect(), p = Pet.el.getBoundingClientRect(), o = Room3D.o, t = document.getElementById('toast'), tip = document.getElementById('r3dHint'), tr = tip.getBoundingClientRect(), R = v => Math.round(v);
+  return { on: Room3D.on, busy: Room3D.busy, cls: st.classList.contains('r3d'), cv: st.querySelectorAll('.r3d-canvas').length, pref: localStorage.getItem('uchinoko-biyori:room3d'), hintLv: localStorage.getItem('uchinoko-biyori:room3d-hint'),
+    btn: { hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), wait: b.getAttribute('aria-busy'), label: b.getAttribute('aria-label'), box: [R(br.left - s.left), R(br.top - s.top), R(br.width), R(br.height)],
+           top: !b.hidden && (e => !!e && !!e.closest('#r3dBtn'))(document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2)) },
+    gap: [R(br.left - rr.right), R(z.left - br.right)], stage: [R(s.width), R(s.height)],
+    tip: tip.hidden ? null : { text: tip.textContent, box: [R(tr.left - s.left), R(tr.top - s.top), R(tr.right - s.left), R(tr.bottom - s.top)] },
+    toast: t.classList.contains('show') ? t.textContent : '', toasts: window.__toasts || [],
+    pet: [R(p.left - s.left + p.width / 2), R(p.top - s.top + p.height / 2), R(p.width)], mid: o ? [R(o.mid.x), R(o.mid.y)] : null,
+    art: getComputedStyle(document.getElementById('petArt')).display, wall: getComputedStyle(document.getElementById('wallL')).display, tf: document.getElementById('world').style.transform,
+    ik: document.getElementById('bubble').style.getPropertyValue('--ik'),
+    view: Room3D.api ? (v => ({ q: v.quarter, az: +v.az.toFixed(3), el: +v.el.toFixed(3), z: +v.z.toFixed(3) }))(Room3D.api.view()) : null,
+    r: Room.r, zv: +Room.zv().toFixed(3), zst: Room.stageOf(), zlabel: document.getElementById('zoomBtn').getAttribute('aria-label'),
+    wide: document.documentElement.scrollWidth > innerWidth, y: scrollY }; }"""
+# 出た トーストを ぜんぶ おぼえる（すぐ きえるので。ページの はじめに 入れる）
+R3D_TOASTS_JS = ("document.addEventListener('DOMContentLoaded', () => { window.__toasts = []; const t = document.getElementById('toast'); if (!t) return;"
+                 " new MutationObserver(() => { if (t.classList.contains('show') && __toasts[__toasts.length - 1] !== t.textContent) __toasts.push(t.textContent); })"
+                 ".observe(t, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] }); });")
+# 3D の 絵が 出ているか：1こま 描いた すぐあと（同じ 処理の 中）に 画素を 読む（5つの 点の うち 色の ある 数）
+R3D_PIXELS_JS = r"""() => { Room3D.step(0, performance.now()); const gl = Room3D.api._.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4); let n = 0;
+  for (const [fx, fy] of [[.5, .5], [.2, .35], [.8, .35], [.5, .25], [.3, .7]]){ gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[3] > 0) n++; }
+  return { n, w, h }; }"""
+# きめを さげた しゅんかん（絵の 大きさが かわる）も 絵が きえない：さげた すぐあと（描きなおして ある はず）の 画素を 読んで、もとの きめに もどす
+R3D_QUALITY_JS = r"""() => { const a = Room3D.api, gl = a._.renderer.getContext(), px = new Uint8Array(4), w0 = gl.drawingBufferWidth; a.setQuality(.75, true);
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let n = 0;
+  for (const [fx, fy] of [[.5, .5], [.2, .35], [.8, .35], [.5, .25], [.3, .7]]){ gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[3] > 0) n++; }
+  const q = R3D_QUALITY[Room3D.q]; a.setQuality(q[0], q[1]); return { n, w0, w }; }"""
+
+
+async def room3d_checks(browser, port, args, errors, shots):
+    """3D の おへや（2026-12-03 だんかい 1。LINE版。docs/ROOM3D_DESIGN.md）：「3D」ボタン → 3D に なる（CSP の 違反 0・絵が 出る・うちのこの わくが 3D の うちのこに
+    かさなる）→ 3D の まま おせわ（ごはん）→ 虫めがね・回転ボタン・指で なぞる・なでる → ランを ひらくと 手ばなして、とじたら もどる → 2D に もどす →
+    ひらきなおすと えらんだ 見え方 → こわれた ファイル・WebGL なし・3D の 絵が ない 子。べつの コンテキストで（3D は SwiftShader）"""
+    sub = room3d_sub()
+    if sub is None:
+        print('3D の おへや：この ビルドには ない（ROOM3D_LINE=0）')
+        return
+    if sub == 'dev/':
+        for d in ('', 'review/'):   # 開発用の ページだけ：本番用・審査用の ページには 1文字も 入らない
+            body = open(os.path.join(ROOT, 'src', 'out', 'line', d, 'index.html'), 'rb').read()
+            if b'room3d' in body.lower() or b'Room3D' in body:
+                errors.append(f'3D の おへやが 開発用で ない ページ（/{d}）にも 入っています')
+    vw, vh = (int(x) for x in args.size.lower().split('x'))
+    ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                    timezone_id='Asia/Tokyo', locale='ja-JP', color_scheme='dark' if args.dark else 'light', service_workers='block')
+    await ctx.add_init_script(NO_TITLE_JS)
+    await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())
+    seed = ("if(!sessionStorage.getItem('smoke')){localStorage.setItem('uchinoko-biyori:v1', %s);sessionStorage.setItem('smoke','1')}"
+            % json.dumps(json.dumps(sample_state())))
+    url = f'http://127.0.0.1:{port}/{sub}'
+    bad = []
+
+    async def new_page(init=None):
+        pg = await ctx.new_page()
+        pg.on('pageerror', lambda e: errors.append(f'3D の おへや: {e}'))
+        pg.on('console', lambda m: errors.append('CSP: ' + m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
+        if init:
+            await pg.add_init_script(init)
+        await pg.add_init_script(seed)
+        await pg.add_init_script(R3D_TOASTS_JS)
+        await pg.goto(url)
+        await poll(pg, "() => typeof Game !== 'undefined' && Game.started && !!S", 20000)
+        await pg.evaluate("() => { if (typeof Nudge !== 'undefined'){ clearTimeout(Nudge.t); Nudge.shown = dayKey(); } }")
+        for _ in range(6):   # はじめの ポップアップ（季節の イベント など）を とじる（「つけてみる」は おさない）
+            await pg.wait_for_timeout(500)
+            if not await pg.evaluate("!!document.querySelector('.levelup')"):
+                break
+            await pg.keyboard.press('Escape')
+        return pg
+
+    async def shot(pg, name):
+        path = os.path.join(args.out, f'{len(shots) + 1:02d}_{name}.png')
+        await pg.screenshot(path=path); shots.append(path)
+        for x in await pg.evaluate(LOOKS_JS):
+            errors.append(f'見た目（{name}）：{x}')
+
+    state = lambda pg: pg.evaluate(R3D_STATE_JS)
+    page = await new_page()
+    # 1. 「3D」ボタン（虫めがねの 左どなり・44px より 大きい・ほかの ボタンと かさならない）と ひとこと（端末に 1回）
+    a = await state(page)
+    if not (not a['on'] and not a['btn']['hidden'] and a['btn']['pressed'] == 'false' and a['btn']['label'] == '3D の おへやに する' and a['btn']['top']
+            and a['btn']['box'][2] >= 44 and a['btn']['box'][3] >= 44 and a['gap'][0] >= 8 and a['gap'][1] >= 6 and a['pref'] is None and not a['wide']):
+        bad.append(f'ボタン {a}')
+    await page.evaluate("() => { document.getElementById('zoomHint').hidden = true; document.getElementById('hint').hidden = true; }")
+    tipped = await poll(page, "() => !document.getElementById('r3dHint').hidden", 15000)
+    h = await state(page)
+    await shot(page, 'room3d_hint')
+    tb = (h['tip'] or {}).get('box')
+    if not (tipped and h['tip']['text'] == 'ここを おすと 3D の おへやに なるよ' and tb[0] >= 0 and tb[2] <= h['stage'][0] and tb[3] <= h['btn']['box'][1] and h['hintLv'] == '1'):
+        bad.append(f'ひとこと {h}')
+    # 2. おすと 3D：ファイルを 読んで（integrity・CSP）、絵が 出て、2D の 絵は かくれる。えらんだ 見え方を おぼえる・指で まわせる ひとこと（1回）
+    await page.click('#r3dBtn')
+    entered = await poll(page, '() => Room3D.on', 60000)
+    await page.wait_for_timeout(400)
+    b = await state(page)
+    px = await page.evaluate(R3D_PIXELS_JS) if entered else None
+    qd = await page.evaluate(R3D_QUALITY_JS) if entered else None
+    await shot(page, 'room3d')
+    near = lambda s: s['mid'] and abs(s['pet'][0] - s['mid'][0]) <= 3 and abs(s['pet'][1] - s['mid'][1]) <= 3
+    if not (entered and b['cls'] and b['cv'] == 1 and b['pref'] == '1' and b['btn']['pressed'] == 'true' and b['btn']['label'] == '2D の おへやに もどす' and not b['btn']['wait']
+            and b['art'] == 'none' and b['wall'] == 'none' and near(b) and px['n'] >= 4 and b['tip'] is None and 'ゆびで なぞると、ぐるっと 見られるよ' in b['toasts']
+            and b['hintLv'] == '2' and b['view']['q'] == b['r'] and abs(b['view']['z'] - b['zv']) < .01 and 0 < b['pet'][0] < b['stage'][0] and 0 < b['pet'][1] < b['stage'][1]):
+        bad.append(f'3D に する {b} 画素 {px}')
+    if entered and not (qd['n'] >= 4 and qd['w'] < qd['w0']):
+        bad.append(f'きめを さげた しゅんかんに 絵が きえます：{qd}')
+    if not entered:
+        errors.append('3D の おへやが ちがいます：' + ' / '.join(bad))
+        await ctx.close()
+        return
+    # 3. 3D の まま ごはん：2D と 同じ ルールで 数えて、3D の うちのこも お皿の 前に いる
+    meals = await page.evaluate('S.counts.meals')
+    await page.click('#actFeed')
+    fed = await poll(page, f'() => !Pet.busy && S.counts.meals === {meals + 1}', 40000)
+    await page.wait_for_timeout(600)
+    # （3D の うちのこは うつわに めりこまない 場所に 立つので、たのまれた マスからは 少し ずれる＝うつわの そばに いるかで 見る）
+    f = await page.evaluate("() => { const c = Room.cell(Pet.x, Pet.y), p = Room3D.api.pet(), e = document.getElementById('bowl'), w = Room.cell(parseFloat(e.style.left), parseFloat(e.style.top));"
+                            " return { d: +Math.hypot(c.u - p.u, c.v - p.v).toFixed(2), bowl: +Math.hypot(w.u - p.u, w.v - p.v).toFixed(2), moving: p.moving, on: Room3D.on, busy: Pet.busy, meals: S.counts.meals }; }")
+    await page.keyboard.press('Escape'); await page.wait_for_timeout(300)   # おねがいの ポップアップが 出た とき
+    c = await state(page)
+    if not (fed and f['on'] and f['bowl'] <= 1.4 and f['d'] <= 1.5 and not f['moving'] and near(c)):
+        bad.append(f'ごはん {f} {c}')
+    # 4. 虫めがね（だんかいは 2D と 同じ 3つ）・回転ボタン（3D の カメラが 90°。2D の 向きは かえない）
+    await page.click('#zoomBtn'); await page.wait_for_timeout(500)
+    z1 = await state(page)
+    await page.click('#rotL'); await page.wait_for_timeout(700)
+    t1 = await state(page)
+    if not (z1['zst'] != c['zst'] and abs(z1['view']['z'] - z1['zv']) < .01 and z1['zlabel'] != c['zlabel'] and z1['on']
+            and t1['view']['q'] == (c['view']['q'] + 1) % 4 and t1['r'] == c['r'] and near(t1)):
+        bad.append(f'虫めがね・回転 {c["zst"]}→{z1["zst"]} {z1["view"]} {z1["zlabel"]} / {c["view"]}→{t1["view"]} r {c["r"]}→{t1["r"]}')
+    # 5. 指：おへやを なぞると まわる（ページは うごかない＝LINE の 最小化を とめる）・うちのこを こすると なでる
+    cdp = await ctx.new_cdp_session(page)
+    async def finger(kind, x=0, y=0):
+        await cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+    box = await page.evaluate("() => { window.__r3 = { ev: 0, still: 0 }; for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => { __r3.ev++; if (e.defaultPrevented) __r3.still++; });"
+                              " const s = document.getElementById('stage').getBoundingClientRect(), p = Pet.el.getBoundingClientRect(); return { s: [s.left, s.top], p: [p.left, p.top, p.width, p.height], pets: S.counts.pets }; }")
+    sx, sy = box['s'][0] + 28, box['s'][1] + 56
+    await finger('touchStart', sx, sy)
+    for i in range(1, 9):
+        await finger('touchMove', sx + i * 14, sy); await page.wait_for_timeout(30)
+    await finger('touchEnd'); await page.wait_for_timeout(500)
+    d1 = await state(page)
+    ev = await page.evaluate('__r3')
+    daz = d1['view']['az'] - t1['view']['az']
+    if not (abs(abs(daz) - 112 * .0085) < .2 and ev['ev'] >= 9 and ev['still'] == ev['ev'] and d1['y'] == t1['y'] and near(d1)):
+        bad.append(f'指で まわす az {t1["view"]["az"]}→{d1["view"]["az"]} {ev} y {t1["y"]}→{d1["y"]}')
+    # （うちのこが とまるのを まつ：3D の うちのこは まだ あるいて いる ことが ある＝わくも いっしょに うごく）
+    await page.evaluate('() => clearTimeout(idleT)')
+    await poll(page, '() => !Room3D.api.pet().moving && !Pet.busy', 15000)
+    await page.wait_for_timeout(300)
+    pb = await page.evaluate("() => { clearTimeout(idleT); const p = Pet.el.getBoundingClientRect(), e = document.elementFromPoint(p.left + p.width * .3, p.top + p.height * .45);"
+                             " return [p.left, p.top, p.width, p.height, !!(e && e.closest('#pet')), e ? e.id || e.className : '']; }")
+    if not pb[4]:
+        bad.append(f'うちのこの わくに さわれません（上に {pb[5]!r}）')
+    await finger('touchStart', pb[0] + pb[2] * .3, pb[1] + pb[3] * .45)
+    for i in range(1, 25):
+        await finger('touchMove', pb[0] + pb[2] * (.3 + .4 * ((i % 8) / 7)), pb[1] + pb[3] * (.45 + .04 * (i % 3))); await page.wait_for_timeout(40)
+    await finger('touchEnd'); await page.wait_for_timeout(400)
+    pets = await page.evaluate('S.counts.pets')
+    d2 = await state(page)
+    if not (pets > box['pets'] and abs(d2['view']['az'] - d1['view']['az']) < .01):
+        bad.append(f'なでる {box["pets"]}→{pets} az {d1["view"]["az"]}→{d2["view"]["az"]}')
+    await shot(page, 'room3d_turned')
+    # 6. うちのこランを ひらくと 3D の 入れものを 手ばなす（えらんだ 見え方は そのまま）・とじたら もどる
+    if await page.evaluate("typeof RunUI !== 'undefined'"):
+        await page.evaluate('() => RunUI.open()')
+        gone = await poll(page, "() => !Room3D.on && !document.querySelector('.r3d-canvas') && !!document.querySelector('#runPage')", 20000)
+        g = await state(page)
+        await poll(page, "() => !!document.querySelector('#runPage .run-sel .run-course')", 90000)
+        await page.evaluate('() => RunUI.close()')
+        again = await poll(page, '() => Room3D.on', 60000)
+        if not (gone and g['pref'] == '1' and again):
+            bad.append(f'ランの あいだ {gone} {g["pref"]} もどる {again}')
+    # 7. 3D の 絵が ない 子に なったら 2D に もどして ボタンを かくす（えらんだ 見え方は そのまま）・ポメラニアンに もどすと 3D
+    await page.evaluate("() => { window.__look = S.pet.look; S.pet.look = normalizeLook({ species: 'dog', breedId: 'shiba' }); Pet.mount(); }")
+    await page.wait_for_timeout(300)
+    n1 = await state(page)
+    await page.evaluate("() => { S.pet.look = window.__look; Pet.mount(); }")
+    back = await poll(page, '() => Room3D.on', 60000)
+    if not (not n1['on'] and n1['btn']['hidden'] and n1['cv'] == 0 and not n1['cls'] and n1['art'] != 'none' and n1['pref'] == '1' and back):
+        bad.append(f'3D の 絵が ない 子 {n1} もどる {back}')
+    # 8. 2D に もどす：canvas は 片づき、2D の 絵と カメラが もどる・えらんだ 見え方は 2D
+    await page.click('#r3dBtn'); await page.wait_for_timeout(500)
+    e = await state(page)
+    await shot(page, 'room3d_back2d')
+    if not (not e['on'] and e['cv'] == 0 and not e['cls'] and e['pref'] == '0' and e['btn']['pressed'] == 'false' and e['art'] != 'none' and e['wall'] != 'none'
+            and 'scale(' in e['tf'] and e['ik'] == '' and not e['wide']):
+        bad.append(f'2D に もどす {e}')
+    # 9. 3D を えらんで ひらきなおすと、はじめから 3D（ひとことは もう 出ない）
+    await page.click('#r3dBtn')
+    await poll(page, '() => Room3D.on', 60000)
+    await page.reload()
+    await poll(page, "() => typeof Game !== 'undefined' && Game.started && !!S", 20000)
+    auto = await poll(page, '() => Room3D.on', 60000)
+    await page.wait_for_timeout(300)
+    r = await state(page)
+    if not (auto and r['pref'] == '1' and r['cv'] == 1 and 'ゆびで なぞると、ぐるっと 見られるよ' not in r['toasts'] and r['tip'] is None):
+        bad.append(f'ひらきなおす {auto} {r}')
+    await page.close()
+    # 10. ファイルが こわれて いる（integrity が あわない）：2D の まま ひとこと。じぶんで おした ときは えらんだ 見え方も 2D に。なおれば 3D に できる
+    async def broken(route):
+        await route.fulfill(status=200, content_type='text/javascript; charset=utf-8', body='window.UchinokoRoom3D = {};')
+    await ctx.route('**/room3d-*.js', broken)
+    p2 = await new_page()
+    miss = '3D の おへやを よみこめませんでした'
+    await poll(p2, "() => !Room3D.busy && (window.__toasts || []).length > 0", 30000)
+    k1 = await state(p2)
+    await p2.evaluate("() => { document.getElementById('toast').classList.remove('show'); __toasts.length = 0; }")
+    await p2.click('#r3dBtn')
+    await poll(p2, "() => !Room3D.busy && localStorage.getItem('uchinoko-biyori:room3d') === '0' && __toasts.length > 0", 30000)
+    k2 = await state(p2)
+    await ctx.unroute('**/room3d-*.js', broken)
+    await p2.click('#r3dBtn')
+    fixed = await poll(p2, '() => Room3D.on', 60000)
+    if not (not k1['on'] and k1['toasts'] == [miss] and k1['pref'] == '1' and k1['art'] != 'none' and not k1['btn']['wait']
+            and not k2['on'] and k2['toasts'] == [miss] and k2['pref'] == '0' and k2['cv'] == 0 and fixed):
+        bad.append(f'こわれた ファイル {k1} → {k2} なおる {fixed}')
+    await p2.close()
+    # 11. WebGL 2 が ない 端末：ボタンを 出さない（2D の まま）
+    p3 = await new_page(NO_WEBGL_JS)
+    await p3.wait_for_timeout(500)
+    w = await state(p3)
+    if not (w['btn']['hidden'] and not w['on'] and w['cv'] == 0 and w['art'] != 'none'):
+        bad.append(f'WebGL なし {w}')
+    await p3.close()
+    print('3D の おへや（/%s）：' % sub, {'ボタン': a['btn']['box'], 'ひとこと': bool(tipped), '絵': px, 'きめを さげても': qd, 'わくと うちのこ': [b['pet'][:2], b['mid']], 'ごはん': f, '回転': [c['view']['q'], t1['view']['q']],
+          '指': round(daz, 2), 'なでる': [box['pets'], pets], '子が かわる': [n1['btn']['hidden'], back], '2D に': e['pref'], 'ひらきなおす': auto, 'こわれた': [k1['toasts'], k2['pref'], fixed], 'WebGL なし': w['btn']['hidden']})
+    if bad:
+        errors.append('3D の おへやが ちがいます：' + ' / '.join(bad))
     await ctx.close()
 
 

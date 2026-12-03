@@ -32,7 +32,7 @@ export function create(opts){
   const pt = () => ({ x:0, y:0, z:0 });
   const out = { feet:pt(), mid:pt(), head:pt(), mouth:pt(), top:pt(), ppu:1, active:false };
   const at = { u:0, v:0, y:0 };
-  let now = 0, fresh = true, dead = false, dpr = 1, scale = 1, shadows = true;
+  let now = 0, fresh = true, dead = false, drawn = false, dpr = 1, scale = 1, shadows = true;
 
   const api = { version:VERSION, lost:false };
   const onLost = e => { e.preventDefault(); api.lost = true; if (opts.onLost) opts.onLost(); };
@@ -57,13 +57,19 @@ export function create(opts){
     renderer.setPixelRatio(clamp(Math.min(dpr, 2) * scale, .5, 2));
     renderer.setSize(C.W, C.H, false);
   }
+  /* 同じ ようすを もう いちど 描く。絵の 大きさを かえると 入れものが 空に なる（つぎの こままで なにも うつらない）ので、かえた すぐあとに よぶ */
+  function redraw(){
+    if (dead || !drawn || api.lost) return;
+    drawPetIds(); renderer.render(scene, C.cam);
+  }
 
-  /* わくの 大きさ（CSS の px）と 端末の 画素の こまかさ */
+  /* わくの 大きさ（CSS の px）と 端末の 画素の こまかさ。よんだら 同じ 処理の 中で frame() を よぶ（絵の 入れものが 空に なるので） */
   api.resize = (W, H, ratio) => { C.resize(Math.round(W), Math.round(H)); dpr = ratio > 0 ? ratio : 1; applySize(); };
-  /* かるく する：きめ（0.5〜1）と かげ。おそい 端末で アプリが さげる */
+  /* かるく する：きめ（0.5〜1）と かげ。おそい 端末で アプリが さげる。かえた すぐあとに 描きなおす（1こま まっ白に ならない ように） */
   api.setQuality = (k, shadow) => {
     scale = clamp(k || 1, .5, 1); applySize();
     if (shadow != null && !!shadow !== shadows){ shadows = !!shadow; R.lights.sun.castShadow = shadows; renderer.shadowMap.needsUpdate = true; R.dirty = true; }
+    redraw();
   };
   /* おへやの ようす（room.js の R.set の 形）。ひろさが かわったら カメラは すぐ 合わせる */
   api.setRoom = room => { const n0 = R.n, first = !R.room; R.set(room); P.light(); if (first || R.n !== n0) fresh = true; };
@@ -106,7 +112,7 @@ export function create(opts){
     C.project(pts.mouth.x, pts.mouth.y, pts.mouth.z, out.mouth); C.project(pts.top.x, pts.top.y, pts.top.z, out.top);
     C.project(pts.mid.x, pts.mid.y, pts.mid.z, out.mid);
     out.ppu = C.ppu(out.mid.z);
-    if (draw !== false){ drawPetIds(); renderer.render(scene, C.cam); }
+    if (draw !== false){ drawPetIds(); renderer.render(scene, C.cam); drawn = true; }
     out.active = active;
     return out;
   };
