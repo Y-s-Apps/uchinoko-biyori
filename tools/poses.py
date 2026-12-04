@@ -102,6 +102,7 @@ STATES = [
 # 2026-11-27 に ピクセルで はかった ほんとうの はみだし：ごろん 40（下。うさぎのみみ・大きい 耳が さかさで ゆかの 前へ。体勢は 止まった まま＝
 # svg ごと まわすので グループが わくの 外へ うごく アニメでは ない）、のび 17（右。みじかい足の 前足の 先）、くんくん 0
 OUT_OK = {'p-side': 50, 'p-side-sad': 50, 's-sniff': 36, 's-stretch': 40, 's-bow': 40, 's-pounce': 40, 's-trstretch': 40}
+VIEW_H = 2400   # 画面の 高さ（一覧 1つ 2192px より 高く。下の main の ところに わけ）
 CARD_CSS = '.pv-eyes-open,.pv-eyes-closed,.pv-brow-sad,.pv-mouth-w{display:none}.pv-cheek{opacity:.8}'   # js_line.js の CardArt と 同じ
 
 HARNESS_CSS = r'''
@@ -247,7 +248,10 @@ async def main(a):
     errors, problems = [], []
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=CHROMIUM_ARGS)
-        ctx = await browser.new_context(viewport={'width': 1500, 'height': 1000}, device_scale_factor=1,
+        # 画面の 高さは 一覧 1つ（187こ ÷ 12れつ ＝ 16行 × 136px ＋ 16 ＝ 2192px）より 高く：一覧が まるごと 画面の 中に 入る。
+        # 2026-12-05：高さ 1000 の ときに、画面の 外に なる ところ（一覧の 1100px より 下）で、ぼうし・目・口・足・ラベルの かききれて いない 絵が
+        # とれる ことが あった（同じ CSS・同じ 絵の ファイルで 109 とおりの うち 7 とおりが「ちがう」。その 7つ だけを やりなおすと ぜんぶ おなじ）
+        ctx = await browser.new_context(viewport={'width': 1500, 'height': VIEW_H}, device_scale_factor=1,
                                         color_scheme='dark' if a.dark else 'light', reduced_motion='no-preference')
 
         async def open_page(ref, css=True, extra=''):
@@ -265,6 +269,7 @@ async def main(a):
         print(f'場面：{n} こ × {sum(len(s[2]) for s in states)} とおり（{a.ref if old else "くらべない"}）')
         ref_css = '' if a.no_ref else read_src('head.html', a.ref)
         same = total = fresh_n = 0
+        retaken = []
         changed = set((a.changed or '').split(',')) - {''}
         old_side = old is not None and await old.evaluate('psx.side')
         old_back = old is not None and await old.evaluate('!!psx.back')
@@ -290,6 +295,19 @@ async def main(a):
                 elif old is not None:
                     total += 1
                     n_px, d = diff(await shoot(old, cls, t, grid), img)
+                    # ちがったら 2回まで とりなおす：アニメは 同じ 時刻で とめて あるので、ほんとうの ちがいは とりなおしても のこる。
+                    # かききれて いない 絵が とれた だけなら とりなおすと おなじに なる（そのときは「とりなおして おなじ」と 出して 数える＝だまって 通さない）
+                    again = 0
+                    while n_px != 0 and again < 2:
+                        again += 1
+                        img2 = await shoot(new, cls, t, grid)
+                        n2, d2 = diff(await shoot(old, cls, t, grid), img2)
+                        if n2 == 0:
+                            print(f'  {name:10s} {t:5d}ms  とりなおし {again}回め：はじめは {n_px}px ちがった → おなじ')
+                            retaken.append(f'{name}@{t}ms（はじめ {n_px}px）')
+                            with open(os.path.join(out, f'poses-{name}.png' if i == 0 else f'poses-{name}-{t}.png'), 'wb') as f:
+                                f.write(img2)
+                        n_px, d = n2, d2
                     if n_px == 0:
                         same += 1
                         print(f'  {name:10s} {t:5d}ms  おなじ   {note}')
@@ -317,7 +335,8 @@ async def main(a):
                 await pn.close(); await po.close()
         await browser.close()
     if old is not None:
-        print(f'くらべた：{total} とおり、おなじ {same}' + (f'（あたらしい 場面 {fresh_n} とおりは くらべない）' if fresh_n else ''))
+        print(f'くらべた：{total} とおり、おなじ {same}' + (f'（うち とりなおして おなじ {len(retaken)}：{"・".join(retaken)}）' if retaken else '')
+              + (f'（あたらしい 場面 {fresh_n} とおりは くらべない）' if fresh_n else ''))
     for e in errors:
         print('ERROR', e, file=sys.stderr)
     for q in problems:
