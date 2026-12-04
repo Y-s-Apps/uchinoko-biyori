@@ -1291,12 +1291,15 @@ async def browser_tests(srv_port):
         ctx, page, errs, calls = await open_page('Uone', owner=one['id'])
         await close_popups(page)
         await page.click('#menuBtn'); await page.wait_for_timeout(500)
-        row_js = '''() => { const r = document.querySelector('#sheet #mNotify'); if (!r) return null; const sw = r.querySelector('.nsw');
+        # ボタンの ならびの すぐ 上。3D の おへやが 入って いる ページ（build.sh の ROOM3D_LINE=1 の /・dev の /dev/）では、あいだに「3D の おへや」の スイッチ #m3d が
+        # 1つ 入る（オーナーから 2026-12-04：3D の スイッチは「よるの おしらせ」の 近くに。#m3d は WebGL 2 の 下見の あとに 出る＝まだ 出て いない ことも ある）
+        row_js = '''() => { const r = document.querySelector('#sheet #mNotify'); if (!r) return null; const sw = r.querySelector('.nsw'), n = r.nextElementSibling, m = n && n.id === 'm3d' ? n.nextElementSibling : n;
             return { checked: sw.getAttribute('aria-checked'), small: r.querySelector('small').textContent, note: !r.querySelector('.nnote').hidden,
-              before: r.nextElementSibling && r.nextElementSibling.id, friend: window.__friend || 0, toast: document.querySelector('#toast').textContent }; }'''
+              before: n && n.id, above: m && m.id, r3d: typeof Room3D !== 'undefined', friend: window.__friend || 0, toast: document.querySelector('#toast').textContent }; }'''
         g = await page.evaluate(row_js)
-        ok(g and g['checked'] == 'false' and g['small'] == 'おねがいが のこっている 日の 21時に' and not g['note'] and g['before'] == 'menuBtns',
-           'プロフィールに スイッチ（はじめは オフ、ボタンの上）', g)
+        ok(g and g['checked'] == 'false' and g['small'] == 'おねがいが のこっている 日の 21時に' and not g['note'] and g['above'] == 'menuBtns'
+           and (g['before'] == 'menuBtns' or (g['before'] == 'm3d' and g['r3d'])),
+           'プロフィールに スイッチ（はじめは オフ、ボタンの上＝3D の おへやが 入って いる ページでは「3D の おへや」の スイッチの すぐ 上）', g)
         await page.click('#sheet #mNotify .nsw'); await page.wait_for_timeout(900)
         g = await page.evaluate(row_js)
         ok(g['checked'] == 'true' and g['note'] and g['friend'] == 1 and 'オンに したよ' in g['toast'] and notif() is True,
