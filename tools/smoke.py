@@ -1240,21 +1240,28 @@ R3D_PIXELS_JS = r"""() => { Room3D.step(0, performance.now()); const gl = Room3D
   return { n, w, h }; }"""
 # 季節の かざり（2026-12-04 だんかい 2）：14の 季節を 1つずつ、アプリが わたす おへやの 形（Room3D.roomState()）の まま 3D に わたして 1こま 描く。
 # 置きもの・つるす ものが 立体で 出るか（板＝2D の 絵を 立てた だけ に ならない）・ガーランドが かべ 4まいに あるか。きょうの 日付に よらない
-# （イベントを 1つずつ さしかえる。1つの 処理の 中で すませて もとに もどす＝ほかの ためしに のこさない）。形そのものは tools/room3d/decor_test.mjs
+# （イベントを 1つずつ さしかえる。1つの 処理の 中で すませて もとに もどす＝ほかの ためしに のこさない）。形そのものは tools/room3d/decor_test.mjs。
+# 天気（雪・花びら・雨・おちば）：まどの 中の 絵が うごく・それだけでは「うごいた」と 言わない（言うと 天気の 日だけ 描く 回数が ふえる＝でんち）。
+# 1つの 季節の けっか：形, 置きもの, 板, つるす もの, ゆれ, ガーランドの かべの 数, 天気, まどが うごく, うごいたと 言わない
 R3D_SEASONS_JS = r"""() => {
-  const real = window.activeEvent, R = Room3D.api._.R, got = {}, keep = S.room.season;
-  const key = () => { const s = R.season; return [s.kind || '-', s.item ? 1 : 0, s.board ? 1 : 0, s.hang ? 1 : 0, s.hangTick ? 1 : 0, s.strings.length].join(','); };
+  const real = window.activeEvent, A = Room3D.api._, R = A.R, got = {}, keep = S.room.season;
+  let sky = null; A.scene.traverse(o => { const m = o.material; if (!sky && m && m.map && m.toneMapped === false && m.map.image && m.map.image.getContext) sky = m.map.image; });
+  const stamp = () => { if (!sky) return 0; const d = sky.getContext('2d').getImageData(0, 0, sky.width, sky.height).data; let h = 0; for (let i = 0; i < d.length; i += 53) h = (h * 31 + d[i]) | 0; return h; };
+  const key = () => { const s = R.season; return [s.kind || '-', s.item ? 1 : 0, s.board ? 1 : 0, s.hang ? 1 : 0, s.hangTick ? 1 : 0, s.strings.length, R.weather || '-'].join(','); };
   const before = key();
   try {
     S.room.season = true;
-    for (const e of EVENTS){
+    for (const [n, e] of EVENTS.entries()){
       window.activeEvent = () => e;
       Room3D.api.setRoom(Room3D.roomState()); Room3D.step(0, performance.now());
-      const d = SEASON_DECOR[e.decor], item = !!(d && d.item && e.decor !== 'tsuyu'), hang = !!(d && (d.hang || e.decor === 'tsuyu'));
-      got[e.id] = { want:[item ? 'solid' : '-', item ? 1 : 0, 0, hang ? 1 : 0, hang ? 1 : 0, d && d.g ? 4 : 0].join(','), have:key() };
+      const d = SEASON_DECOR[e.decor], item = !!(d && d.item && e.decor !== 'tsuyu'), hang = !!(d && (d.hang || e.decor === 'tsuyu')), w = weatherOf() || '-';
+      const h0 = stamp(); let still = 0;
+      for (let k = 1; k <= 4; k++) if (R.update(.07, 5000 + n * 7 + k * .07, A.C.cam, false, false) === false) still++;   // 時刻は 季節ごとに ずらす（同じ 天気が つづいても 同じ 絵に ならない）
+      got[e.id] = { want:[item ? 'solid' : '-', item ? 1 : 0, 0, hang ? 1 : 0, hang ? 1 : 0, d && d.g ? 4 : 0, w, w !== '-' ? 1 : 0, 1].join(','),
+        have:[key(), stamp() !== h0 ? 1 : 0, still >= 3 ? 1 : 0].join(',') };
     }
   } finally { window.activeEvent = real; S.room.season = keep; Room3D.rkey = ''; Room3D.pushRoom(); Room3D.step(0, performance.now()); }
-  return { got, all:EVENTS.length, back:key() === before, typ:typeof real };
+  return { got, all:EVENTS.length, back:key() === before, typ:typeof real, sky:!!sky };
 }"""
 # きめを さげた しゅんかん（絵の 大きさが かわる）も 絵が きえない：さげた すぐあと（描きなおして ある はず）の 画素を 読んで、もとの きめに もどす
 R3D_QUALITY_JS = r"""() => { const a = Room3D.api, gl = a._.renderer.getContext(), px = new Uint8Array(4), w0 = gl.drawingBufferWidth; a.setQuality(.75, true);
@@ -1383,11 +1390,11 @@ async def room3d_checks(browser, port, args, errors, shots):
         errors.append('3D の おへやが ちがいます：' + ' / '.join(bad))
         await ctx.close()
         return
-    # 2b. 季節の かざり：14の 季節 ぜんぶ、置きもの・つるす ものが 立体で 出る（2026-12-04 だんかい 2）
+    # 2b. 季節の かざり：14の 季節 ぜんぶ、置きもの・つるす ものが 立体で 出る・天気の 日は まどの 絵が うごく（それだけでは 毎こま 描かせない）（2026-12-04 だんかい 2）
     sd = await page.evaluate(R3D_SEASONS_JS)
     off = {k: v for k, v in sd['got'].items() if v['want'] != v['have']}
-    if not (sd['typ'] == 'function' and sd['all'] >= 14 and len(sd['got']) == sd['all'] and not off and sd['back']):
-        bad.append(f"季節の かざり（立体で 出ない・もとに もどらない）：{off or sd}")
+    if not (sd['typ'] == 'function' and sd['sky'] and sd['all'] >= 14 and len(sd['got']) == sd['all'] and not off and sd['back']):
+        bad.append(f"季節の かざり（立体で 出ない・天気が うごかない・もとに もどらない）：{off or sd}")
     # 3. 3D の まま ごはん：2D と 同じ ルールで 数えて、3D の うちのこも お皿の 前に いる
     meals = await page.evaluate('S.counts.meals')
     await page.click('#actFeed')

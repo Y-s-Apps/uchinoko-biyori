@@ -335,7 +335,8 @@ export function makeRoom(scene, aniso){
       lastMin = mm; const hh = d.getHours() % 12 + mm / 60;
       R.clock.min.rotation.z = -mm / 60 * Math.PI * 2; R.clock.hour.rotation.z = -hh / 12 * Math.PI * 2; moving = true;
     }
-    if (R.weather && !calm){ R.wAcc += dt; if (R.wAcc > .066){ R.wAcc = 0; paintSky(now); moving = true; } }
+    // 天気（まどの 中の 絵）は 1秒に 15回 かきなおす。「うごいた」とは 言わない（じっと して いても 2こまに 1回は 描く＝それで 見える。言うと 天気の 日だけ 描く 回数が ふえて でんちが へる）
+    if (R.weather && !calm){ R.wAcc += dt; if (R.wAcc > .06){ R.wAcc = 0; paintSky(now); } }   // .06：2こまに 1回（32ms）の ときも 2回ぶんで かきなおす
     if (season.update(dt, now, cam, calm)) moving = true;
     if (R.dirty){ R.dirty = false; moving = true; }
     return moving;
