@@ -29,7 +29,7 @@ import smoke
 from playwright.async_api import async_playwright
 
 OUT = os.path.join(smoke.ROOT, 'smoke-out', 'room3d-view')
-FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span', 'decor', 'hd', 't')
+FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span', 'decor', 'hd', 't', 'breed', 'breeds', 'art', 'walk')
 
 
 def season_decor_src():
@@ -87,16 +87,43 @@ async def main():
             await b.close(); httpd.shutdown()
             if errs: print('ページの エラー：', errs[:8]); sys.exit(1)
             return
+        if 'breeds' in opt:
+            # 種類を ならべる（1行 ＝ 1種類。左＝2D の 絵）
+            allb = await pg.evaluate('breedIds()')
+            want = opt['breeds']
+            ids = [x['id'] for x in allb if want == 'all' or x['sp'] == want] or [x for x in want.split(',') if x]
+            bad = [x for x in ids if x != 'daizu' and x not in [y['id'] for y in allb]]
+            if bad: sys.exit(f'しらない 種類：{bad}')
+            per, n, fails = max(1, int(opt['per'])), 0, []
+            for k in range(0, len(ids), per):
+                o = {'ids': ids[k:k + per], 'views': opt['views'].split(','), 'size': int(opt['size']), 'art': opt.get('art', 'front').split(','), 'wear': [x for x in picks if x != 'none']}
+                for key in ('pose', 'expr'):
+                    if key in opt: o[key] = opt[key]
+                for key in ('d', 'ty'):
+                    if key in opt: o[key] = float(opt[key])
+                rows = await pg.evaluate('o => breedSheet(o)', o)
+                fails += [x for x in rows if ':ERR' in x]
+                url = await pg.evaluate("document.getElementById('sheet').toDataURL('image/png')")
+                path = os.path.join(OUT, f'{name}-{n}.png' if len(ids) > per else f'{name}.png')
+                with open(path, 'wb') as f: f.write(base64.b64decode(url.split(',')[1]))
+                print(path, rows)
+                n += 1
+            await b.close(); httpd.shutdown()
+            if errs: print('ページの エラー：', errs[:8])
+            if fails: print('作れなかった 種類：', fails)
+            if errs or fails: sys.exit(1)
+            return
         if 'span' in opt or 'times' in opt:
             # うごきを 時間の じゅんに（よこ＝時間・たて＝むき）
             if 'span' in opt:
                 t0, t1, k = opt['span'].split(':'); k = max(2, int(k)); times = [float(t0) + (float(t1) - float(t0)) * j / (k - 1) for j in range(k)]
             else: times = [float(x) for x in opt['times'].split(',')]
             o = {'times': times, 'views': opt['views'].split(','), 'size': int(opt['size']), 'wear': [x for x in picks if x != 'none']}
-            for key in ('pose', 'expr', 'gest', 'trick', 'to'):
+            for key in ('pose', 'expr', 'gest', 'trick', 'to', 'breed'):
                 if key in opt: o[key] = opt[key]
             for key in ('d', 'ty', 'back', 'end'):
                 if key in opt: o[key] = float(opt[key])
+            if 'walk' in opt: o['walk'] = [float(x) for x in opt['walk'].split(',')]
             await pg.evaluate('o => strip(o)', o)
             url = await pg.evaluate("document.getElementById('sheet').toDataURL('image/png')")
             path = os.path.join(OUT, f'{name}.png')
@@ -112,7 +139,7 @@ async def main():
         for k in range(0, len(rows), per):
             part = rows[k:k + per]
             o = {'rows': part, 'views': opt['views'].split(','), 'size': int(opt['size'])}
-            for key in ('pose', 'expr', 'gest'):
+            for key in ('pose', 'expr', 'gest', 'breed'):
                 if key in opt: o[key] = opt[key]
             for key in ('d', 'ty'):
                 if key in opt: o[key] = float(opt[key])
