@@ -14,13 +14,20 @@
   python3 tools/room3d/view.py NAME --gest scratch --span 0:1.8:7                      しぐさ（ear・look・yawn・shake・scratch・tailup・pant・lick・stretch・sniff・lookup）
   python3 tools/room3d/view.py NAME --pose sit --to side --back 2 --times 0,.3,.6,1,2,2.3,2.8   体勢の うつりかわり（--to：0秒で なる 体勢・--back：もどる 秒）
     --span はじめ:おわり:こま数　 --times 秒,秒,…　 --end げい・しぐさが おわる 秒（書かなければ アプリと 同じ 長さ）
+    --walk 前,よこ[,秒]：はじめに その マスの 数だけ あるかせる（いまの むきから。書かなければ 2秒）
+
+  ほかの 種類で（2026-12-04 だんかい 3）：--breed 種類の id（shiba・american_sh …。書かなければ 見本の 子＝クリームの ポメラニアン）
+  python3 tools/room3d/view.py NAME none --breed shiba --pose sit --views front,camq,side,back
+  種類を ならべる（1行 ＝ 1種類。左＝2D の 絵・右＝3D を むきごとに）：--breeds
+  python3 tools/room3d/view.py NAME --breeds all [--art front,side,back] [--views front,q,side,back] [--per 6] [--pose sit] [きせかえの id …]
+    --breeds：all（41種）・dog・cat・id,id,…（daizu＝見本の 子）　 --art：左に ならべる 2D の 絵（front・side・back）
 
   季節の かざり（置きもの・つるす もの）を ならべる（左＝2D の 絵・右＝3D を いくつかの むきから）：--decor
   python3 tools/room3d/view.py NAME --decor all                                        ぜんぶ（14）
   python3 tools/room3d/view.py NAME --decor halloween,summer [--views front,q,side,back,top] [--d 3.6] [--ty .5] [--hd 1.5] [--t 1.2]
     --d：置きものの カメラの 遠さ　 --hd：つるす ものの カメラの 遠さ　 --t：ゆれを 見る 時刻（秒）
 
-うちのこは 見本の 子（クリームの ポメラニアン）。3D の 絵は src/room3d/ の いまの ファイル（まとめなおす＝src/room3d_bundle.js は さわらない）。
+うちのこは、--breed・--breeds を 書かなければ 見本の 子（クリームの ポメラニアン）。3D の 絵は src/room3d/ の いまの ファイル（まとめなおす＝src/room3d_bundle.js は さわらない）。
 3D は SwiftShader で 描く（重い。smoke.py の 3D の ためしと 同時に 走らせない）。"""
 import asyncio, base64, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1547,6 +1547,17 @@ async def room3d_checks(browser, port, args, errors, shots):
     if not (kinds_ok and bk['on'] and bk['rebuilt'] and not bk['cat'] and not bk['short'] and bk['ruff'] == 'big' and bk['px'] >= 4 and bk['same']
             and n1['on'] and n1['ok'] and n1['open'] and (n1['sw'] or {}).get('checked') == 'true' and n1['cv'] == 1 and n1['cls'] and n1['art'] == 'none' and n1['pref'] == '1' and near(n1)):
         bad.append(f'子が かわる {kd} {n1}')
+    # 7b. おへやの 中での 見え方を 絵に のこす（ねこ・みじかい 足の 犬。目で 見る：大きさ・カメラ・ふきだしの 場所）。うちのこの わくは その 子の 3D に かさなった まま
+    for sp, bid in (('cat', 'american_sh'), ('dog', 'dachshund')):
+        await page.evaluate("([sp, id]) => { window.__pet0 = window.__pet0 || JSON.stringify(S.pet); S.pet.species = sp; S.pet.breedId = id; S.pet.look = normalizeLook({ species: sp, breedId: id });"
+                            " Pet.mount(); Pet.say('こんにちは'); }", [sp, bid])
+        await page.wait_for_timeout(900)
+        nb = await state(page)
+        if not (nb['on'] and nb['cv'] == 1 and near(nb)):
+            bad.append(f'子が かわる（{bid}）{nb}')
+        await shot(page, f'room3d_{bid}')
+    await page.evaluate("() => { Object.assign(S.pet, JSON.parse(window.__pet0)); Pet.mount(); }")
+    await page.wait_for_timeout(500)
     # 8. 2D に もどす（メニューの スイッチは 入って いる。「よるの おしらせ」の スイッチが ある 人には その すぐ 下＝ここでは ある ことに して ならびを 見る）：
     #    おすと シートが とじて、canvas は 片づき、2D の 絵と カメラが もどる・えらんだ 見え方は 2D
     await page.evaluate("() => { window.__ln = [LineSync.state, LineServer.member, LineSync.created, LineServer.notify]; LineSync.state = 'on'; LineServer.member = { id:'x' }; LineSync.created = 1; LineServer.notify = { on:false, ready:true, hour:21 }; }")

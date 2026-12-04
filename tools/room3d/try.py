@@ -10,9 +10,9 @@
   2. 3D の おへや：CSS（src/room3d.css）と アプリの 側の コード（src/js_room3d.js）を うしろに 足す。3D の 絵の ファイル（src/room3d_bundle.js）は
      となりの room3d-<ハッシュ>.js（integrity つきで 読む＝LINE版と 同じ 読み方）。切りかえは 右上の メニューの スイッチ「3D の おへや」
      （その 見た目の CSS〈.nrow・.nsw〉は src/line_head.html から 写す）
-  3. 上に「おへやの ひろさ」の ボタン（5×5〜8×8）：その 広さに なる Lv の なかよしに 入れかえる（ためし版だけ）
+  3. 上の バーの 1行目「ひろさ」の ボタン（5×5〜8×8）：その 広さに なる Lv の なかよしに 入れかえる（ためし版だけ）
   4. きせかえは Lv・イベントに かかわらず ぜんぶ えらべる（ためし版だけ。3D の きせかえを ぜんぶ 見て もらう ため。2026-12-04 だんかい 2）
-  5. 上に「しゅるい」の えらぶ ところ（41種。犬 22・ねこ 19）：見本の 子を その 種類の 見本の 色に かえる（ためし版だけ。きせかえ・なかよしは そのまま。
+  5. 上の バーの 2行目「しゅるい」の えらぶ ところ（41種。犬 22・ねこ 19。バーは スマホの はば 320〜390 で はみ出さない ように 2行の ます目）：見本の 子を その 種類の 見本の 色に かえる（ためし版だけ。きせかえ・なかよしは そのまま。
      2026-12-04 だんかい 3＝41種の 3D を 見て もらう ため）。色や もようを かえたい ときは アプリの「みための へんこう」が そのまま つかえる
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
 """
@@ -40,12 +40,12 @@ BEFORE = '''<script>(function(){ try { var K = 'uchinoko-biyori:v1'; if (!localS
 '''
 
 AFTER = '''<style>
-.trybar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:700;box-shadow:var(--lift)}
-.trybar b{margin-right:auto}
-.trybar button{min-width:44px;min-height:36px;padding:0 8px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;cursor:pointer}
+.trybar{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 8px;padding:8px 10px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:700;box-shadow:var(--lift)}
+.tryrow{display:grid;grid-template-columns:4.4em minmax(0,1fr);align-items:center;gap:6px}
+.trybtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.trybar button{min-width:0;min-height:36px;padding:0 4px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;cursor:pointer}
 .trybar button[aria-pressed="true"]{background:var(--mint);color:var(--on-mint)}
-.trybar label{display:flex;align-items:center;gap:6px;flex:1 0 100%}
-.trybar select{flex:1;min-width:0;min-height:40px;padding:0 8px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;font-size:16px}
+.trybar select{display:block;width:100%;min-width:0;min-height:40px;padding:0 8px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;font-size:16px}
 </style>
 <script>(function(){
   /* ためし版だけ：ラン・ぼうけんは 入れていないので タイルを 出さない */
@@ -54,7 +54,8 @@ AFTER = '''<style>
   /* ためし版だけ：きせかえを ぜんぶ えらべる（なかよしLv・イベントに かかわらず） */
   try { Rules.wearOwned = function(){ return true; }; } catch(e){}
   var bar = document.createElement('div'); bar.className = 'trybar';
-  bar.innerHTML = '<b>3D ためし版：おへやの ひろさ</b>' + ROOM_SIZES.map(function(r){ return '<button type="button" data-lv="' + r[0] + '">' + r[1] + '×' + r[1] + '</button>'; }).join('');
+  bar.innerHTML = '<div class="tryrow"><span>ひろさ</span><div class="trybtns" role="group" aria-label="おへやの ひろさ">'
+    + ROOM_SIZES.map(function(r){ return '<button type="button" data-lv="' + r[0] + '">' + r[1] + '×' + r[1] + '</button>'; }).join('') + '</div></div>';
   var st = document.getElementById('stage'); st.parentNode.insertBefore(bar, st);
   function mark(){ if (!S) return; var n = roomSize(levelInfo(S.stats.love).lv);
     Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.setAttribute('aria-pressed', String(b.textContent === n + '×' + n)); }); }
@@ -62,8 +63,8 @@ AFTER = '''<style>
     var want = +b.dataset.lv, lv = 1, acc = 0; while (lv < want){ acc += 20 + (lv - 1) * 5; lv++; }
     S.stats.love = acc; renderStats(); Persist.saveLocal(); mark(); });
   /* ためし版だけ：しゅるいを えらぶ（41種。その 種類の 見本の 色に なる。きせかえ・なかよしは そのまま）。アプリの「みための へんこう」と 同じ 道（S.pet を 入れかえて Game.start） */
-  var lab = document.createElement('label'), sel = document.createElement('select');
-  lab.appendChild(document.createTextNode('しゅるい')); sel.setAttribute('aria-label', 'しゅるい');
+  var lab = document.createElement('label'), cap = document.createElement('span'), sel = document.createElement('select');
+  lab.className = 'tryrow'; cap.textContent = 'しゅるい'; lab.appendChild(cap); sel.setAttribute('aria-label', 'しゅるい');
   [['dog', '犬'], ['cat', 'ねこ']].forEach(function(g){ var og = document.createElement('optgroup'); og.label = g[1];
     BREEDS.forEach(function(b){ if (b.sp !== g[0]) return; var o = document.createElement('option'); o.value = b.id; o.textContent = b.ja; og.appendChild(o); });
     sel.appendChild(og); });
