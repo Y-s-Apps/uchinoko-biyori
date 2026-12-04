@@ -928,6 +928,12 @@ button{font:inherit;color:inherit}
 .seg button{flex:1;border:0;border-radius:10px;padding:8px;background:transparent;font-weight:900;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 2px 0 rgba(0,0,0,.06)}
 .breedgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:340px;overflow:auto;padding:2px}
+/* 耳・しっぽの えらび方（「名前・みためを変える」。2026-12-04。js_onboard.js の renderShape）：絵の タイルを 4れつ */
+.shapegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.shapegrid .tile{padding:8px 2px}
+.shapegrid .tile .pet-svg{width:100%;max-width:66px;height:auto}
+.shapegrid .pet-svg g{animation:none!important}
+.shapegrid+.swlabel{margin-top:14px}
 .swrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .swrow+.swlabel{margin-top:12px}
 .swlabel{font-size:13px;font-weight:900;margin:0 0 8px}
@@ -945,7 +951,9 @@ button{font:inherit;color:inherit}
 .namebox input{flex:1;min-width:0;border:0;border-radius:14px;padding:12px 14px;font:inherit;font-weight:700;font-size:16px;background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
 .namebox input:focus{outline:none;box-shadow:inset 0 0 0 2.5px var(--mint)}
 .namebox button{border:0;border-radius:14px;padding:0 14px;background:var(--surface-2);font-weight:700;cursor:pointer;white-space:nowrap}
-.sticky-cta{position:sticky;bottom:0;padding-top:8px;background:linear-gradient(transparent,var(--ground) 30%)}
+/* 「これでOK」の 帯：スクロールの 入れもの（.onboard）の 下の すき間（24px＋セーフエリア）には 帯が とどかないので、その すき間に うしろの カードが のぞいて いた。
+   帯の 下を 地の 色で ふさぐ（かげは スクロールの 長さを かえない。2まい かさねて 80px ぶん＝帯が 40px より 高ければ すき間なし。2026-12-05） */
+.sticky-cta{position:sticky;bottom:0;padding-top:8px;background:linear-gradient(transparent,var(--ground) 30%);box-shadow:0 40px 0 var(--ground),0 80px 0 var(--ground)}
 
 /* タイトル画面（2026-12-03。オーナー決定「じどうで すすむ」）：ロゴと うちのこを 1.6秒 → ふわっと きえて おへやへ。タップで すぐ。
    重なりは ポップアップ 70 より 上（ポップアップは タイトルが おわるまで またせる＝Modal.next）。色は トークンだけ＝ダークも そのまま。

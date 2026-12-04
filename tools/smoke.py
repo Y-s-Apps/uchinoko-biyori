@@ -285,6 +285,8 @@ async def main(args):
             await page.click('#obManual'); await page.wait_for_timeout(300)
             await page.click('[data-g="shiba"]'); await page.fill('#edName', 'テスト')
             await snap('edit')
+            if await page.query_selector('#edEar, #edTail'):   # 耳・しっぽの えらび方は「名前・みためを変える」だけ（2026-12-04）
+                errors.append('はじめての 画面に 耳・しっぽの えらび方が 出て います（「名前・みためを変える」だけの はず）')
             await page.click('#edGo'); await page.wait_for_timeout(1200)
         await close_popups()
         await snap('room')
@@ -468,6 +470,7 @@ async def main(args):
         back = await page.evaluate("() => [...Pet.el.querySelectorAll('.pv-eye,.pv-head-g,.pv-neck-g')].map(n => n.style.transform).join('')")
         if back:
             errors.append(f'なでおわっても 目と 頭が もどりません：{back}')
+        await shape_checks(page, snap, errors)   # 「名前・みためを変える」の 耳・しっぽの えらび方（2026-12-04）
         if not args.line and not args.fresh:
             # 組織の ほかのアプリの キャッシュに 同じ URL（index.html）が あっても、オフラインで ひらくのは うちのこ日和（診断 2-4）
             # ページは https のときだけ Service Worker を入れるので、ここ（http://127.0.0.1）では 手で入れる
@@ -500,6 +503,112 @@ async def main(args):
     for e in errors:
         print('  ' + e)
     return 1 if errors else 0
+
+
+SHAPE_READ_JS = r"""() => { const L = Onboard.draft.look;
+  const t = k => [...document.querySelectorAll(k === 'ear' ? '#edEar .tile' : '#edTail .tile')].map(b => { const r = b.getBoundingClientRect(), s = b.querySelector('svg.pet-svg');
+    return { v: b.dataset.v, on: b.getAttribute('aria-pressed') === 'true', name: b.querySelector('span').textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), art: !!s && s.getBoundingClientRect().width > 30 }; });
+  const rest = Object.assign({}, L); delete rest.ear; delete rest.tail;
+  return { sp: L.species, breed: L.breedId, ear: L.ear, tail: L.tail, ears: t('ear'), tails: t('tail'), want: { ear: SHAPE_PICK.ear[L.species], tail: SHAPE_PICK.tail[L.species] },
+    preset: { ear: BREED_BY_ID[L.breedId].look.ear, tail: BREED_BY_ID[L.breedId].look.tail },
+    prev: document.querySelector('#edPrev').innerHTML.replace(/pt\d+/g, 'pt'), rest: JSON.stringify(rest) }; }"""
+
+
+async def shape_checks(page, snap, errors, mid=None):
+    """「名前・みためを変える」の 耳・しっぽの えらび方（2026-12-04。js_onboard.js の SHAPE_PICK・renderShape）：
+    その 動物の 形の タイルが 出て いまの 形が おされて いる・タイルは さわれる 大きさで 絵と 名前が ある・えらぶと その 形だけ かわって 上の 絵も かわる・
+    「これでOK」で セーブに 入る（名前・きせかえ・色・なかよし度は そのまま）・えらびなおすと 前と 同じ みために もどる・
+    表に ない 形の 子（写真の 読みとり）も その 形の タイルが 出て、ほかを えらんだ あとも もどせる・種類を おすと 見本の 形に なる。さいごに 子を もとに もどす。
+    mid(ear, tail)：1回めの「これでOK」の あとに よぶ（Claude版：クラウドの セーブに 入ったか）"""
+    bad = []
+    clear = "() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; }"
+    # くらべる みためは normalizeLook を 2回 とおした 形（1回めは 目・鼻の 既定の 色が 大文字の まま〈#2B1E1A〉・2回めで 小文字に なる＝同じ 色。みための 画面は ひらく ときと かきなおす ときに とおす）
+    keep = await page.evaluate("() => { const L = normalizeLook(normalizeLook(S.pet.look)); return { pet: JSON.stringify(S.pet), look: JSON.stringify(L), name: S.pet.name, wear: JSON.stringify(wearFrom(S.pet)), love: S.stats.love }; }")
+
+    async def open_edit():
+        await page.evaluate(clear)
+        await page.evaluate("() => { closeSheet(); Onboard.openEdit(); }"); await page.wait_for_timeout(450)
+
+    def tiles_ok(a, label, extra=None):
+        for k, key in (('ear', 'ears'), ('tail', 'tails')):
+            vals, want = [t['v'] for t in a[key]], list(a['want'][k]) + [v for v in (extra or {}).get(k, []) if v not in a['want'][k]]
+            if vals != want:
+                bad.append(f'{label}：{k} の タイルが {vals}（{want} の はず）')
+            if [t['v'] for t in a[key] if t['on']] != [a[k]]:
+                bad.append(f'{label}：{k} の おされて いる タイルが いまの 形（{a[k]}）と ちがう：{[t["v"] for t in a[key] if t["on"]]}')
+            small = [t for t in a[key] if t['w'] < 44 or t['h'] < 44 or not t['art'] or not t['name']]
+            if small:
+                bad.append(f'{label}：{k} の タイルが 小さい か 絵・名前が ない：{small}')
+
+    await open_edit()
+    a = await page.evaluate(SHAPE_READ_JS)
+    tiles_ok(a, 'ひらいた とき')
+    e1 = next(v for v in a['want']['ear'] if v != a['ear']); t1 = next(v for v in a['want']['tail'] if v != a['tail'])
+    await page.click(f'#edEar [data-v="{e1}"]'); await page.wait_for_timeout(200)
+    b = await page.evaluate(SHAPE_READ_JS)
+    if not (b['ear'] == e1 and b['tail'] == a['tail'] and b['rest'] == a['rest'] and b['prev'] != a['prev']):
+        bad.append(f'耳を えらんでも 耳だけが かわりません：{[b["ear"], b["tail"], b["rest"] == a["rest"], b["prev"] != a["prev"]]}')
+    tiles_ok(b, '耳を えらんだ あと')
+    await page.click(f'#edTail [data-v="{t1}"]'); await page.wait_for_timeout(200)
+    c = await page.evaluate(SHAPE_READ_JS)
+    if not (c['ear'] == e1 and c['tail'] == t1 and c['rest'] == a['rest'] and c['prev'] != b['prev']):
+        bad.append(f'しっぽを えらんでも しっぽだけが かわりません：{[c["ear"], c["tail"], c["rest"] == a["rest"], c["prev"] != b["prev"]]}')
+    tiles_ok(c, 'しっぽを えらんだ あと')
+    await page.evaluate("() => { document.querySelector('#edEar').closest('.card').scrollIntoView({ block: 'start' }); Onboard.el.scrollTop -= 12; }"); await page.wait_for_timeout(250)
+    await snap('edit_shape')
+    # 「これでOK」の 帯の 下（スクロールの 入れものの 下の すき間）に うしろの カードが のぞかない：帯の かげ（地の 色）が すき間を すき間なく おおう（2026-12-05）
+    foot = await page.evaluate("""() => { const ob = Onboard.el, f = ob.querySelector('.sticky-cta'), r = f.getBoundingClientRect(), cs = getComputedStyle(f), sh = [];
+        cs.boxShadow.replace(/(rgba?\\([^)]*\\))\\s+(-?[\\d.]+)px\\s+(-?[\\d.]+)px/g, (m, c, x, y) => { sh.push([c, +x, +y]); return m; });
+        return { gap: Math.round(innerHeight - r.bottom), h: Math.round(r.height), ground: getComputedStyle(ob).backgroundColor, sh, more: ob.scrollTop < ob.scrollHeight - ob.clientHeight - 1 }; }""")
+    ys = sorted(y for c, x, y in foot['sh'])
+    if not (foot['more'] and foot['gap'] > 0 and ys and all(c == foot['ground'] and x == 0 for c, x, y in foot['sh'])
+            and ys[0] <= foot['h'] and all(b - a <= foot['h'] for a, b in zip(ys, ys[1:])) and ys[-1] >= foot['gap']):
+        bad.append(f'「これでOK」の 帯の 下に うしろの カードが のぞきます（帯の かげが すき間を おおって いない）：{foot}')
+    await page.click('#edGo'); await page.wait_for_timeout(900)
+    await page.evaluate(clear)
+    d = await page.evaluate("""() => { const L = S.pet.look, rest = Object.assign({}, L); delete rest.ear; delete rest.tail; let saved = null;
+        try { saved = JSON.parse(localStorage.getItem('uchinoko-biyori:v1')).pet.look; } catch(e){}
+        return { open: !document.getElementById('onboard').hidden, ear: L.ear, tail: L.tail, rest: JSON.stringify(rest), name: S.pet.name, wear: JSON.stringify(wearFrom(S.pet)), love: S.stats.love,
+          saved: saved && [saved.ear, saved.tail], drawn: Game.drawn.wk === JSON.stringify([S.pet.look, petWear()]) }; }""")
+    if not (not d['open'] and d['ear'] == e1 and d['tail'] == t1 and d['rest'] == a['rest'] and d['name'] == keep['name'] and d['wear'] == keep['wear'] and d['love'] == keep['love'] and d['drawn']):
+        bad.append(f'「これでOK」の あと：耳・しっぽだけが かわって いません：{d}')
+    if mid:
+        await mid(e1, t1)
+    elif d['saved'] != [e1, t1]:
+        bad.append(f'えらんだ 耳・しっぽが 端末の セーブに 入って いません：{d["saved"]}')
+    # えらびなおして もどす：前と 同じ みために なる
+    await open_edit()
+    await page.click(f'#edEar [data-v="{a["ear"]}"]'); await page.click(f'#edTail [data-v="{a["tail"]}"]'); await page.wait_for_timeout(200)
+    await page.click('#edGo'); await page.wait_for_timeout(900)
+    await page.evaluate(clear)
+    e = await page.evaluate("() => ({ look: JSON.stringify(S.pet.look), name: S.pet.name, wear: JSON.stringify(wearFrom(S.pet)), love: S.stats.love })")
+    if not (e['look'] == keep['look'] and e['name'] == keep['name'] and e['wear'] == keep['wear'] and e['love'] == keep['love']):
+        bad.append(f'えらびなおしても 前と 同じ みために もどりません：{e["look"]}（{keep["look"]} の はず）')
+    # 表に ない 形の 子（写真の 読みとり）：その 形の タイルも 出る・ほかを えらんだ あとも のこる（もどせる）・種類を おすと 見本の 形
+    odd = await page.evaluate("""() => { const L = normalizeLook(S.pet.look), k = L.species === 'dog' ? { ear: 'fold', tail: 'long' } : { ear: 'floppy', tail: 'curl' };
+        S.pet.look = Object.assign({}, L, k); return k; }""")
+    await open_edit()
+    f = await page.evaluate(SHAPE_READ_JS)
+    tiles_ok(f, '表に ない 形の 子', {'ear': [odd['ear']], 'tail': [odd['tail']]})
+    await page.click(f'#edEar [data-v="{f["want"]["ear"][0]}"]'); await page.click(f'#edTail [data-v="{f["want"]["tail"][0]}"]'); await page.wait_for_timeout(200)
+    g = await page.evaluate(SHAPE_READ_JS)
+    tiles_ok(g, '表に ない 形の 子が ほかを えらんだ あと', {'ear': [odd['ear']], 'tail': [odd['tail']]})
+    await page.click(f'#edEar [data-v="{odd["ear"]}"]'); await page.click(f'#edTail [data-v="{odd["tail"]}"]'); await page.wait_for_timeout(200)
+    h = await page.evaluate(SHAPE_READ_JS)
+    if not (h['ear'] == odd['ear'] and h['tail'] == odd['tail'] and h['rest'] == f['rest'] and h['prev'] == f['prev']):
+        bad.append(f'表に ない 形に もどせません：{[h["ear"], h["tail"], h["rest"] == f["rest"], h["prev"] == f["prev"]]}')
+    await page.click(f'#edGrid [data-g="{h["breed"]}"]'); await page.wait_for_timeout(250)
+    i = await page.evaluate(SHAPE_READ_JS)
+    if not (i['ear'] == i['preset']['ear'] and i['tail'] == i['preset']['tail']):
+        bad.append(f'種類を おしても 耳・しっぽが 見本の 形に なりません：{[i["ear"], i["tail"], i["preset"]]}')
+    tiles_ok(i, '種類を おした あと', {'ear': [odd['ear']], 'tail': [odd['tail']]})
+    await page.click('#edBack'); await page.wait_for_timeout(300)
+    end = await page.evaluate("""k => { const open = !document.getElementById('onboard').hidden, kept = S.pet.look.ear + '/' + S.pet.look.tail;
+        S.pet = JSON.parse(k); Pet.mount(); Game.drawn = Game.keys(); return { open, kept }; }""", keep['pet'])
+    if end['open'] or end['kept'] != odd['ear'] + '/' + odd['tail']:
+        bad.append(f'「もどる」で とじない か、えらんだ ものが セーブに 入った：{end}')
+    print('耳・しっぽの えらび方：', a['sp'], [t['name'] for t in a['ears']], [t['name'] for t in a['tails']], f'{a["ear"]}/{a["tail"]} → {e1}/{t1} → もどす', '・表に ない 形', odd, 'OK' if not bad else 'NG')
+    errors.extend('耳・しっぽの えらび方：' + x for x in bad)
 
 
 # 天気（雪・花びら・おちば・雨）：1周で うごく 長さが もようの 大きさの 倍数か（ちがうと 1周ごとに カクッと 飛ぶ。2026-11-28 N-1）
@@ -2494,6 +2603,17 @@ async def claude_cloud(args):
         await page.evaluate("() => { localStorage.removeItem('pome.courses'); localStorage.removeItem('pome.clear.1-1'); }")
         ok('クリア 1 / 32' in tile and 'pome.' not in doc['doc'] and 'pome.' not in doc['s'] and not doc['keys'],
            'クリアの 数は 端末の 記録から（クリア 1 / 32）・クラウドの セーブと S には なにも 書かない', [tile, doc['keys'], doc['sets'] - sets1])
+        # 耳・しっぽの えらび方（2026-12-04）：ホーム画面版と 同じ ためし（shape_checks）と、えらんだ 形が クラウドの セーブに 入るか
+        print('G2. 「名前・みためを変える」の 耳・しっぽ：えらんだ 形が クラウドの セーブに 入る')
+        await page.evaluate("() => { document.querySelectorAll('.levelup').forEach(e => e.remove()); Modal.q = []; Modal.busy = false; Nudge.shown = dayKey(); }")
+        n2, got = len(errors), {}
+
+        async def shape_mid(ear, tail):
+            await page.wait_for_timeout(1700)   # クラウドへの 書きこみ（1.2秒 まとめて）
+            got.update(await page.evaluate("() => { const L = window.__cloud.doc.pet.look; return { ear: L.ear, tail: L.tail, name: window.__cloud.doc.pet.name }; }"), want=[ear, tail])
+        await shape_checks(page, snap, errors, mid=shape_mid)
+        ok(len(errors) == n2, '耳・しっぽの えらび方（ホーム画面版と 同じ）', errors[n2:])
+        ok(got.get('want') == [got.get('ear'), got.get('tail')] and got.get('name') == 'クラウド', 'えらんだ 耳・しっぽが クラウドの セーブに 入った（名前は そのまま）', got)
         await ctx.close()
         # はじめての 端末（この端末に セーブが ない）：クラウドの子と いっしょに ベストも くる。コースを えらぶ 画面に ベスト
         ctx, page = await open_page(dict(cloud_pet, run=cr), 300, 'F2')

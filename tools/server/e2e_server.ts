@@ -117,6 +117,7 @@ serve({ port:Number(PORT), hostname:'127.0.0.1', onListen(){ console.log('e2e se
   if (u.pathname === '/__debug/state'){
     const rows = await admin`select a.sub, m.id, m.imported_at is not null as imported, s.rev::int as rev,
       s.data->'pet'->>'name' as name, s.data->'pet'->'photo' as photo, (s.data->>'created')::bigint as created,
+      s.data->'pet'->'look'->>'ear' as ear, s.data->'pet'->'look'->>'tail' as tail,
       (s.data->'stats'->>'love')::float as love, (s.data->'counts'->>'meals')::int as meals, (s.data->'counts'->>'pets')::int as pets, s.data->'puzzle' as puzzle,
       s.data->'run' as run, s.data->'srv'->'run' as run_start,
       (select b.data->'pet'->>'name' from app.save_backups b where b.member_id = m.id) as backup

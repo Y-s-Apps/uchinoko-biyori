@@ -1373,6 +1373,29 @@ async def browser_tests(srv_port):
         await close_popups(page)
         v = await page.evaluate(look_js)
         ok(v == ['あとのこ', 'pomeranian', 'あとのこ'], 'ひらきなおしても かえた まま', v)
+        # 耳・しっぽの えらび方（2026-12-04）：えらんだ 形が /save で サーバーに とどく・ひらきなおしても その まま・えらびなおすと もどる（名前と 種類は そのまま）
+        shape_js = "() => [S.pet.look.ear, S.pet.look.tail, S.pet.name, S.pet.breedId]"
+        async def pick_shape(page, ear, tail):
+            await close_popups(page)
+            await page.click('#menuBtn'); await page.wait_for_timeout(500)
+            await page.click('#mEdit'); await page.wait_for_timeout(500)
+            await page.click(f'#edEar [data-v="{ear}"]'); await page.click(f'#edTail [data-v="{tail}"]')
+            await page.click('#edGo'); await page.wait_for_timeout(3000)
+        v0, s0 = await page.evaluate(shape_js), state('Uedit')
+        ok(v0 == ['small', 'plume', 'あとのこ', 'pomeranian'] and [s0['ear'], s0['tail']] == ['small', 'plume'], '耳・しっぽ：はじめは 種類の 見本の 形（サーバーも）', {'page': v0, 'server': [s0['ear'], s0['tail']]})
+        n1 = len(calls)
+        await pick_shape(page, 'pointy', 'curl')
+        v1, s1 = await page.evaluate(shape_js), state('Uedit')
+        ok(v1 == ['pointy', 'curl', 'あとのこ', 'pomeranian'] and [s1['ear'], s1['tail'], s1['name']] == ['pointy', 'curl', 'あとのこ'] and 'POST /save' in calls[n1:],
+           '耳・しっぽ：えらんだ 形が /save で サーバーに とどく（名前・種類は そのまま）', {'page': v1, 'server': [s1['ear'], s1['tail'], s1['name']], 'calls': calls[n1:]})
+        all_errs += errs; await ctx.close()
+        ctx, page, errs, calls = await open_page('Uedit', owner=edited['id'])
+        await close_popups(page)
+        v2 = await page.evaluate(shape_js)
+        ok(v2 == ['pointy', 'curl', 'あとのこ', 'pomeranian'], '耳・しっぽ：ひらきなおしても えらんだ 形の まま', v2)
+        await pick_shape(page, 'small', 'plume')
+        v3, s3 = await page.evaluate(shape_js), state('Uedit')
+        ok(v3 == v0 and [s3['ear'], s3['tail']] == ['small', 'plume'], '耳・しっぽ：えらびなおすと 前の 形に もどる（サーバーも）', {'page': v3, 'server': [s3['ear'], s3['tail']]})
         # とちゅうで つながらなく なった：画面は かえた まま（だまって もどさない）→ つなぎなおすと おくる
         flaky = {'/save': 2}
         all_errs += errs; await ctx.close()

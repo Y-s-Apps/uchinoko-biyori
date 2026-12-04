@@ -211,6 +211,10 @@ def scenes(line, run=False, home=False, claude=False, room3d=False):
                 'この写真は 読みとれませんでした。ちがう 写真で ためしてね。']:
         add('ob_welcome_err', 'Onboard.welcome(%s)' % json.dumps(err), '#ob', 300, False)
     add('ob_edit', "document.querySelector('#obManual').click(); await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-g=\"shiba\"]').click()", '#ob', 400, False)
+    # 「名前・みためを変える」（子が いる とき。2026-12-04）：耳・しっぽの えらび方＝犬の 形・ねこの 形・表に ない 形（写真の 読みとり）の 名前が タイルに ならぶ
+    add('ob_edit_now', 'Onboard.openEdit()', '#ob', 400)
+    add('ob_edit_now_cat', "S.pet.look = normalizeLook({ species:'cat', breedId:'scottish' }); S.pet.species = 'cat'; S.pet.breedId = 'scottish'; Onboard.openEdit()", '#ob', 400)
+    add('ob_edit_now_odd', "S.pet.look = Object.assign(normalizeLook(S.pet.look), { ear:'fold', tail:'fluffy' }); Onboard.openEdit()", '#ob', 400)
     if line:
         add('ob_aiask', "LineSync.state='on'; LineServer.ai={on:true,left:3,perDay:3}; LineServer.call=async()=>({ai:{on:true,left:3,perDay:3}}); LineAI.ask(Onboard,{preview:'data:image/gif;base64,R0lGODlhAQABAAAAACw='})", '#ob', 400, False)
         add('ob_aiask_none', "LineSync.state='on'; LineServer.ai={on:true,left:0,perDay:3}; LineServer.call=async()=>({ai:{on:true,left:0,perDay:3}}); LineAI.ask(Onboard,{preview:'data:image/gif;base64,R0lGODlhAQABAAAAACw='})", '#ob', 400, False)

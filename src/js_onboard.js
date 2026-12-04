@@ -142,6 +142,17 @@ function nameIdea(look, not){
   return pick(opts.length ? opts : list);
 }
 
+/* 耳・しっぽの えらび方（2026-12-04。「名前・みためを変える」だけ＝はじめての 画面には 出さない）。
+   種類を おしなおすと 耳・しっぽは その 種類の 見本の 形に なる（applyBreed）＝写真から 読みとった 形（例：立ち耳の ポメラニアン）に もどす 道が なかったので、1つずつ えらべる ように した。
+   値は ENUMS の 中だけ＝セーブの 形は かわらない。出すのは その 動物の 見本に ある 形（buildPrompt の きまりと 同じ：犬の しっぽは curl・plume・straight・stub、ねこは long・fluffy、fold は ねこの 耳）と、
+   その子が いま もって いる 形・ひらいた ときに もって いた 形（写真の 読みとりで 表に ない 組み合わせに なった 子も、えらびなおして もどせる）。ENUMS に 値を 足したら ここにも 足す */
+const SHAPE_PICK = {
+  ear:{ dog:['pointy','big','small','semi','floppy','long'], cat:['pointy','big','small','fold'],
+    ja:{ pointy:'立ち耳', big:'大きい 耳', small:'小さい 耳', semi:'半立ち耳', floppy:'たれ耳', long:'長い たれ耳', fold:'おれ耳' } },
+  tail:{ dog:['curl','plume','straight','stub'], cat:['long','fluffy'],
+    ja:{ curl:'まいた しっぽ', plume:'ふさふさ', straight:'まっすぐ', stub:'みじかい', long:'ながい', fluffy:'ながい ふさふさ' } },
+};
+
 const Onboard = {
   el:$('#onboard'), box:$('#ob'), busy:false, mode:'new', canCancel:false, draft:null, ctl:null, msgT:null, browseSp:null,
   show(){ this.el.hidden = false; this.el.scrollTop = 0; },
@@ -160,7 +171,8 @@ const Onboard = {
     if (!S) return;
     this.mode = 'edit'; this.canCancel = true;
     const look = normalizeLook(S.pet.look);
-    this.draft = { look, name:S.pet.name, photo:S.pet.photo || null, colorName:S.pet.colorName || '', cands:null, comment:'', note:'', keepColors:true, photoMain:null };
+    this.draft = { look, name:S.pet.name, photo:S.pet.photo || null, colorName:S.pet.colorName || '', cands:null, comment:'', note:'', keepColors:true, photoMain:null,
+      shape0:{ species:look.species, ear:look.ear, tail:look.tail } };
     this.edit();
   },
   welcome(err){
@@ -308,7 +320,7 @@ const Onboard = {
     const label = breedLabel({ breedId:L.breedId, colorName:d.colorName });
     const head = this.mode === 'edit' ? `${esc(d.name)}の見た目を変えられます`
       : d.cands ? `この子は「${esc(label)}」かな？` : 'どんな子か教えてね';
-    const sub = this.mode === 'edit' ? '種類・毛の色・名前を 変えても、なかよし度は そのままです。' : (d.comment || d.note || '種類を えらんで、毛の色を 近づけてね。');
+    const sub = this.mode === 'edit' ? '見た目や 名前を 変えても、なかよし度は そのままです。' : (d.comment || d.note || '種類を えらんで、毛の色を 近づけてね。');
     const swRow = (key, list, cur) => `<div class="swrow" role="group">${list.map(([n, h]) =>
       `<button class="sw" type="button" data-sw="${key}" data-hex="${h}" style="background:${h}" aria-label="${esc(n)}" aria-pressed="${normHex(h) === cur}"></button>`).join('')}
       <label class="swcustom" title="ほかの色"><input type="color" data-swc="${key}" value="${cur}" aria-label="ほかの色をえらぶ"></label></div>`;
@@ -324,6 +336,11 @@ const Onboard = {
           <div class="breedgrid" id="edGrid"></div>
         </div>
       </div>
+      ${this.mode === 'edit' ? `<div class="card"><h3>耳・しっぽ</h3>
+        <p class="swlabel">耳</p><div class="shapegrid" id="edEar" role="group" aria-label="耳の形"></div>
+        <p class="swlabel">しっぽ</p><div class="shapegrid" id="edTail" role="group" aria-label="しっぽの形"></div>
+        <p class="note">種類を えらぶと、耳と しっぽも かわります。</p>
+      </div>` : ''}
       <div class="card"><h3>毛の色</h3>
         ${(d.preview || d.photo) ? `<div class="picker">
           <div class="pickphoto" id="edPick"><img src="${esc(d.preview || d.photo)}" alt="えらんだ写真。毛のところをタップすると色をひろえます"><i id="pickDot" hidden></i></div>
@@ -407,6 +424,7 @@ const Onboard = {
     const cur = { main:L.colors.main, sub:L.colors.face, eye:L.colors.eye };
     this.box.querySelectorAll('[data-sw]').forEach(b => b.setAttribute('aria-pressed', String(normHex(b.dataset.hex) === cur[b.dataset.sw])));
     this.box.querySelectorAll('[data-swc]').forEach(i => { i.value = cur[i.dataset.swc]; });
+    this.renderShape();
     const say = this.box.querySelector('.say p');
     if (say && d.cands && this.mode !== 'edit'){
       const first = say.firstChild;
@@ -414,6 +432,24 @@ const Onboard = {
     }
     const n = $('#edName'), fam = colorFamily(L.colors.main);
     if (n && !n.value && fam !== d.ideaFam){ d.ideaFam = fam; n.placeholder = d.name || nameIdea(L); }
+  },
+  /* 耳・しっぽの タイル（「名前・みためを変える」だけ。SHAPE_PICK）：いまの みために その 形を 入れた 絵（きせかえは つけない＝ぼうしで 耳が かくれる）。
+     耳は 正面の 絵・しっぽは よこむきの 絵（正面では からだの かげに なって ちがいが 見えにくい）。
+     みためが かわる たびに かきなおす（色・種類・もう 片方の 形に 合わせる）。キーボードで えらんだ ときは、同じ 形の タイルに フォーカスを もどす */
+  renderShape(){
+    const d = this.draft, L = d.look;
+    for (const key of ['ear', 'tail']){
+      const grid = $(key === 'ear' ? '#edEar' : '#edTail');
+      if (!grid) continue;
+      const P = SHAPE_PICK[key], list = P[L.species].slice();
+      const s0 = d.shape0 && d.shape0.species === L.species ? d.shape0[key] : null;
+      [s0, L[key]].forEach(v => { if (v && hasId(P.ja, v) && !list.includes(v)) list.push(v); });
+      const act = document.activeElement, keep = act && grid.contains(act) && act.dataset ? act.dataset.v : null;
+      const art = key === 'ear' ? renderPet : renderPetSide;
+      grid.innerHTML = list.map(v => `<button class="tile" type="button" data-shape="${key}" data-v="${v}" aria-pressed="${v === L[key]}">${art(Object.assign({}, L, { [key]:v }))}<span>${P.ja[v]}</span></button>`).join('');
+      grid.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => { this.draft.look[key] = b.dataset.v; this.refresh(); }));
+      if (keep){ const b = grid.querySelector(`[data-v="${keep}"]`); if (b) b.focus({ preventScroll:true }); }
+    }
   },
   renderGrid(sp){
     const grid = $('#edGrid');
