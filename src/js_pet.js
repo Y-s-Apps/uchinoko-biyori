@@ -84,8 +84,12 @@ let PET_SEQ = 0;
    AI が 読んだ 子では せなかだけ 黒い テリアや シェパードの ような もよう）は、からだの 色を せなか・わき・おしりだけに して、おなか・あしは 頭の 色に する
    （からだ じゅうが 1色だと 全身タイツの ように 見える。3D の うちのこ〈src/run/pet3d.js の jacket〉は 2026-11-21 から）。
    むね・足先を 見るのは、からだと あしが 同じ 色の 子（頭だけ 茶色で からだも 足先も 白い 子 など）の あしを かえない ため。「口もと・おなか」の 色を
-   かえても（setSub。むね・足先が かわる）せなかだけの まま。絵の 行より 下＝サーバーの game.js には 入らない */
-const backOnly = c => c.body !== c.main && c.chest !== c.body && c.paws !== c.body;
+   かえても（setSub。むね・足先が かわる）せなかだけの まま。絵の 行より 下＝サーバーの game.js には 入らない。
+   頭と からだの 色が ちかい 子（赤・緑・青の 差の 合計 hexFar が 96 より 小さい。写真から 読みとった 子に 多い）は せなかだけに しない＝おなか・あしは
+   からだの 色の まま（2026-12-04：12-02 に、こういう 子の おなか・あしの 色が ことわりなく かわって いたのを もどした。ヨークシャーテリアは 200。
+   この 数を かえると いま いる 子の 絵が かわる＝node tools/looks_same.mjs で 見て、前と 後の 絵を オーナーに 見せて から） */
+const hexFar = (a, b) => { const A = hexToRgb(a), B = hexToRgb(b); return Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1]) + Math.abs(A[2] - B[2]); };
+const backOnly = c => c.body !== c.main && c.chest !== c.body && c.paws !== c.body && hexFar(c.body, c.main) >= 96;
 
 /* ===== the chibi pet ===== */
 function renderPet(rawLook, opts = {}){
