@@ -103,7 +103,7 @@ STATES = [
 # 2026-11-27 に ピクセルで はかった ほんとうの はみだし：ごろん 40（下。うさぎのみみ・大きい 耳が さかさで ゆかの 前へ。体勢は 止まった まま＝
 # svg ごと まわすので グループが わくの 外へ うごく アニメでは ない）、のび 17（右。みじかい足の 前足の 先）、くんくん 0
 OUT_OK = {'p-side': 50, 'p-side-sad': 50, 's-sniff': 36, 's-stretch': 40, 's-bow': 40, 's-pounce': 40, 's-trstretch': 40}
-VIEW_H = 1000   # 画面の 高さ＝一覧を とる 帯の 高さ（steady の ところに わけ）
+VIEW_H = 1000   # 画面の 高さ（一覧は これに 入る 帯に わけて とる＝steady の ところに わけ）
 CARD_CSS = '.pv-eyes-open,.pv-eyes-closed,.pv-brow-sad,.pv-mouth-w{display:none}.pv-cheek{opacity:.8}'   # js_line.js の CardArt と 同じ
 
 HARNESS_CSS = r'''
@@ -216,32 +216,41 @@ async def shoot(page, cls, t, grid='psxGrid'):
 
 
 async def steady(page, grid='psxGrid'):
-    """一覧を 画面の 高さの 帯に わけて、その 帯が 画面の 中に ある ときに とって つなぐ（PNG の バイト列を 返す）。
+    """一覧を 帯に わけて、その 帯が 画面の 中に ある ときに とって つなぐ（PNG の バイト列を 返す）。
+    帯は 行の 切れ目で 切り、帯の 上と 下の となりの 行も 画面の 中に 入れて とる（＝どの 子も、まるごと 見えて いる ときに とる）。
     帯ごとに、2回 つづけて 同じに なるまで とる（念のため。5回まで）。
 
     わけ（2026-12-05）：一覧（2192px）は 画面（1000px）より 高い。前は 一覧を まるごと 1回で とって いた（画面の 外も いっしょに とる）が、
     画面の 外の ところ（一覧の 1100px より 下）で、ぼうし・目・口・足・ラベルが ぬけた 絵が とれる ことが あった
     （同じ CSS・同じ 絵の ファイルどうしで 109 とおりの うち 7 とおりが「ちがう」。やりなおすと おなじ。2つの ページが 同じ ように ぬけると「おなじ」に なって しまう）。
     画面を 一覧より 高く する（2400px）と ぬけないが、同じ 中身の ページどうしで、先に とった ページだけ ふちの 色が すこし ちがう 場面が あった（b-down・b-walk。7 だんかい まで）。
-    帯に わけて 画面の 中だけを とると、同じ 中身の ページ 3まいで 1画素も ちがわなかった（ぬけも ない）。"""
+    帯に わけて 画面の 中だけを とると、同じ 中身の ページどうしで 1画素も ちがわなかった（ぬけも ない）。
+    帯を 1000px ごとに 切ると、切れ目に またがる 行の 子（画面の はしで 切れて いる 子）だけ、まるごと 見えて いる ときと 絵が すこし ちがった
+    （耳の 先の 1行・足の ふち。どちらの ページも 同じ ように なるので くらべは できるが、ほんとうの 絵では ない）ので、行の 切れ目で 切る。"""
     from PIL import Image
-    box = await page.evaluate("""g => { const r = document.getElementById(g).getBoundingClientRect();
-        return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }""", grid)
-    out = Image.new('RGB', (round(box['w']), round(box['h'])))
-    y = 0
-    while y < box['h']:
-        h = min(VIEW_H, box['h'] - y)
-        await page.evaluate('y => window.scrollTo(0, y)', box['y'] + y)
-        top = box['y'] + y - await page.evaluate('scrollY')   # 画面の 中での 帯の 上（いちばん 下まで スクロールした ときは 0 より 大きい）
-        clip = {'x': box['x'], 'y': top, 'width': box['w'], 'height': h}
+    box = await page.evaluate("""g => { const el = document.getElementById(g), r = el.getBoundingClientRect();
+        const tops = [...new Set([...el.children].map(c => Math.round(c.getBoundingClientRect().top - r.top)))].sort((a, b) => a - b);
+        return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, tops }; }""", grid)
+    W, H = round(box['w']), round(box['h'])
+    tops = box['tops']                                                        # 行の 上（一覧の 上から。1行めは 8）
+    row = max([b - a for a, b in zip(tops, tops[1:])] or [0])                 # 1行の 高さ（136）
+    out = Image.new('RGB', (W, H))
+    y0 = 0
+    while y0 < H:
+        await page.evaluate('y => window.scrollTo(0, y)', max(0, box['y'] + y0 - row))   # 帯の 上の 行も 画面の 中に
+        v = await page.evaluate('scrollY') - box['y']                         # 画面の 上（一覧の 上から。はしでは スクロールが とどかない）
+        # 帯の 下：その 行が まるごと 画面の 中に 入る 行の 上（＝帯の 下の となりの 行も 見えて いる）か、一覧の 下
+        ends = [t for t in tops if t > y0 and t + row <= v + VIEW_H] + ([H] if H <= v + VIEW_H else [])
+        y1 = max(ends) if ends else min(H, max(y0 + 1, int(v + VIEW_H)))      # 行が 画面より 高い とき だけ：画面の 下で 切る
+        clip = {'x': box['x'], 'y': y0 - v, 'width': box['w'], 'height': y1 - y0}
         prev = await page.screenshot(clip=clip)
         for _ in range(4):
             cur = await page.screenshot(clip=clip)
             if cur == prev:
                 break
             prev = cur
-        out.paste(Image.open(io.BytesIO(prev)).convert('RGB'), (0, round(y)))
-        y += h
+        out.paste(Image.open(io.BytesIO(prev)).convert('RGB'), (0, y0))
+        y0 = y1
     buf = io.BytesIO()
     out.save(buf, 'PNG')
     return buf.getvalue()
