@@ -111,12 +111,18 @@ export function makeShape(L){
    * 毛の ない 子（none）の わは、頭と からだの さかいめを かこむ（頭の すぐ 下） */
   const RG = ruff === 'big' ? { c: [0, .56 + UP, .24], a: .325, b: .285, tau: .27 } : ruff === 'mid' ? { c: [0, .56 + UP, .24], a: .279, b: .25, tau: .27 }
     : { c: [0, .635 + UP, .175], a: .24, b: .2, tau: .478 };
-  const RING = { c: RG.c, a: RG.a, b: RG.b, hb: .048, U: [0, Math.cos(RG.tau), Math.sin(RG.tau)], F: [0, -Math.sin(RG.tau), Math.cos(RG.tau)] };
-  const ringPt = (th, out = new T.Vector3()) => { const f = RING.b * Math.cos(th); return out.set(RING.a * Math.sin(th), RING.c[1] + f * RING.F[1], RING.c[2] + f * RING.F[2]); };
-  // わの 面の 中で 外へ むかう むき
-  const ringOut = (th, out = new T.Vector3()) => { const nx = RING.b * Math.sin(th), nf = RING.a * Math.cos(th), l = Math.hypot(nx, nf); return out.set(nx / l, nf / l * RING.F[1], nf / l * RING.F[2]); };
-  const ringTan = (th, out = new T.Vector3()) => { const tx = RING.a * Math.cos(th), tf = -RING.b * Math.sin(th), l = Math.hypot(tx, tf); return out.set(tx / l, tf / l * RING.F[1], tf / l * RING.F[2]); };
-  const RU = new T.Vector3(...RING.U);
+  const ringOf = G => {
+    const RING = { c: G.c, a: G.a, b: G.b, hb: .048, U: [0, Math.cos(G.tau), Math.sin(G.tau)], F: [0, -Math.sin(G.tau), Math.cos(G.tau)] };
+    return { RING, RU: new T.Vector3(...RING.U),
+      ringPt: (th, out = new T.Vector3()) => { const f = RING.b * Math.cos(th); return out.set(RING.a * Math.sin(th), RING.c[1] + f * RING.F[1], RING.c[2] + f * RING.F[2]); },
+      // わの 面の 中で 外へ むかう むき
+      ringOut: (th, out = new T.Vector3()) => { const nx = RING.b * Math.sin(th), nf = RING.a * Math.cos(th), l = Math.hypot(nx, nf); return out.set(nx / l, nf / l * RING.F[1], nf / l * RING.F[2]); },
+      ringTan: (th, out = new T.Vector3()) => { const tx = RING.a * Math.cos(th), tf = -RING.b * Math.sin(th), l = Math.hypot(tx, tf); return out.set(tx / l, tf / l * RING.F[1], tf / l * RING.F[2]); } };
+  };
+  const NK = ringOf(RG), { RING, ringPt, ringOut, ringTan, RU } = NK;
+  // きせかえの わ（くびわ・バンダナ・マフラーが のる ところ）：えりの 毛の ある 子は 上の わ（毛の 上）。毛の ない 子は、上の わだと 頭の 中に かくれるので、
+  // むねの 上の ほう（あごの すぐ 下）から うなじへ 上がる 大きな わ（2D の 絵の くびわの 場所。むね・くびの 面から 1.7cm 外・頭に さわらない）
+  const WEAR = ruff !== 'none' ? NK : ringOf(cat ? { c: [0, .54 + UP, .15], a: .24, b: .24, tau: .45 } : { c: [0, .55 + UP, .16], a: .25, b: .24, tau: .5 });
   // えり：くびを かこむ 太い わ（前は むねの 前に ひくく、うしろは かたの 上に 高く）。rx・rz＝わの 半径、cy・cz＝まんなか、dy・d2＝前後の 高さ、bk＝うしろの さがり、
   // tr・t2＝太さ、st・sb＝下への のび（うしろは 長い）、amp＝もこもこの 高さ
   const COL = ruff === 'big' ? { rx: .318, rz: .295, cz: .155, cy: .435, dy: .115, d2: .035, bk: .03, tr: .097, t2: .004, st: 1.3, sb: .65, amp: .085 }
@@ -197,11 +203,12 @@ export function makeShape(L){
     return Lg.hind ? reach(j, [Lg.s * (.15 * kx + .11 * kleg), .045, sc(-.24, .07) + zb], lenH) : reach(j, [Lg.s * .12 * kx, .045, sc(.19, .5)], lenF);
   });
   const Z = {
-    cat, short, coat, ruff, UP, HR, HEAD, BC, BR, back, zb, kx, kleg, S0, MID, HN_R, SH, SH_R, LEGS, RING, RU, COL, TAIL_PIVOT, TAIL_PIVOT0, UP0,
+    cat, short, coat, ruff, UP, HR, HEAD, BC, BR, back, zb, kx, kleg, S0, MID, HN_R, SH, SH_R, LEGS, RING, RU, WEAR, COL, TAIL_PIVOT, TAIL_PIVOT0, UP0,
     coreD, legParts, legD, torsoSmooth, torsoPuff, coatV, ringPt, ringOut, ringTan, collarD, plugD, maneSmooth, manePuff, maneV, drapeD, tailSmooth, tailPuff,
     lieDrop, LIE_FOOT, lenF, lenH, reach,
     fit: HEAD[1] - UP + .34 + .1,                                          // 大きさの もと（頭の てっぺんまでの 高さから 足の 長さを のぞいた もの＝1.275）＝どの子も 頭と からだは 同じ 大きさ・足の ぶんだけ 高さが ちがう
-    BEG_PAW: [.105 * kx, sc(.33, .22), sc(.19, .47)],                      // おねだり：前足の 先（むねの 毛の 下・おなかの 前＝線が 出る ところ）
+    // おねだり：前足の 先（むねに ついて うごく 点）と ひじの むき。大きな えりの 毛の 子は 毛の 下・おなかの 前（線が 出る ところ）。ほかの 子は、ひじを 前へ 出して 足先を むねの 前に たらす（2D の 絵の おねだり）
+    BEG_PAW: ruff === 'big' ? [.105 * kx, sc(.33, .22), sc(.19, .47)] : [.1 * kx, sc(.33, .13), sc(.19, .29)], BEG_POLE: ruff === 'big' ? [.55, -.5, .65] : [.3, .25, 1],
     STRIDE: .33 * kleg, FAR: .14 * kleg, LEAD: .11 * kleg, FMAX: short ? 4.4 : 3.6, LIFT: short ? .8 : 1,   // あるく：1まわりで すすむ きょり・足を ふみなおす ずれ・ふみ出しの 先どり・歩みの はやさの 上・足を 上げる 高さ
     bowDrop: Math.min(.17, BC[1] - BR[1] - .04 + 1e-9),                    // あそぼ・のび：前を 下げる 高さ（むねが ゆかに つかない）
     scrBig: short ? .7 : .5,                                               // かく：その あいだ 足を 大きく する わりあい

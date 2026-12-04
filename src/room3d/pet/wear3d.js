@@ -449,7 +449,7 @@ const FACEW = {
 };
 
 /* ===== くび（くびの わ RING の 上。マフラーは uchinoko3d.js） ===== */
-function neckCtx(X, g){ return { kit: X.kit, g, Q: X.kit.seg, sheet: X.sheet, ringPt: X.ringPt, ringOut: X.ringOut, ringTan: X.ringTan, RU: X.RU, RING: X.RING, mane: X.maneSmooth }; }
+function neckCtx(X, g){ return { kit: X.kit, g, Q: X.kit.seg, sheet: X.sheet, ringPt: X.ringPt, ringOut: X.ringOut, ringTan: X.ringTan, RU: X.RU, RING: X.RING, mane: X.maneSmooth, hang: !!X.hang }; }
 // えりの 毛の 外へ 出す（毛の 面から margin だけ 外）
 function pushOut(N, p, margin, iters = 6){
   for (let i = 0; i < iters; i++){
@@ -470,10 +470,13 @@ function collar(N, hb, colorAt, opt = {}){
   return N.kit.add(N.g, geo, N.kit.cloth);
 }
 const NECKW = {
-  bandana(N, p){
+  bandana(N, p, res){
     // バンダナ：ほそい おび ＋ むねの 毛の 上に たれる 三角
     const kit = N.kit, base = new T.Color(p.c), W = .78, LEN = .27, M = 16, R = 10;
     collar(N, .022, (th, vv, inner, out) => out.copy(base).multiplyScalar(Math.abs(vv) > .9 ? .88 : 1));
+    // むねに のる 子（毛の ない 子＝N.hang）は、三角を「わの 前を よこに 通る 軸」の 入れものに 入れる＝すわって むねが おきても 三角は 下へ たれる（uchinoko3d.js の posePet が まわす）
+    const hp = N.hang ? N.ringPt(.47) : null, tg = hp ? kit.group(N.g, 0, hp.y, hp.z, 'wear-hang') : N.g, oy = hp ? hp.y : 0, oz = hp ? hp.z : 0;
+    if (hp){ res.pivots.push(tg); res.hang.push(tg); }
     // わの 上の 点から、毛の 上を つたって 下へ（その 先は まっすぐ たれる）
     const drape = (th, len) => {
       const o = N.ringOut(th), pos = N.ringPt(th).addScaledVector(o, .02).addScaledVector(N.RU, -.012), dir = V(0, -1, 0).addScaledVector(o, .35).normalize(), pts = [];
@@ -487,15 +490,17 @@ const NECKW = {
     const grid = Array.from({ length: M + 1 }, (_, j) => { const s = j / M * 2 - 1; return drape(s * W, Math.max(.004, LEN * (1 - Math.abs(s) ** 1.15))); });
     const geo = N.sheet(R, 2 * M, (v, k) => {
       const j = Math.round(k * 2 * M) % (2 * M), back = j > M, q = grid[back ? 2 * M - j : j][Math.round(v * R)];
-      return q.p.clone().addScaledVector(q.n, back ? -.007 : .007);
+      const o = q.p.clone().addScaledVector(q.n, back ? -.007 : .007);
+      if (hp){ o.y -= oy; o.z -= oz; }
+      return o;
     }, (v, k, out) => out.copy(base).multiplyScalar(v > .93 ? .88 : 1), true);
     // おもての まんなかの 法線が 毛の 外を むく ように
     const iv = (R >> 1) * 2 * M + M / 2, q0 = grid[M / 2][R >> 1].n, gn = geo.attributes.normal;
     if (gn.getX(iv) * q0.x + gn.getY(iv) * q0.y + gn.getZ(iv) * q0.z < 0) flip(geo);
-    kit.add(N.g, geo, kit.cloth);
+    kit.add(tg, geo, kit.cloth);
     if (p.d) for (const [s, d] of [[-.47, .035], [0, .06], [.47, .035], [0, .153]]){
       const col = drape(s * W, d), q = col[R];
-      aim(kit.dot(N.g, kit.plain(p.d), q.p.x + q.n.x * .0085, q.p.y + q.n.y * .0085, q.p.z + q.n.z * .0085, .016, .016, .003), q.n);
+      aim(kit.dot(tg, kit.plain(p.d), q.p.x + q.n.x * .0085, q.p.y + q.n.y * .0085 - oy, q.p.z + q.n.z * .0085 - oz, .016, .016, .003), q.n);
     }
   },
   bell(N, p){
@@ -554,18 +559,19 @@ const NECKW = {
 
 export const WEAR3D_KINDS = { head: Object.keys(HEADW), face: Object.keys(FACEW), neck: Object.keys(NECKW) };
 
-/* きせかえを 足す。X：{ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth }（pet/uchinoko3d.js から） */
+/* きせかえを 足す。X：{ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth, hang }（pet/uchinoko3d.js から。hang＝くびの きせかえが むねに のる 子）。
+ * もどす もの：pivots（まとめない 入れもの）・hang（たれる ところの 入れもの＝posePet が まわす）・hideEars */
 export function addWear3D(X, wear){
-  const out = { pivots: [], hideEars: false };
+  const out = { pivots: [], hang: [], hideEars: false };
   if (!wear) return out;
   // 1つの きせかえが 作れなくても うちのこは 出す（作りかけの 部品は すてる。ふつうは おこらない＝データは WEAR の もの）
   const put = (table, w, parent, name, pid, ctx) => {
     if (!w || typeof w.kind !== 'string' || !Object.prototype.hasOwnProperty.call(table, w.kind)) return;
-    const g = X.kit.group(parent, 0, 0, 0, name), ears = out.hideEars;
+    const g = X.kit.group(parent, 0, 0, 0, name), ears = out.hideEars, nP = out.pivots.length, nH = out.hang.length;
     g.userData.pid = pid;
     try { table[w.kind](ctx(X, g), w.p && typeof w.p === 'object' ? w.p : {}, out); out.pivots.push(g); }
     catch (e){
-      out.hideEars = ears;
+      out.hideEars = ears; out.pivots.length = nP; out.hang.length = nH;
       g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       parent.remove(g);
     }

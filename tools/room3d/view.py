@@ -6,7 +6,7 @@
 
   えらぶ もの：きせかえの id（beanie_stripe）・形（beanie）・場所（head・face・neck）・none（きせかえ なし）。なにも 書かなければ きせかえ ぜんぶ
   1行 ＝ 1ぴき（きせかえ 1つ）。--combo は えらんだ もの ぜんぶを 1ぴきに（あたま・かお・くび 1つずつ）
-  --views：front・q（ななめ前）・side（うちのこの 左から）・sideL・bq（ななめ うしろ）・back・top・low　 --d：カメラの 遠さ（小さいほど 大きく）　 --ty：見る 高さ
+  --views：front・q（ななめ前）・side（うちのこの 左から）・sideL・bq（ななめ うしろ）・back・top・low・cam／camq（アプリの はじめの 高さ 30° から。前／ななめ前）　 --d：カメラの 遠さ（小さいほど 大きく）　 --ty：見る 高さ
   --pose：sit・stand・down・sleep・beg・bow …（src/room3d/director.js）
 
   うごきを 時間の じゅんに ならべる（よこ＝時間・たて＝むき）：--span か --times を つける

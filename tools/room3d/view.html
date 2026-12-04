@@ -23,7 +23,8 @@ const ROOM = { n:6, wall:{ id:'mint_dots', lv:1, base:'#E1EFE9', pat:'dots', pc:
   rug:{ id:'blue', lv:1, rings:['#CFDDF5', '#FFFFFF', '#B9CBEF'] }, bed:{ id:'pink', lv:1, c:'#F3B9C6', i:'#F9D6DE', l:'#C77E91' }, view:'', tod:'day', season:null, photo:null,
   spots:{ rug:{ u:3, v:3 }, bed:{ u:4.5, v:1.1 }, bowl:{ u:1, v:4.5 }, plant:{ u:.5, v:5.5 }, lamp:{ u:5.5, v:.5 }, deco:{ u:2.4, v:.55 } } };
 // むき：az＝うちのこの 正面から 左まわり（ラジアン）・el＝見おろす 角度
-const VIEWS = { front:{ az:0, el:.06 }, q:{ az:.62, el:.2 }, side:{ az:Math.PI / 2, el:.06 }, sideL:{ az:-Math.PI / 2, el:.06 }, bq:{ az:2.5, el:.2 }, back:{ az:Math.PI, el:.06 }, top:{ az:.3, el:.75 }, low:{ az:.4, el:-.12 } };
+const VIEWS = { front:{ az:0, el:.06 }, q:{ az:.62, el:.2 }, side:{ az:Math.PI / 2, el:.06 }, sideL:{ az:-Math.PI / 2, el:.06 }, bq:{ az:2.5, el:.2 }, back:{ az:Math.PI, el:.06 }, top:{ az:.3, el:.75 }, low:{ az:.4, el:-.12 },
+  cam:{ az:0, el:.524 }, camq:{ az:.62, el:.524 } };   // cam・camq＝アプリの はじめの 高さ（30°）から
 let api = null, cv = null, base = null;
 function make(size){
   if (api){ api.dispose(); api = null; }

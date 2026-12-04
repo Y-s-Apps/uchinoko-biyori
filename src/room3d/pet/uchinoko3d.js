@@ -75,7 +75,7 @@ export function makePet3D(look, wear){
   // きせかえ：{ head, face, neck }（WEAR_BY_ID の 1つ か null）。前の 形（くびの 1つ だけ）も うけとる
   const W = wear && wear.kind ? { neck: wear } : (wear || {}), neckWear = W.neck || null;
   const L = look, cHex = L.colors, mk = L.marks || {}, kit = makeKit3(1), C = h => new T.Color(h);
-  const Z = makeShape(L), { UP, HR, HEAD, BC, BR, S0, MID, HN_R, LEGS, RING, RU, ringPt, ringOut, ringTan } = Z, drape = Z.drapeD;
+  const Z = makeShape(L), { UP, HR, HEAD, BC, BR, S0, MID, HN_R, LEGS } = Z, { RING, RU, ringPt, ringOut, ringTan } = Z.WEAR, drape = Z.drapeD;   // RING…＝きせかえの わ
   const root = new T.Group(); root.name = 'uchinoko3d';
   /* 色（2D の renderPet と 同じ 決め方） */
   const chestHex = cHex.chest === cHex.body ? lightenHex(cHex.body, lumHex(cHex.body) > .7 ? 0 : .1) : cHex.chest;
@@ -91,6 +91,8 @@ export function makePet3D(look, wear){
   const chestG = kit.group(root, 0, 0, 0, 'chest'), pelvisG = kit.group(root, 0, 0, 0, 'pelvis');
   const neckG = kit.group(root, 0, 0, 0, 'neck');   // くび（えりの 毛・マフラー）：むねの 上に のる。むねが おきても（すわる）かたむきは はんぶん＝頭の 下に いる
   const pawG = LEGS.map((_, i) => kit.group(root, 0, 0, 0, 'paw' + i));
+  // くびの きせかえが のる 入れもの：えりの 毛の ある 子は くび（毛と いっしょ）。毛の ない 子は むね（あごの 下の むねに のる＝むねと いっしょに うごく）
+  const wearG = Z.ruff === 'none' ? chestG : neckG;
 
   /* ----- 頭（2D の 絵の 顔を 頭の 球に はる。pet/head3d.js） ----- */
   const Hd = buildHead({ kit, root, L, Z, col, hex: { chest: chestHex, muzzle: muzzleHex }, M });
@@ -117,10 +119,10 @@ export function makePet3D(look, wear){
       const r = (inner ? -.014 : .011 + .006 * (1 - vv * vv)) - .1 * vv * RING.hb;
       return ringPt(th, p).addScaledVector(ringOut(th, o), r).addScaledVector(RU, vv * RING.hb).clone();
     }, (v, k, out) => out.copy(tri[Math.floor(k * BLOCKS + 1e-6) % 3]), true, { loop: true, hard: true });
-    const band = kit.add(neckG, bandGeo, kit.cloth); band.name = 'band'; band.userData.pid = PID.band;
+    const band = kit.add(wearG, bandGeo, kit.cloth); band.name = 'band'; band.userData.pid = PID.band;
     // むすび目（左前）
     const KA = .52, kp = ringPt(KA).addScaledVector(ringOut(KA), .034).addScaledVector(RU, -.012), kt = ringTan(KA), kn = ringOut(KA);
-    const knot = kit.add(neckG, kit.sphere, kit.std(wearP.c || '#ffffff'), kp.x, kp.y, kp.z, .052, .047, .04);
+    const knot = kit.add(wearG, kit.sphere, kit.std(wearP.c || '#ffffff'), kp.x, kp.y, kp.z, .052, .047, .04);
     knot.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(kt, RU, kn)); knot.userData.pid = PID.knot;
     // はし：むすび目から えりの 毛の 上を つたって、その 先は まっすぐ たれる。むすび目を 軸に ゆれる
     const g3 = [0, 0, 0, 0, 0];
@@ -136,7 +138,7 @@ export function makePet3D(look, wear){
         sdGrad(drape, pos.x, pos.y, pos.z, .02, g3);
         pts.push(pos.clone()); nrm.push(new T.Vector3(g3[0], g3[1], g3[2]));
       }
-      const pivot = kit.group(neckG, kp.x, kp.y, kp.z, 'scarf-end' + j);
+      const pivot = kit.group(wearG, kp.x, kp.y, kp.z, 'scarf-end' + j);
       const tan = i => _b.subVectors(pts[Math.min(N, i + 1)], pts[Math.max(0, i - 1)]).normalize();
       const frame = i => { const t = tan(i).clone(), w = new T.Vector3().crossVectors(t, nrm[i]).normalize(), n = new T.Vector3().crossVectors(w, t).normalize(); return { t, w, n }; };
       const frames = pts.map((_, i) => frame(i));
@@ -159,9 +161,10 @@ export function makePet3D(look, wear){
   }
 
   /* ----- きせかえ（マフラーの ほか：あたま・かお・くび。pet/wear3d.js） ----- */
-  const worn = addWear3D({ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth: drape },
+  const worn = addWear3D({ kit, head, neckG: wearG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth: drape, hang: wearG === chestG },
     { head: W.head, face: W.face, neck: neckWear && neckWear.kind !== 'scarf' ? neckWear : null });
-  if (worn.hideEars) for (const e of ears) if (!e.floppy) e.g.visible = false;   // むぎわらぼうし：立った 耳は ぼうしの 中（たれた 耳は 外に 出た まま）
+  // むぎわらぼうし：小さい 耳・おれた 耳は ぼうしの 中に しまう。大きい 立ち耳（pointy・big）は つばの 上に 出す（2D の 絵と 同じ＝耳が その子らしさ）。たれた 耳は 外に 出た まま
+  if (worn.hideEars && L.ear !== 'pointy' && L.ear !== 'big') for (const e of ears) if (!e.floppy) e.g.visible = false;
 
   /* ----- しっぽ（こしの 入れものに つく） ----- */
   const Tl = buildTail({ kit, root, pelvisG, L, Z, col, M, sdfMesh }), tailG = Tl.tailG;
@@ -339,7 +342,7 @@ export function makePet3D(look, wear){
   root.userData.ink = kit.ink; root.userData.flats = kit.flats;
   root.userData.size = { H: .33 + UP, BW: BR[0], BH: BR[1], BL: BR[2], HR, headY: HEAD[1], headZ: HEAD[2], top: HEAD[1] + HR[1] + .2, fit: Z.fit, mouth: Hd.mouthAt,
     topY: Math.max(.36, Hd.earTop - .11) };   // topY＝ふきだしを 置く 高さ（頭の まんなかから。大きい 耳の 子は 耳の 先の すこし 下）
-  root.userData.rig3 = { Z, head, eyes, ears, tongue, tongue0: tongue.position.clone(), lickK: Hd.lickK, mouthAt: Hd.mouthAt, mouthW, mouthO, blush, brow, chestG, pelvisG, neckG, pawG, tailG, tail: Tl, ends, bChest, bPelvis, legRig, hnBones, skeleton, skin,
+  root.userData.rig3 = { Z, head, eyes, ears, tongue, tongue0: tongue.position.clone(), lickK: Hd.lickK, mouthAt: Hd.mouthAt, mouthW, mouthO, blush, brow, chestG, pelvisG, neckG, pawG, tailG, tail: Tl, ends, hang: worn.hang, hangK: wearG === chestG ? HANG_K : 0, bChest, bPelvis, legRig, hnBones, skeleton, skin,
     sitC: SIT_C, sitP: SIT_BEND, sitFoot, begA: BEG_A, begLift: BEG_LIFT, lieDrop: Z.lieDrop, seed: (rgb(cHex.main)[0] % 17) / 10,
     st: null };
   posePet(root, 0, 0, { sit: 0 });
@@ -361,6 +364,7 @@ const _J = new T.Vector3(), _A = new T.Vector3(), _M = new T.Vector3(), _P = new
 const _qc = new T.Quaternion(), _qp = new T.Quaternion(), _qy = new T.Quaternion(), _qn = new T.Quaternion(), _rc = new T.Vector3();
 const _dU = new T.Vector3(), _dL = new T.Vector3();
 const KN = .5;
+const HANG_K = .5;   // むねに のる きせかえ（毛の ない 子）の たれる ところ（バンダナの 三角・マフラーの はし）：むねが おきた 角の はんぶんを もどす＝すわると、おきた むねの 上に ねて、先は 下へ たれる
 const lerp = (a, b, t) => a + (b - a) * t;
 function newState(R){
   return { phi: 0, v: 0, dropF: 0, dropH: 0, legs: R.legRig.map(g => ({ p: g.home.clone(), sw: null, cyc: -1, lift: 0, pitch: 0 })),
@@ -481,7 +485,7 @@ export function posePet(pet, t, dt, s = {}){
       // おねだり：むねの 前で 足先を たらす（むねに ついて うごく 点）。paw で かわりばんこに ふる
       _e.set(Lg.s * Z.BEG_PAW[0], Z.BEG_PAW[1] + Z.UP, Z.BEG_PAW[2]).sub(S0).applyQuaternion(_qc).add(_S0);
       _e.y += .03 * Math.sin(tt * 9 + (Lg.s > 0 ? 0 : Math.PI)) * clamp(s.paw || 0, 0, 3);   // 1 より 大きい paw＝大きく ふる（ダンス）
-      _A.lerp(_e, beg); pitch = lerp(pitch, 1.05, beg); _P.lerp(_e.set(Lg.s * .55, -.5, .65), beg);
+      _A.lerp(_e, beg); pitch = lerp(pitch, 1.05, beg); _P.lerp(_e.set(Lg.s * Z.BEG_POLE[0], Z.BEG_POLE[1], Z.BEG_POLE[2]), beg);
     }
     if (front && bow > 0){ _A.z += .15 * kl * bow; _A.x += Lg.s * .02 * bow; }
     if (free > 0){
@@ -561,10 +565,12 @@ export function posePet(pet, t, dt, s = {}){
     } else e.g.rotation.set(e.rx - st.bounce * 2.2 - .22 * sad, e.ry, e.rz + (i === 0 ? tw : 0) - sg * (happy > .5 ? .07 : 0) - sg * .3 * sad + sg * .02 * Math.sin(tt * 1.1 + i));
   });
   // マフラーの はし：外へ ふれる だけ（からだの 中へは 入らない）
+  const hang = R.hangK * thC;
   R.ends.forEach((e, j) => {
     const a = clamp(st.bounce * 3.2 + gaitAmt * .05 * Math.sin(ph2 * 2 + j) + .5 * wAir, -.03, .9);
-    e.g.rotation.set(-a * .8, 0, a * .5 + gaitAmt * .04 * Math.sin(ph2 + j * 1.3));
+    e.g.rotation.set(-a * .8 + hang, 0, a * .5 + gaitAmt * .04 * Math.sin(ph2 + j * 1.3));
   });
+  for (const g of R.hang) g.rotation.x = hang;
   // 目・口・ほっぺ
   const blink = calm ? 0 : Math.max(0, 1 - Math.abs((tt + R.seed) % 4.3 - 3.6) / .11);
   // eyes：'closed'（とじる）・'happy'（にこにこ＝口も あける）・'smile'（にこにこの 目だけ＝口は とじた まま。かく とき）
