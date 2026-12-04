@@ -20,8 +20,8 @@
  *                                      chew（もぐもぐ）・mouth（口を あける）・eyes（'closed'・'happy'・'smile'）・wag（しっぽを はやく）・sad（しょんぼり）・pant（べろ）,
  *                                      free（足を ゆかに つけない＝ごろん・ばたん）・curl（その 足を まげる）・pawUp（前あしを 1本 上げる＝お手）・pawHigh（高く＝ハイタッチ）・
  *                                      pawSide（0＝左・1＝右）・scratch（うしろ足で くびを かく）・tailUp（しっぽ ぴん）・tailBack（しっぽを うしろへ ねかせる）・
- *                                      lick（ぺろりの 進み 0〜1）・headOff（頭を ずらす [x, y, z]）・tongue（べろを 出す）・
- *                                      groom（ねこの けづくろい：前足を 口もとへ 0〜1）・wipe（その 足で 顔を なでる −1〜1）・tailSway（しっぽを ゆったり ふる 0〜1） }
+ *                                      lick（ぺろりの 進み 0〜1）・headOff（頭を ずらす [x, y, z]）・tongue（べろを 出す）・rolled（からだを ころがして いる 0〜1＝チューブの しっぽを うしろへ のばす）・
+ *                                      groom（けづくろい：すわって 左の 前足を 口もとへ 0〜1）・nib（その 足を なめる ゆれ 0〜1）・wipe（その 足で 顔を なで上げる 0〜1）・tailSway（しっぽを ゆったり 大きく ふる 0〜1） }
  *   rollOffset(pet, a, lie, out) … からだを 前後の 軸の まわりに a だけ ころがした ときの、入れものの ずれ [x, y] と 頭の ずれ（out.head）
  * 座標：y が 上、あたまは +z、足の うらが y = 0、+x は うちのこの 左（こちらを むくと 見る 人の 右）。 */
 import * as T from 'three';
@@ -187,8 +187,13 @@ export function makePet3D(look, wear){
   /* ぬり（2D の 絵の からだと 同じ 決め方）。dx・dy・dz＝からだの まんなかから 見た むき（上が +y・前が +z）。wLeg＝足の ぶぶん（0〜1） */
   const chTop = Z.ruff === 'none' ? [.5, .62] : [.36, .52];          // むねの 明るい 色の 上の はし（えりの 毛の ない 子は くびの 下まで）
   const spotDots = M.spots ? sphereDots(34, 1.7).filter(d => d[1] > -.4) : [];
-  const plain = !jk && !M.saddle && !mk.bodyPatch && !M.stripes && !M.spots && cHex.paws === legHex && !Z.coatV;
+  // plain＝もようの ない 子（むねの 色だけ）は はやい ぬり方。大きな えりの 毛の 子（big＝かたが 毛に かくれる）いがいで、むねの 色が からだと ちがう 子は 下の ぬり方（前あしの つけねを 足の 色に）
+  const plain = !jk && !M.saddle && !mk.bodyPatch && !M.stripes && !M.spots && cHex.paws === legHex && !Z.coatV && (Z.ruff === 'big' || chestHex === cHex.body);
   const lpP = [0, 0, 0];
+  // 前あしの つけねを むねと いっしょに うごかす 重み（足の ほねに そって、つけねで 0 → まんなかで 1）。大きな えりの 毛の 子は だんかい 2 までと 同じ（1）
+  const along = (Lg, x, y, z) => ((x - Lg.j0[0]) * (Lg.j1[0] - Lg.j0[0]) + (y - Lg.j0[1]) * (Lg.j1[1] - Lg.j0[1]) + (z - Lg.j0[2]) * (Lg.j1[2] - Lg.j0[2])) / (Lg.a * Lg.a);
+  const shoulderW = (Lg, x, y, z) => Lg.hind || Z.ruff === 'big' ? 1 : SS(along(Lg, x, y, z), .1, .6);
+  const shoulderZone = (Lg, x, y, z) => SS(along(Lg, x, y, z), -.08, .1);   // 重みが 0 でない 高さ（と その 少し 上）
   const paintTorso = (x, y, z, nx, ny, nz, c) => {
     // むね・おなかは 明るい 色（2D の むねの だ円）
     const mid = 1 - SS(Math.abs(x), .11, .2), yb = y - UP;
@@ -196,7 +201,10 @@ export function makePet3D(look, wear){
     if (plain){ c.copy(col.body).lerp(col.chest, .9 * t); return; }
     const dc = Z.coreD(x, y, z); let dl = 1, li = 0;
     for (let i = 0; i < 4; i++){ const q = Z.legD(LEGS[i], x, y, z); if (q < dl){ dl = q; li = i; } }
-    const wLeg = SS(dc - dl, -.035, .03), wBody = 1 - wLeg;
+    // wLeg＝足の ぶぶん。fz＝前あしと いっしょに うごく ところ（足を 上げると のびる）：からだの もよう（むねの 明るい 色・くら・ぶち・しま）は ぬらずに、足の 色に する
+    // ＝足を 高く 上げても もようが のびて 見えない。2D の 正面の 絵も、前あしは つけねまで 足の 色で、むねの 明るい 色は その 上と あいだ
+    // （足の ほねの 重みが 0 でない ところ ぜんぶと、その まわりの 少し。さかいめは うごかない からだの 上に ある＝のびた ところに 色の さかいめが 入らない）
+    const wLeg = SS(dc - dl, -.035, .03), fz = li < 2 && Z.ruff !== 'big' ? (1 - SS(dl - dc, .035, .08)) * shoulderZone(LEGS[li], x, y, z) : 0, wBody = (1 - wLeg) * (1 - fz);
     const ux = (x - BC[0]) / BR[0], uy = (y - BC[1]) / BR[1], uz = (z - BC[2]) / BR[2], l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1, dx = ux / l, dy = uy / l, dz = uz / l;
     c.copy(col.body);
     // おしりの ふくらみ（hn）と うしろ足の 上がわ（thigh）：2D の 絵の おしり（haunch）
@@ -224,7 +232,7 @@ export function makePet3D(look, wear){
       if (M.patchR){ c.lerp(M.patchR, blob(.8, .3, .1, 36)); c.lerp(M.patchR, blob(-.45, .65, -.6, 22)); }
       if (M.patchL){ c.lerp(M.patchL, blob(-.8, -.12, -.5, 27)); c.lerp(M.patchL, blob(-.75, -.3, .45, 18)); }
     }
-    c.lerp(col.chest, .9 * t);
+    c.lerp(col.chest, .9 * t * (1 - fz));
     // しま：からだの わきの おび（うしろへ ながれる）と せなかの すじ・足の わ 2本
     if (M.stripes){
       const side = SS(dy, -.3, -.05) * (1 - SS(dz, .42, .62)) * (1 - SS(-dz, .72, .9) * (1 - SS(dy, .35, .6)));
@@ -233,7 +241,8 @@ export function makePet3D(look, wear){
       c.lerp(M.stripes, Math.max(band * side, spine) * wBody);
       if (!Z.short && wLeg > 0){
         const Lg = LEGS[li], ty = (Lg.j0[1] - y) / (Lg.j0[1] - ANK);
-        c.lerp(M.stripes, Math.max(1 - SS(Math.abs(ty - .45), .035, .06), 1 - SS(Math.abs(ty - .66), .035, .06)) * wLeg);
+        // 足の わ 2本：からだの 下に 出て いる ところ（足だけで うごく ところ）に。からだとの さかいめに ぬると、足を 高く 上げた ときに しまが のびて 見える
+        c.lerp(M.stripes, Math.max(1 - SS(Math.abs(ty - .6), .035, .06), 1 - SS(Math.abs(ty - .76), .035, .06)) * wLeg);
       }
     }
     if (M.spots){
@@ -261,6 +270,9 @@ export function makePet3D(look, wear){
       const dl = dLeg[i]; let share = 1;
       for (let j = 0; j < 4; j++) if (j !== i) share *= SS(dLeg[j] - dl, -.02, .02);
       let tl = SS(dc - dl, -.035, .03) * share, hn = 0;
+      // 前あしの つけね（かたの まわり）は むねと いっしょに うごく：足を 高く 上げても（お手・ハイタッチ・けづくろい）むねの 毛が 足に 引っぱられて のびない。
+      // 大きな えりの 毛の 子（big）は かたが 毛に かくれるので、だんかい 2 までと 同じ 重み（だいずの 見た目を かえない）
+      tl *= shoulderW(Lg, x, y, z);
       if (Lg.hn) hn = 1 - SS(sdEll(x - Lg.hn[0], y - Lg.hn[1], z - Lg.hn[2], HN_R[0], HN_R[1], HN_R[2]), -.03, .05);   // ふとももの ふくらみは 上の ほねと いっしょに うごく
       const wLow = SS(lp[0] - lp[1], -.03, .03), wPaw = SS(lp[1] - lp[2], -.02, .025);
       const b = 2 + i * 3;
@@ -327,7 +339,7 @@ export function makePet3D(look, wear){
   root.userData.ink = kit.ink; root.userData.flats = kit.flats;
   root.userData.size = { H: .33 + UP, BW: BR[0], BH: BR[1], BL: BR[2], HR, headY: HEAD[1], headZ: HEAD[2], top: HEAD[1] + HR[1] + .2, fit: Z.fit, mouth: Hd.mouthAt,
     topY: Math.max(.36, Hd.earTop - .11) };   // topY＝ふきだしを 置く 高さ（頭の まんなかから。大きい 耳の 子は 耳の 先の すこし 下）
-  root.userData.rig3 = { Z, head, eyes, ears, tongue, tongue0: tongue.position.clone(), lickK: Hd.lickK, mouthW, mouthO, blush, brow, chestG, pelvisG, neckG, pawG, tailG, tail: Tl, ends, bChest, bPelvis, legRig, hnBones, skeleton, skin,
+  root.userData.rig3 = { Z, head, eyes, ears, tongue, tongue0: tongue.position.clone(), lickK: Hd.lickK, mouthAt: Hd.mouthAt, mouthW, mouthO, blush, brow, chestG, pelvisG, neckG, pawG, tailG, tail: Tl, ends, bChest, bPelvis, legRig, hnBones, skeleton, skin,
     sitC: SIT_C, sitP: SIT_BEND, sitFoot, begA: BEG_A, begLift: BEG_LIFT, lieDrop: Z.lieDrop, seed: (rgb(cHex.main)[0] % 17) / 10,
     st: null };
   posePet(root, 0, 0, { sit: 0 });
@@ -347,6 +359,7 @@ export function disposePet3D(pet){
 const DUTY = .58, PH = [0, .5, .56, .06];                               // ついている わりあい・足ごとの ずれ（左前・右前・左うしろ・右うしろ）。足の 長さで かわる 数（1まわりで すすむ きょり など）は shape3d.js の Z
 const _J = new T.Vector3(), _A = new T.Vector3(), _M = new T.Vector3(), _P = new T.Vector3(), _S0 = new T.Vector3(), _Mp = new T.Vector3(), _e = new T.Vector3();
 const _qc = new T.Quaternion(), _qp = new T.Quaternion(), _qy = new T.Quaternion(), _qn = new T.Quaternion(), _rc = new T.Vector3();
+const _dU = new T.Vector3(), _dL = new T.Vector3();
 const KN = .5;
 const lerp = (a, b, t) => a + (b - a) * t;
 function newState(R){
@@ -369,6 +382,7 @@ export function posePet(pet, t, dt, s = {}){
   const beg = clamp01(s.beg) * sit, bow = clamp01(s.bow) * up * (1 - wAir), drop = clamp01(s.headDrop) * (1 - wAir), sad = clamp01(s.sad), wag = clamp01(s.wag);
   const free = clamp01(s.free), curl = clamp01(s.curl), pawUp = clamp01(s.pawUp), pawHigh = clamp01(s.pawHigh), pawLeg = s.pawSide ? 1 : 0;
   const scr = clamp01(s.scratch) * sit, tailUp = clamp01(s.tailUp), tailBack = clamp01(s.tailBack);
+  const groom = clamp01(s.groom) * sit, wipe = clamp(s.wipe || 0, 0, 1.2), nib = clamp01(s.nib);
 
   /* --- 足の 場所 --- */
   const dx = s.dx || 0, dz = s.dz || 0, dth = s.dth || 0, cs = Math.cos(dth), sn = Math.sin(dth);
@@ -435,6 +449,20 @@ export function posePet(pet, t, dt, s = {}){
   R.chestG.position.copy(R.bChest.position); R.chestG.quaternion.copy(_qc);
   R.pelvisG.position.copy(R.bPelvis.position); R.pelvisG.quaternion.copy(_qp);
 
+  /* --- 頭・くび（足より 先に：けづくろいの 前足は 口の 場所へ 行く） --- */
+  const head = R.head, sleepDrop = .13 * sleep;
+  // くび：わの まんなかは むねに ついて うごく。かたむきは むねの はんぶん（すわっても マフラーが 口に かからない）。頭は その 上に、水平の まま
+  _qn.setFromAxisAngle(AX, -KN * thC - .04 * crouch + .05 * wAir + .2 * bow + .3 * drop).premultiply(_qy.setFromAxisAngle(AY, .03 * gaitAmt * swing));
+  _rc.copy(Z.RC).sub(S0).applyQuaternion(_qc).add(_S0); _rc.y -= .07 * sleep + .07 * drop; _rc.z += .02 * sleep + .03 * drop;
+  R.neckG.quaternion.copy(_qn); R.neckG.position.copy(_rc).sub(_e.copy(Z.RC).applyQuaternion(_qn));
+  _e.copy(Z.HEAD_RC).applyQuaternion(_qn).add(_rc);
+  const chewT = clamp01(s.chew), chewPh = Math.sin(tt * 19);
+  head.position.set(_e.x * .5, _e.y - (sleepDrop - .07 * sleep) + .004 * breath - .15 * drop + .008 * chewT * chewPh, _e.z + .03 * sleep + .07 * drop);
+  if (s.headOff){ head.position.x += s.headOff[0]; head.position.y += s.headOff[1]; head.position.z += s.headOff[2]; }
+  head.rotation.set((s.pitch || 0) + .028 * gaitAmt * Math.sin(ph2 * 2 + .6) + .1 * sleep + .05 * crouch - .06 * wAir + .62 * drop + .1 * sad + .03 * chewT * chewPh + (gaitAmt > .1 ? 0 : .012 * Math.sin(tt * 1.65)),
+    s.yaw || 0, (s.roll || 0) + (gaitAmt > .1 || sleep > .1 ? 0 : .03 * Math.sin(tt * 1.34)));
+  if (groom > 0){ head.position.y -= Z.groomDip * groom; head.rotation.x += Z.groomNod * groom; }   // けづくろい：頭を 下げて 足を むかえる
+
   /* --- 足の ほね（IK） --- */
   R.legRig.forEach((rig, i) => {
     const g = st.legs[i], Lg = rig.L, front = !Lg.hind;
@@ -483,43 +511,46 @@ export function posePet(pet, t, dt, s = {}){
       _e.set(_J.x + Lg.s * lerp(.07, .2, pawHigh) * kl, _J.y + lerp(-.02, .25, pawHigh) * kl, _J.z + lerp(.33, .14, pawHigh) * kl);
       _A.lerp(_e, pawUp); pitch = lerp(pitch, lerp(.15, -1.1, pawHigh), pawUp); _P.lerp(_e.set(Lg.s * .5, -.8, .3), pawUp);
     }
-    _e.copy(_A); ik2(_J, _A, Lg.a * big, Lg.b * big, _P, _M); g.err = _e.distanceTo(_A);   // とどかなかった ぶん（ためし用）
-    rig.upper.scale.setScalar(big); rig.lower.scale.setScalar(big); rig.paw.scale.setScalar(big);
-    rig.upper.quaternion.setFromUnitVectors(rig.dirU, _e.subVectors(_M, _J).normalize()); rig.upper.position.copy(_J).sub(_e.copy(rig.j0).multiplyScalar(big).applyQuaternion(rig.upper.quaternion));
+    let len = 1, dU = rig.dirU, dL = rig.dirL, kU = 1, kL = 1;
+    if (front && i === 0 && groom > 0){
+      // けづくろい（ねこ）：左の 前足を 口もとへ 上げる（足先は 上むき＝足の こうを なめる。2D の 絵の pvx-pawup と 同じ ところ）。nib＝なめる たびに 小さく 上下、
+      // wipe＝その 足で ほおから 目の よこへ なで上げる。頭の 大きい 体なので、とどかない ぶんは その あいだだけ 足を 長く する（太さは そのまま。2D の 絵も 長い 前足を べつに 描いて いる）
+      const HR = Z.HR, mo = R.mouthAt, w = Math.min(1, wipe), hx = lerp(.03, .11, w) + .02 * Math.max(0, wipe - 1), hy = lerp(mo[1] - .035, -.01, w) + .05 * Math.max(0, wipe - 1);
+      const zs = HR[2] * Math.sqrt(Math.max(.05, 1 - (hx / HR[0]) ** 2 - (hy / HR[1]) ** 2));
+      _e.set(hx, hy + .02 * nib, lerp(mo[2] + .03, zs + .045, w) + .03 * Math.sin(Math.PI * w)).applyQuaternion(head.quaternion).add(head.position);
+      _A.lerp(_e, groom); pitch = lerp(pitch, -1.4 + head.rotation.x, groom); _P.lerp(_e.set(.7, -.6, .25), groom);
+      len = clamp(_J.distanceTo(_A) / ((Lg.a + Lg.b) * .94), 1, 2.2);
+      if (len > 1){
+        dU = _dU.set(rig.dirU.x, rig.dirU.y * len, rig.dirU.z); kU = dU.length(); dU.multiplyScalar(1 / kU);
+        dL = _dL.set(rig.dirL.x, rig.dirL.y * len, rig.dirL.z); kL = dL.length(); dL.multiplyScalar(1 / kL);
+      }
+    }
+    _e.copy(_A); ik2(_J, _A, Lg.a * big * kU, Lg.b * big * kL, _P, _M); g.err = _e.distanceTo(_A);   // とどかなかった ぶん（ためし用）
+    rig.upper.scale.set(big, big * len, big); rig.lower.scale.set(big, big * len, big); rig.paw.scale.setScalar(big);
+    rig.upper.quaternion.setFromUnitVectors(dU, _e.subVectors(_M, _J).normalize()); _e.copy(rig.j0).multiplyScalar(big); _e.y *= len; rig.upper.position.copy(_J).sub(_e.applyQuaternion(rig.upper.quaternion));
     if (!front){
       // ふとももの ふくらみ：すわると 大きく まるく なって よこへ はり出す（2D の 正面の 絵の、からだの りょうわきの まるみ）
       const hb = R.hnBones[i - 2], hs = 1 + .36 * sit; hb.quaternion.copy(_qp).slerp(rig.upper.quaternion, .35); hb.scale.setScalar(hs);
       hb.position.copy(_J).sub(_e.copy(rig.j0).multiplyScalar(hs).applyQuaternion(hb.quaternion)); hb.position.x += Lg.s * .07 * Z.kx * sit;
     }
-    rig.lower.quaternion.setFromUnitVectors(rig.dirL, _e.subVectors(_A, _M).normalize()); rig.lower.position.copy(_M).sub(_e.copy(rig.j1).multiplyScalar(big).applyQuaternion(rig.lower.quaternion));
+    rig.lower.quaternion.setFromUnitVectors(dL, _e.subVectors(_A, _M).normalize()); _e.copy(rig.j1).multiplyScalar(big); _e.y *= len; rig.lower.position.copy(_M).sub(_e.applyQuaternion(rig.lower.quaternion));
     rig.paw.quaternion.setFromAxisAngle(AX, pitch); if (!front && sit > 0) rig.paw.quaternion.premultiply(_qy.setFromAxisAngle(AY, Lg.s * .32 * sit));
     rig.paw.position.copy(_A).sub(_e.copy(rig.j2).multiplyScalar(big).applyQuaternion(rig.paw.quaternion));
     R.pawG[i].position.copy(rig.paw.position); R.pawG[i].quaternion.copy(rig.paw.quaternion); R.pawG[i].scale.setScalar(big);
   });
 
-  /* --- 頭・くび・しっぽ・耳・マフラーの はし --- */
+  /* --- しっぽ・耳・マフラーの はし --- */
   // はずみ（からだの 上下の うごきに おくれて ついてくる もの：耳・マフラーの はし・しっぽ）
   const byNow = by - st.dropF, acc = dt > 0 ? clamp((byNow - st.lastBy) / dt, -3, 3) : 0; st.lastBy = byNow;
   spring(st, 'bounce', 'bounceV', calm ? 0 : -acc * .05, 16, .32, dt);
-  const head = R.head, sleepDrop = .13 * sleep;
-  // くび：わの まんなかは むねに ついて うごく。かたむきは むねの はんぶん（すわっても マフラーが 口に かからない）。頭は その 上に、水平の まま
-  _qn.setFromAxisAngle(AX, -KN * thC - .04 * crouch + .05 * wAir + .2 * bow + .3 * drop).premultiply(_qy.setFromAxisAngle(AY, .03 * gaitAmt * swing));
-  _rc.copy(Z.RC).sub(S0).applyQuaternion(_qc).add(_S0); _rc.y -= .07 * sleep + .07 * drop; _rc.z += .02 * sleep + .03 * drop;
-  R.neckG.quaternion.copy(_qn); R.neckG.position.copy(_rc).sub(_e.copy(Z.RC).applyQuaternion(_qn));
-  _e.copy(Z.HEAD_RC).applyQuaternion(_qn).add(_rc);
-  const chewT = clamp01(s.chew), chewPh = Math.sin(tt * 19);
-  head.position.set(_e.x * .5, _e.y - (sleepDrop - .07 * sleep) + .004 * breath - .15 * drop + .008 * chewT * chewPh, _e.z + .03 * sleep + .07 * drop);
-  if (s.headOff){ head.position.x += s.headOff[0]; head.position.y += s.headOff[1]; head.position.z += s.headOff[2]; }
-  head.rotation.set((s.pitch || 0) + .028 * gaitAmt * Math.sin(ph2 * 2 + .6) + .1 * sleep + .05 * crouch - .06 * wAir + .62 * drop + .1 * sad + .03 * chewT * chewPh + (gaitAmt > .1 ? 0 : .012 * Math.sin(tt * 1.65)),
-    s.yaw || 0, (s.roll || 0) + (gaitAmt > .1 || sleep > .1 ? 0 : .03 * Math.sin(tt * 1.34)));
   // しっぽ：こしが たおれても 立てたまま。すわると 左へ たおして 前から 見える ように。うれしい とき・あるく ときは はやく ふる
   const TL = R.tail, fast = happy > .3 || wag > .3, sway = clamp01(s.tailSway), wagHz = (fast ? 7.4 : gaitAmt > .5 ? 6 : 3.4) * TL.hz;
-  st.wagT += dt * wagHz * (calm ? 0 : 1);
-  const wave = Math.sin(st.wagT) * (fast ? 1 : .55) * (1 - .9 * sleep) * (1 - .7 * sad);
-  // しっぽの 形ごとの うごき（pet/tail3d.js）。sway＝ねこが ゆったり 大きく ふる
+  st.wagT += dt * (sway > 0 ? lerp(wagHz, Math.max(wagHz, 2.6), sway) : wagHz) * (calm ? 0 : 1);   // sway：2.4秒で ひとふり
+  // しっぽの 形ごとの うごき（pet/tail3d.js）。sway＝ねこが ゆったり 大きく ふる（ねて いても ふる）
   const quiet = (1 - .9 * sleep) * (1 - .7 * sad);
-  poseTail(TL, { thP, sit, lie, wAir, bounce: st.bounce, sad, bow, tailUp, tailBack, roll: clamp01(s.roll), wave, calm, tt, phase: st.wagT,
-    amp: Math.max(TL.amp * (fast ? 1 : .55), .5 * sway) * quiet * (1 - tailUp) });
+  const wave = sway > 0 ? Math.sin(st.wagT) * Math.max((fast ? 1 : .55) * quiet, sway) : Math.sin(st.wagT) * (fast ? 1 : .55) * (1 - .9 * sleep) * (1 - .7 * sad);
+  poseTail(TL, { thP, sit, lie, wAir, bounce: st.bounce, sad, bow, tailUp, tailBack, roll: clamp01(s.rolled), wave, calm, tt, phase: st.wagT,
+    amp: Math.max(TL.amp * (fast ? 1 : .55) * quiet, .5 * sway) * (1 - tailUp) });
   // 耳：はずみ と 耳ぴく
   R.ears.forEach((e, i) => {
     const sg = i ? 1 : -1, tw = s.ear ? Math.sin(s.ear * Math.PI * 5) * .24 * (1 - s.ear) : 0;
@@ -553,6 +584,9 @@ export function posePet(pet, t, dt, s = {}){
     if (lick > 0 && lick < 1){
       const e = Math.pow(Math.sin(Math.PI * lick), .6), sw = Math.sin((lick - .5) * Math.PI * 1.15);
       tg.position.set(T0.x + .055 * sw * e * lk, T0.y + .042 * e * lk, T0.z + .03 * e * lk); tg.rotation.set(.45 - .85 * e, 0, -.7 * sw * e);
+    } else if (groom > 0 && s.tongue){
+      // けづくろい：前足を なめる（足の ほうへ 出して、足と いっしょに 上下）
+      tg.position.set(T0.x + .012, T0.y - .006 - .016 * (1 - nib), T0.z + .014); tg.rotation.set(.8, 0, 0);
     } else { tg.position.copy(T0); tg.rotation.set(.45, 0, 0); }
   }
 }

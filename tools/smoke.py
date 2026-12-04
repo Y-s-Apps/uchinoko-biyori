@@ -1270,6 +1270,36 @@ R3D_QUALITY_JS = r"""() => { const a = Room3D.api, gl = a._.renderer.getContext(
   const q = R3D_QUALITY[Room3D.q]; a.setQuality(q[0], q[1]); return { n, w0, w }; }"""
 
 
+# 子を かえて（しば・ねこ・みじかい 足の ねこ・みじかい 足の 犬）、3D の うちのこが その 子の 形で 作りなおされるかを 見る（同じ 処理の 中で。2026-12-04 だんかい 3）。
+# 1つの けっか：3D の まま・スイッチを 出せる・作りなおした・ねこ・みじかい 足・くびの 毛・canvas の 数・色の ある 点の 数。ねこは「けづくろい」も：すわらせて
+# 0.8秒 すすめ、うごきの 大きさ（P.groom）と 左の 前足が 上がった 高さ（右の 前足は ゆかの まま）。さいごに もとの 子へ
+R3D_BREEDS_JS = r"""() => {
+  const A = Room3D.api._, P = A.P, gl = A.renderer.getContext(), px = new Uint8Array(4), keep = JSON.stringify(S.pet), out = { list: [] };
+  const drawn = () => { Room3D.step(0, performance.now()); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let n = 0;
+    for (const [fx, fy] of [[.5, .5], [.2, .35], [.8, .35], [.5, .25], [.3, .7]]){ gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[3] > 0) n++; } return n; };
+  const pawY = i => { P.m.updateMatrixWorld(true); return P.m.userData.rig3.legRig[i].paw.getWorldPosition(A.scene.position.clone()).y; };
+  const run = (n, t0) => { for (let k = 0; k < n; k++) Room3D.step(1 / 30, t0 + k * 1000 / 30); };
+  for (const [sp, id] of [['dog', 'shiba'], ['cat', 'american_sh'], ['cat', 'munchkin'], ['dog', 'dachshund']]){
+    const m0 = P.m;
+    S.pet.species = sp; S.pet.breedId = id; S.pet.look = normalizeLook({ species: sp, breedId: id }); Pet.mount();
+    const Z = P.m.userData.rig3.Z, row = { id, on: Room3D.on, ok: Room3D.ok, rebuilt: P.m !== m0, cat: !!Z.cat, short: !!Z.short, ruff: Z.ruff, cv: document.querySelectorAll('.r3d-canvas').length, px: drawn() };
+    if (sp === 'cat'){
+      const pose = Pet.pose, t0 = performance.now();
+      Pet.pose = 'sit'; run(36, t0);
+      const y0 = pawY(0), r0 = pawY(1);
+      Pet.gest = 'groom'; run(24, t0 + 1500);
+      row.groom = +P.groom.toFixed(2); row.paw = +(pawY(0) - y0).toFixed(2); row.pawR = +(pawY(1) - r0).toFixed(2);
+      Pet.gest = null; run(24, t0 + 3000);
+      row.down = +(pawY(0) - y0).toFixed(2); Pet.pose = pose; run(12, t0 + 4500);
+    }
+    out.list.push(row);
+  }
+  const m9 = P.m;
+  Object.assign(S.pet, JSON.parse(keep)); Pet.mount();
+  const Z = P.m.userData.rig3.Z;
+  out.back = { on: Room3D.on, rebuilt: P.m !== m9, cat: !!Z.cat, short: !!Z.short, ruff: Z.ruff, px: drawn(), same: JSON.stringify(S.pet) === keep };
+  return out;
+}"""
 # きせかえを つけかえて、3D の うちのこの 中の きせかえの 入れもの（wear-head・wear-face・wear-neck）と 耳を 見る（同じ 処理の 中で）
 R3D_WEAR_JS = """() => {
   const P = Room3D.api._.P, was = JSON.stringify(S.pet.wear);
@@ -1293,7 +1323,8 @@ async def room3d_checks(browser, port, args, errors, shots):
     """3D の おへや（2026-12-03 だんかい 1。LINE版。docs/ROOM3D_DESIGN.md）：右上の メニュー（プロフィール）の スイッチ「3D の おへや」（2026-12-04。その 前は
     おへやの「3D」ボタン）→ シートが とじて 3D に なる（CSP の 違反 0・絵が 出る・うちのこの わくが 3D の うちのこに
     かさなる）→ 季節の かざり 14こが 立体で 出る（2026-12-04 だんかい 2）→ 3D の まま おせわ（ごはん）→ 虫めがね・回転ボタン・指で なぞる・なでる → ランを ひらくと 手ばなして、とじたら もどる → 2D に もどす →
-    ひらきなおすと えらんだ 見え方 → こわれた ファイル・WebGL なし・3D の 絵が ない 子。べつの コンテキストで（3D は SwiftShader）"""
+    ひらきなおすと えらんだ 見え方 → こわれた ファイル・WebGL なし。子が かわっても 3D の まま その 子の 形に 作りなおす（2026-12-04 だんかい 3：41種・ねこ）。
+    べつの コンテキストで（3D は SwiftShader）"""
     sub = room3d_sub()
     if sub is None:
         print('3D の おへや：この ビルドには ない（ROOM3D_LINE=0）')
@@ -1498,16 +1529,24 @@ async def room3d_checks(browser, port, args, errors, shots):
                 and sp and abs(sp[0] - moved['at'][0]) < .05 and abs(sp[1] - moved['at'][1]) < .05):
             bad.append(f'家具を うごかす あいだ {furn} {hid} {e1} → {e2}')
         await shot(page, 'room3d_furn')
-    # 7. 3D の 絵が ない 子に なったら 2D に もどして スイッチを 出さない（えらんだ 見え方は そのまま）・ポメラニアンに もどすと 3D
-    await page.evaluate("() => { window.__look = S.pet.look; S.pet.look = normalizeLook({ species: 'dog', breedId: 'shiba' }); Pet.mount(); }")
-    await page.wait_for_timeout(300)
+    # 7. 子が かわっても 3D の まま（2026-12-04 だんかい 3：どの 子にも 3D の 絵が ある。その 前は ポメラニアン だけで、ほかの 子に なると 2D に もどして いた）：
+    #    しば・ねこ（アメリカンショートヘア）・みじかい 足の ねこ（マンチカン）・みじかい 足の 犬（ダックスフンド）に かえる たびに、3D の うちのこを その 子の 形で
+    #    作りなおす・スイッチは 出た まま・canvas は 1つ・絵が 出る。ねこは ねこだけの しぐさ「けづくろい」で 左の 前足が 口もとへ 上がる（右は ゆかの まま）。
+    #    もとの 子（ポメラニアン）に もどすと もとの 形・うちのこの わくは 3D の うちのこに かさなった まま
+    await page.evaluate('() => clearTimeout(idleT)')
+    await poll(page, "() => !Pet.busy && !Act.waiting() && !Room3D.api.pet().moving", 15000)
+    kd = await page.evaluate(R3D_BREEDS_JS)
+    await page.wait_for_timeout(400)
     await menu(page)
     n1 = await state(page)
     await page.keyboard.press('Escape'); await page.wait_for_timeout(300)
-    await page.evaluate("() => { S.pet.look = window.__look; Pet.mount(); }")
-    back = await poll(page, '() => Room3D.on', 60000)
-    if not (not n1['on'] and not n1['ok'] and n1['open'] and n1['sw'] is None and n1['cv'] == 0 and not n1['cls'] and n1['art'] != 'none' and n1['pref'] == '1' and back):
-        bad.append(f'3D の 絵が ない 子 {n1} もどる {back}')
+    want = {'shiba': (False, False, 'none'), 'american_sh': (True, False, 'none'), 'munchkin': (True, True, 'none'), 'dachshund': (False, True, 'mid')}
+    kinds_ok = len(kd['list']) == 4 and all(r['on'] and r['ok'] and r['rebuilt'] and r['cv'] == 1 and r['px'] >= 4 and (r['cat'], r['short'], r['ruff']) == want[r['id']]
+                                          and (not r['cat'] or (r['groom'] > .8 and r['paw'] > .2 and abs(r['pawR']) < .03 and abs(r['down']) < .03)) for r in kd['list'])
+    bk = kd['back']
+    if not (kinds_ok and bk['on'] and bk['rebuilt'] and not bk['cat'] and not bk['short'] and bk['ruff'] == 'big' and bk['px'] >= 4 and bk['same']
+            and n1['on'] and n1['ok'] and n1['open'] and (n1['sw'] or {}).get('checked') == 'true' and n1['cv'] == 1 and n1['cls'] and n1['art'] == 'none' and n1['pref'] == '1' and near(n1)):
+        bad.append(f'子が かわる {kd} {n1}')
     # 8. 2D に もどす（メニューの スイッチは 入って いる。「よるの おしらせ」の スイッチが ある 人には その すぐ 下＝ここでは ある ことに して ならびを 見る）：
     #    おすと シートが とじて、canvas は 片づき、2D の 絵と カメラが もどる・えらんだ 見え方は 2D
     await page.evaluate("() => { window.__ln = [LineSync.state, LineServer.member, LineSync.created, LineServer.notify]; LineSync.state = 'on'; LineServer.member = { id:'x' }; LineSync.created = 1; LineServer.notify = { on:false, ready:true, hour:21 }; }")
@@ -1591,7 +1630,7 @@ async def room3d_checks(browser, port, args, errors, shots):
         bad.append(f'WebGL なし {n0}（ボタンが 出た：{seen0}）→ つかえる ように なった {again_gl} {n1b}')
     await p4.close()
     print('3D の おへや（/%s）：' % sub, {'スイッチ': [sw.get('box'), sw.get('after'), sw2.get('after')], 'ひとこと': [bool(tipped), (h['tip'] or {}).get('tail'), h['menu']], 'とじる': [closed, closed2], '絵': px, 'きめを さげても': qd, '季節の かざり（立体）': [len(sd['got']) - len(off), sd['all']], 'わくと うちのこ': [b['pet'][:2], b['mid']], 'ごはん': f, '回転': [c['view']['q'], t1['view']['q']],
-          '指': round(daz, 2), 'なでる': [box['pets'], pets], 'きせかえ': [sorted(wr['on']), wr['same'], wr['strawEars'], sorted(wr['off'])], '家具': furn, '子が かわる': [not n1['ok'], back], '2D に': e['pref'], 'ひらきなおす': auto, 'こわれた': [k1['toasts'], k2['pref'], (k2['sw'] or {}).get('small'), fixed], 'WebGL が つかえなく なった': [not w['ok'], w['toasts'], w['glKey']], 'WebGL なし': [not n0['ok'], seen0, again_gl],
+          '指': round(daz, 2), 'なでる': [box['pets'], pets], 'きせかえ': [sorted(wr['on']), wr['same'], wr['strawEars'], sorted(wr['off'])], '家具': furn, '子が かわる': [[(r['id'], r['rebuilt'], r['px'], r.get('groom'), r.get('paw')) for r in kd['list']], bk['ruff']], '2D に': e['pref'], 'ひらきなおす': auto, 'こわれた': [k1['toasts'], k2['pref'], (k2['sw'] or {}).get('small'), fixed], 'WebGL が つかえなく なった': [not w['ok'], w['toasts'], w['glKey']], 'WebGL なし': [not n0['ok'], seen0, again_gl],
           '下見': [a['glN'], a['glEarly'], a['glKey']]})
     if bad:
         errors.append('3D の おへやが ちがいます：' + ' / '.join(bad))

@@ -8,7 +8,7 @@
  * この ファイルは その ようす（うちのこの マス・体勢・表情・しぐさ・もようがえ・時刻…）を こまごとに 3D へ わたす だけ。セーブ・ルール・サーバーには さわらない。
  * - 切りかえ：右上の メニュー（プロフィールの シート）の スイッチ「3D の おへや」（#m3d。ここで 足す。「よるの おしらせ」の スイッチの すぐ 下＝2026-12-04 オーナーから。
  *   はじめは おへやの 右下に「3D」ボタンを 置いて いた）。おすと シートを とじて おへやを 見せる。えらんだ 見え方は 端末に おぼえる（R3D_KEY。うちのこ日和の キー・
- *   消す 処理は 書かない）。はじめは 2D。3D に できるのは WebGL 2 が あって、3D の 絵が ある 子（だんかい 1：ポメラニアン）だけ＝ほかは スイッチを 出さない。
+ *   消す 処理は 書かない）。はじめは 2D。3D に できるのは WebGL 2 が ある 端末だけ＝ない ときは スイッチを 出さない（3D の 絵は だんかい 3 から どの 子にも ある）。
  * - 3D の あいだ：2D の 絵（かべ・ゆか・家具・うちのこの 絵・よるの くらさ）は かくし（room3d.css の .stage.r3d）、#world は「うちのこに はりついた 見えない 板」に する
  *   ＝こまごとに、うちのこの わく（#pet。2マス ぶんの ましかく）の まんなかを 3D の うちのこの まんなかへ 合わせる。だから なでる・タップ（#pet）・ふきだし・ハート・
  *   おやつ（stageXY・fx）は 2D の コードの まま うごく。
@@ -74,8 +74,8 @@ const Room3D = {
       if (this.ok && !this.on && this.tip.hidden){ clearTimeout(this.hintT); this.hintT = setTimeout(() => this.hint(), 1600); }
     }, R3D_PROBE_MS);
   },
-  /* 3D の 絵が ある 子か（だんかい 1：ポメラニアン。くわしくは 読みこんだ あとに UchinokoRoom3D.supports） */
-  fits(){ const L = S && S.pet && S.pet.look; return !!L && L.species !== 'cat' && L.breedId === 'pomeranian'; },
+  /* 3D の 絵が ある 子か（だんかい 3 から：どの 子でも＝41種・写真から 作った 子・ねこ。だんかい 1・2 は ポメラニアン だけ。くわしくは 読みこんだ あとに UchinokoRoom3D.supports） */
+  fits(){ const L = S && S.pet && S.pet.look; return !!L && typeof L === 'object'; },
   /* 3D に できるか：true・false・null（WebGL 2 を まだ ためして いない） */
   able(){ return typeof ROOM3D_SRC === 'string' && !!ROOM3D_SRC && this.fits() ? this.hasGL() : false; },
   can(){ return this.able() === true; },

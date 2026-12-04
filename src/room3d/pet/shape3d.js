@@ -206,6 +206,7 @@ export function makeShape(L){
     bowDrop: Math.min(.17, BC[1] - BR[1] - .04 + 1e-9),                    // あそぼ・のび：前を 下げる 高さ（むねが ゆかに つかない）
     scrBig: short ? .7 : .5,                                               // かく：その あいだ 足を 大きく する わりあい
     scrAt: [RING.a + .175, RING.c[1] - .13, RING.c[2] - .16],         // かく：うしろ足の 先が 行く ところ（くびの よこ・えりの 毛の 外がわ）
+    groomNod: short ? .55 : .3, groomDip: short ? .08 : .03,                // けづくろい：頭を 下げる 角と 高さ（みじかい 足の 子は 深く おじぎ する＝前足が とどく）
     RC: new T.Vector3(...RING.c), HEAD_RC: new T.Vector3(HEAD[0] - RING.c[0], HEAD[1] - RING.c[1], HEAD[2] - RING.c[2]),
   };
   return Z;

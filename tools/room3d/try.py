@@ -12,6 +12,8 @@
      （その 見た目の CSS〈.nrow・.nsw〉は src/line_head.html から 写す）
   3. 上に「おへやの ひろさ」の ボタン（5×5〜8×8）：その 広さに なる Lv の なかよしに 入れかえる（ためし版だけ）
   4. きせかえは Lv・イベントに かかわらず ぜんぶ えらべる（ためし版だけ。3D の きせかえを ぜんぶ 見て もらう ため。2026-12-04 だんかい 2）
+  5. 上に「しゅるい」の えらぶ ところ（41種。犬 22・ねこ 19）：見本の 子を その 種類の 見本の 色に かえる（ためし版だけ。きせかえ・なかよしは そのまま。
+     2026-12-04 だんかい 3＝41種の 3D を 見て もらう ため）。色や もようを かえたい ときは アプリの「みための へんこう」が そのまま つかえる
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
 """
 import base64, hashlib, json, os, re, shutil
@@ -42,6 +44,8 @@ AFTER = '''<style>
 .trybar b{margin-right:auto}
 .trybar button{min-width:44px;min-height:36px;padding:0 8px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;cursor:pointer}
 .trybar button[aria-pressed="true"]{background:var(--mint);color:var(--on-mint)}
+.trybar label{display:flex;align-items:center;gap:6px;flex:1 0 100%}
+.trybar select{flex:1;min-width:0;min-height:40px;padding:0 8px;border:0;border-radius:12px;background:var(--ground);color:var(--ink);font:inherit;font-size:16px}
 </style>
 <script>(function(){
   /* ためし版だけ：ラン・ぼうけんは 入れていないので タイルを 出さない */
@@ -57,7 +61,19 @@ AFTER = '''<style>
   bar.addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b || !S) return;
     var want = +b.dataset.lv, lv = 1, acc = 0; while (lv < want){ acc += 20 + (lv - 1) * 5; lv++; }
     S.stats.love = acc; renderStats(); Persist.saveLocal(); mark(); });
-  setInterval(mark, 1000); mark();
+  /* ためし版だけ：しゅるいを えらぶ（41種。その 種類の 見本の 色に なる。きせかえ・なかよしは そのまま）。アプリの「みための へんこう」と 同じ 道（S.pet を 入れかえて Game.start） */
+  var lab = document.createElement('label'), sel = document.createElement('select');
+  lab.appendChild(document.createTextNode('しゅるい')); sel.setAttribute('aria-label', 'しゅるい');
+  [['dog', '犬'], ['cat', 'ねこ']].forEach(function(g){ var og = document.createElement('optgroup'); og.label = g[1];
+    BREEDS.forEach(function(b){ if (b.sp !== g[0]) return; var o = document.createElement('option'); o.value = b.id; o.textContent = b.ja; og.appendChild(o); });
+    sel.appendChild(og); });
+  lab.appendChild(sel); bar.appendChild(lab);
+  sel.addEventListener('change', function(){ var b = BREED_BY_ID[sel.value]; if (!b || !S) return;
+    var look = normalizeLook({ species:b.sp, breedId:b.id });
+    S.pet = { name:S.pet.name, species:look.species, breedId:look.breedId, look:look, photo:null, colorName:'', wear:wearFrom(S.pet) };
+    Persist.saveLocal(); Game.start('どうかな？'); mark(); });
+  var mark0 = mark; mark = function(){ mark0(); if (S && document.activeElement !== sel && sel.value !== S.pet.breedId) sel.value = S.pet.breedId; };
+  setInterval(function(){ mark(); }, 1000); mark();
 })();</script>
 '''
 

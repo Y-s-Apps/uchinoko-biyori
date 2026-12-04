@@ -7,8 +7,8 @@ import { PET_H } from './camera.js';
 import { TOD } from './room.js';
 import { clamp, clamp01, lerp, angDiff, ease, smooth } from './util.js';
 
-/* 作りなおした 3D が ある 子か（だんかい 1：ポメラニアン だけ） */
-export const supports = pet => !!pet && pet.breedId === 'pomeranian';
+/* 3D の 絵が ある 子か（だんかい 3 から：どの 見た目でも＝41種と 写真から 作った 子。みための 形は pet/shape3d.js が 耳・毛・口もと・しっぽ・足・もようから 作る） */
+export const supports = pet => !!pet && typeof pet === 'object';
 
 const BACK = { bsit:1, bup:1, bdown:1 }, FRONT = { sit:1, down:1, sleep:1, side:1, beg:1, cheer:1, lean:1 };
 const MOUTH0 = [0, -.14, .42];   // 口の 場所（頭の 入れものの 中。みじかい 口もとの 犬）
@@ -24,7 +24,7 @@ export function makeDirector(scene, room, cam){
   const P = { g:new T.Scene(), m:null, S:1, u:2.5, v:2.5, yaw:0, want:0, move:null, pose:null, sit:1, lie:0, sleep:0, beg:0, bow:0, drop:0, sad:0,
     jump:-1, jumpDur:.62, jumpH:1, land:0, spin:0, spinning:false, lookAt:0, pitch:0, roll:0, ear:0, earAt:5, bedY:0, mv:[0, 0, 0], tilt:-1, lean:0, leanTo:0, req:null, air:0,
     gest:null, gestT:0, trick:null, trickT:0, eatT:0, ball:null, shake:0, faceCam:0, first:true, tint:null, wasBusy:false, wasHappy:false,
-    rollA:0, free:0, curl:0, pawUp:0, pawHigh:0, scr:0, tailUp:0, tailBack:0, side:0, ro:{ x:0, y:0, head:[0, 0, 0] } };
+    rollA:0, free:0, curl:0, pawUp:0, pawHigh:0, scr:0, tailUp:0, tailBack:0, side:0, groom:0, wipe:0, ro:{ x:0, y:0, head:[0, 0, 0] } };
   scene.add(P.g);
   const v3 = new T.Vector3(), v3b = new T.Vector3();
 
@@ -214,6 +214,7 @@ export function makeDirector(scene, room, cam){
     let chew = inp.expr === 'eat' ? 1 : 0, sadT = inp.expr === 'sad' ? 1 : 0, mouth = 0, eyes = null, pant = 0, rollAdd = 0, yawAdd = 0, sleepT = 0, look = true;
     // からだを ころがす 角（rollT＝そこへ なめらかに・rollNow＝その 角に すぐ）・足を ゆかから はなす・前あしを 上げる・かく・しっぽ・よこへ ずれる・ゆれる・はねる・べろ
     let rollT = 0, rollNow = null, freeT = 0, curlT = 0, pawUpT = 0, pawHighT = 0, scrT = 0, tailUpT = 0, tailBackT = 0, sideT = 0, sway = 0, hop = 0, lick = 0, tongue = 0, pitchAdd = 0;
+    let groomT = 0, wipeT = 0, nib = 0, tailSway = 0;   // ねこの けづくろい（前足を 口へ・顔を なでる・なめる ゆれ）・しっぽを ゆったり ふる
     switch (pose){
       case 'sit': case 'lean': sitT = 1; break;                         // lean（前のめり）・cheer（ばんざい）は パズルの ページ（2D）だけの 体勢＝おへやでは 出ない
       case 'down': lieT = 1; break;
@@ -243,6 +244,17 @@ export function makeDirector(scene, room, cam){
     else if (g === 'stretch'){ const e = env(1.9); bowT = e > .25 ? 1 : 0; eyes = e > .45 ? 'closed' : null; }
     else if (g === 'sniff'){ dropT = env(1.6) > .2 ? .9 : 0; yawAdd = .1 * Math.sin(gt * 8); look = false; }
     else if (g === 'lookup'){ pitchT = -.45 * env(1.3); look = false; }
+    else if (g === 'groom'){
+      // けづくろい（ねこ。2D の gGroomPaw・gGroomLick・gGroomHead と 同じ ながれ・2.4秒）：左の 前足を 口へ（〜12%）→ 3回 なめる（17〜47%。足と べろが いっしょに 上下）→
+      // その 足で 顔を 2回 なで上げる（56%・76%）→ 足を おろす（88%〜）。目は とじて、頭は 足の ほうへ 少し かしげる
+      const p = gt / 2.4, sg = (a, b) => smooth(clamp01((p - a) / (b - a)));
+      groomT = sg(0, .12) * (1 - sg(.88, 1));
+      if (p > .17 && p < .47){ nib = .5 - .5 * Math.cos((p - .17) / .1 * Math.PI * 2); tongue = 1; }
+      wipeT = p < .5 ? 0 : p < .56 ? sg(.5, .56) : p < .66 ? 1 - .85 * sg(.56, .66) : p < .76 ? .15 + .93 * sg(.66, .76) : 1.08 * (1 - sg(.76, .88));
+      rollAdd = -(.09 * sg(0, .12) * (1 - sg(.5, .6)) + .16 * sg(.5, .6) * (1 - sg(.8, 1)));
+      eyes = P.groom > .3 ? 'closed' : null; look = false;
+    }
+    else if (g === 'sway'){ tailSway = env(2.4); }   // しっぽ ゆらり（ねこ）：ゆったり 大きく ひとふり（ねて いても）
     if (g !== 'shake') P.shake = 0;
     // げい（2D の うごき〈head.html の tr-*〉と 同じ 長さ・同じ ながれ。tt＝はじまってからの 秒）
     const tk = P.trick, tt = P.trickT;
@@ -302,7 +314,9 @@ export function makeDirector(scene, room, cam){
       }
       P.free = lerp(P.free, freeT, k7); P.curl = lerp(P.curl, curlT, k7); P.pawUp = lerp(P.pawUp, pawUpT, k12); P.pawHigh = lerp(P.pawHigh, pawHighT, k12);
       P.scr = lerp(P.scr, scrT, k12); P.tailUp = lerp(P.tailUp, tailUpT, k7); P.tailBack = lerp(P.tailBack, tailBackT, k7); P.side = lerp(P.side, sideT, k12);
-      if (Math.abs(P.rollA + P.free + P.curl + P.pawUp + P.pawHigh + P.scr + P.tailUp + P.tailBack + P.side - was2) > 2e-4 || scrT || sway || hop || lick > 0 && lick < 1) active = true;
+      const was3 = P.groom + P.wipe; P.groom = lerp(P.groom, groomT, k12); P.wipe = lerp(P.wipe, wipeT, calm ? 1 : ease(dt, 20));
+      if (Math.abs(P.rollA + P.free + P.curl + P.pawUp + P.pawHigh + P.scr + P.tailUp + P.tailBack + P.side - was2) > 2e-4 || scrT || sway || hop || lick > 0 && lick < 1
+        || Math.abs(P.groom + P.wipe - was3) > 2e-4 || groomT || tailSway) active = true;
     }
 
     /* --- ベッドの 上・とぶ --- */
@@ -342,7 +356,8 @@ export function makeDirector(scene, room, cam){
     m.position.set((ro.x + P.side) * S, P.bedY + (ro.y + hop) * S, 0); m.rotation.set(0, 0, P.rollA + sway + shake * .8); m.scale.setScalar(S);
     D3.posePet(m, now, dt, { sit:P.sit, lie:P.lie, sleep:P.sleep, happy, yaw:P.lookAt + yawAdd + .32 * P.lean, pitch:P.pitch, roll:rollAdd + .1 * P.lean, ear:P.ear, calm,
       dx:P.mv[0], dz:P.mv[1], dth:P.mv[2], air:air / S, crouch, land:calm ? 0 : P.land, beg:P.beg, paw:pawT, bow:P.bow, headDrop:P.drop, chew, mouth, eyes, wag, sad:P.sad, pant,
-      free:P.free, curl:P.curl, pawUp:P.pawUp, pawHigh:P.pawHigh, scratch:P.scr, tailUp:P.tailUp, tailBack:P.tailBack, lick, tongue, headOff:ro.head });
+      free:P.free, curl:P.curl, pawUp:P.pawUp, pawHigh:P.pawHigh, scratch:P.scr, tailUp:P.tailUp, tailBack:P.tailBack, lick, tongue, headOff:ro.head,
+      rolled:Math.abs(Math.sin(P.rollA / 2)), groom:P.groom, wipe:P.wipe, nib, tailSway });
     if (updateBall(dt)) active = true;
     if (happy || wag || chew || pawT && P.beg > .3) active = true;
     P.air = air;   // とんで いる 高さ（うちのこだけを 描く ときの 奥ゆきの はんいに つかう）

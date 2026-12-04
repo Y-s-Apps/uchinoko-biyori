@@ -1,6 +1,7 @@
 /* 3D の きせかえ（src/room3d/pet/wear3d.js と uchinoko3d.js の マフラー）を ぜんぶ 作って 確かめる（docs/ROOM3D_DESIGN.md）。
- *   node tools/room3d/wear_test.mjs [id か kind …] [-v]     （はじめに cd tools/run && npm install）
+ *   node tools/room3d/wear_test.mjs [id か kind …] [-v] [--breeds] [--breed 種類の id,…]     （はじめに cd tools/run && npm install）
  * - きせかえ ぜんぶを 1つずつ つけて だいず（クリームの ポメラニアン）を 作る：作れる・きせかえの 入れもの（wear-head・wear-face・wear-neck）が ある
+ * - --breeds：ほかの 体でも（2026-12-04 だんかい 3。耳 7しゅるい・くびの 毛 3しゅるい・犬ねこ・みじかい 足を ひととおり＝BREEDS10 の 10種）。--breed a,b：えらんだ 種類で（all＝41種）
  * - 位置に NaN が ない・法線の 長さが 1 ちかく・おもてだけ 描く 面が うらがえって いない
  *   （面の むきと 頂点の 法線が ぎゃく＝ふちどりの 線が 面の 上に 出て 黒く 見える。なめらかな 法線は 90° より きつい 折り目を またがない）
  * - 3つ いっしょ（あたま・かお・くび）の 三角形の 数と 描く 回数（重さの めやす）
@@ -22,8 +23,8 @@ const esbuild = await import(pathToFileURL(path.join(mod, 'esbuild', 'lib', 'mai
 /* アプリの データと normalizeLook（ふつうの スクリプトなので vm で） */
 const ctx = vm.createContext({ console });
 const app = ['js_data.js', 'js_data2.js', 'js_data3.js', 'js_pet.js', 'js_wear.js'].map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
-vm.runInContext(app + '\n;globalThis.__app = { WEAR, WEAR_BY_ID, normalizeLook };', ctx);
-const { WEAR, WEAR_BY_ID, normalizeLook } = ctx.__app;
+vm.runInContext(app + '\n;globalThis.__app = { WEAR, WEAR_BY_ID, normalizeLook, BREEDS, BREED_BY_ID };', ctx);
+const { WEAR, WEAR_BY_ID, normalizeLook, BREEDS, BREED_BY_ID } = ctx.__app;
 
 /* うちのこの 3D ＋ three を まとめて 読む（本番の まとめ方と 同じ 道） */
 const built = await esbuild.build({
@@ -34,8 +35,20 @@ const tmp = path.join(os.tmpdir(), 'uchinoko-wear3d-test.mjs');
 fs.writeFileSync(tmp, built.outputFiles[0].text);
 const { D3, W3, T } = await import(pathToFileURL(tmp).href);
 
-const args = process.argv.slice(2), verbose = args.includes('-v'), only = args.filter(a => a !== '-v');
+/* ほかの 体：耳（big・pointy・long・floppy・semi・fold・small）・くびの 毛（なし・中・大）・犬ねこ・みじかい 足が ひととおり 出る 10種 */
+const BREEDS10 = ['chihuahua', 'shiba', 'toy_poodle', 'golden', 'schnauzer', 'corgi', 'scottish', 'persian', 'maine_coon', 'munchkin'];
+const argv = process.argv.slice(2), verbose = argv.includes('-v'), only = [], breedIds = [];
+for (let i = 0; i < argv.length; i++){
+  const x = argv[i];
+  if (x === '-v') continue;
+  if (x === '--breeds') breedIds.push(...BREEDS10);
+  else if (x === '--breed'){ const v = argv[++i] || ''; breedIds.push(...(v === 'all' ? BREEDS.map(b => b.id) : v.split(',').filter(Boolean))); }
+  else if (x.startsWith('--')){ console.error('しらない 指定：' + x); process.exit(2); }
+  else only.push(x);
+}
+{ const bad = breedIds.filter(id => !BREED_BY_ID[id]); if (bad.length){ console.error('しらない 種類：' + bad.join('・')); process.exit(2); } }
 const look = normalizeLook({ species:'dog', breedId:'pomeranian', ear:'small', coat:'fluffy', muzzle:'short', tail:'plume', face:'lower', colors:{ main:'#F3DDB3', face:'#FBF1DD', chest:'#FBF1DD' } });
+const breedLook = id => normalizeLook(Object.assign({ species:BREED_BY_ID[id].sp, breedId:id }, BREED_BY_ID[id].look));
 let fails = 0;
 const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
 const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3(), fn = new T.Vector3();
@@ -47,8 +60,10 @@ if (missing.length) fail('3D の 絵が ない きせかえ：', missing.join('�
 
 const count = pet => { let tris = 0, draws = 0; pet.traverse(o => { if (o.isMesh){ draws++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } }); return { tris, draws }; };
 D3.disposePet3D(D3.makePet3D(look, null));   // 1回目は 準備も 入るので 数えない
+/* きせかえを 1つずつ（look の 子に。quiet＝ほかの 体：だめな ものだけ 出す） */
+function each(look, quiet){
 const tb = Date.now(), base = D3.makePet3D(look, null), base0 = count(base), baseMs = Date.now() - tb; D3.disposePet3D(base);
-console.log(`きせかえ なし：三角形 ${base0.tris}・描く 回数 ${base0.draws}・作る 時間 ${baseMs}ms（きせかえを かえる たびに 作りなおす）`);
+if (!quiet) console.log(`きせかえ なし：三角形 ${base0.tris}・描く 回数 ${base0.draws}・作る 時間 ${baseMs}ms（きせかえを かえる たびに 作りなおす）`);
 
 const seen = new Set();
 let made = 0, worst = { tris:0 };
@@ -90,11 +105,18 @@ for (const w of WEAR){
   if (!found && w.kind !== 'scarf'){ fail(w.id, 'きせかえの 入れものが ない'); bad1 = true; }
   const k = count(pet); if (k.tris > worst.tris) worst = { id:w.id, ...k };
   const key = w.kind + JSON.stringify(Object.keys(w.p || {}));
-  if (verbose || bad1 || only.length){ console.log(`${w.id}（${w.kind}） ${ms}ms 三角形 +${k.tris - base0.tris}`); if (rows.length && (bad1 || only.length || !seen.has(key))) console.log(rows.join('\n')); }
+  if (bad1 || (!quiet && (verbose || only.length))){ console.log(`${w.id}（${w.kind}） ${ms}ms 三角形 +${k.tris - base0.tris}`); if (rows.length && (bad1 || only.length || !seen.has(key))) console.log(rows.join('\n')); }
   seen.add(key);
   D3.disposePet3D(pet);
 }
-console.log(`1つずつ：${made}こ 作った。いちばん 重い：${worst.id}（三角形 ${worst.tris}・描く 回数 ${worst.draws}）`);
+return { made, worst };
+}
+{ const r = each(look, false); console.log(`1つずつ：${r.made}こ 作った。いちばん 重い：${r.worst.id}（三角形 ${r.worst.tris}・描く 回数 ${r.worst.draws}）`); }
+/* ほかの 体でも（--breeds・--breed） */
+for (const id of breedIds){
+  const f0 = fails, t0 = Date.now(), r = each(breedLook(id), true);
+  console.log(`${id}：${r.made}こ ${fails === f0 ? 'ok' : 'FAIL ' + (fails - f0)}（いちばん 重い ${r.worst.id} 三角形 ${r.worst.tris}・${((Date.now() - t0) / 1000).toFixed(1)}秒）`);
+}
 
 /* 3つ いっしょ */
 if (!only.length) for (const combo of [['beanie_stripe', 'glasses_red', 'bell_rainbow'], ['straw', 'shades_heart', 'lei'], ['crown_heart', 'glasses_brown', 'scarf_tri'], ['ev_kabuto', 'shades_black', 'ev_ukiwa']]){
