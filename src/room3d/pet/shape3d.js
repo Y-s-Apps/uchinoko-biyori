@@ -4,7 +4,8 @@
  * 種類ごとの if では なく、look の 値で きめる：
  *   犬・ねこ（からだの 太さ・頭の 大きさ・足の 太さ）／足の 長さ（legs）／毛の 形（coat＝からだの りんかく）／
  *   くびまわりの 毛（ruff：'big'＝小さい 耳で ふわふわ・長い毛〈ポメラニアン・ペルシャ〉、'mid'＝そのほかの ふわふわ・長い毛・巻き毛、'none'＝なめらかな 毛）。
- * ポメラニアン（犬・ふつうの 足・ふわふわ・小さい 耳）の 数は だんかい 2 までの だいずと 同じ（見た目を かえない＝tools/room3d/view.py で くらべる）。
+ * ポメラニアン（犬・ふつうの 足・ふわふわ・小さい 耳）の 数は だんかい 2 まで（r4）と 同じ（見た目を かえない＝tools/room3d/same.py で くらべる）。
+ * ポメラニアンは、みための 値が 見本と ちがう 子も この 形で 作る（下の look3D。2026-12-04）。
  *
  *   makeShape(look) → Z：{ cat, short, coat, ruff, UP, HR, HEAD, BC, BR, S0, MID, LEGS, RING, …（形）, coreD・torsoPuff・maneSmooth …（SDF）, lieDrop・STRIDE …（ポーズ） }
  * 座標：y が 上、あたまは +z、足の うらが y = 0、+x は うちのこの 左。 */
@@ -17,6 +18,19 @@ const { SS, clamp, puffField, fleeceField } = V2.__v3;
 export const ANK = .056, CELL = { torso: .016, mane: .0215, tail: .02 };
 export const PID = { head: 1, earL: 2, earR: 3, band: 4, mane: 5, torso: 6, tail: 7, knot: 2, endA: 3, endB: 7 };
 const UP0 = .07;   // ふつうの 足の 高さ（しっぽの 毛玉の 形は この 高さで 書いて ある）
+
+/* 3D に する みため：ポメラニアン（犬）は、耳・毛・しっぽ・足の 値に かかわらず、だんかい 2 まで（r4）の 形で 作る（2026-12-04）。
+ * ＝小さい 耳・ふわふわの 毛・ふさふさの しっぽ・ふつうの 足。からだと 足の ぬり方も r4 と 同じ（からだの 色と むねの 明るい 色だけ＝足先の 色・せなかだけは ぬらない。
+ * uchinoko3d.js の plain）。口もとの 長さ・色は その 子の もの（r4 も そう だった）。
+ * r4 が かいて いなかった もの（顔の もよう〈顔の 下 lower いがい〉・まゆ・ぶち・マスク・しっぽの 先の 色・からだの もよう〈くら・ぶち・しま・はんてん〉）は、
+ * r4 では だれにも 見せて いないので、その 子の みための とおりに かく（からだに もようの ある 子は、足先の 色・せなかだけも ぬる）。
+ * わけ：r4 は ポメラニアンを この 形 1つで 作って いて、オーナーに 見て もらって「これで よい」と 決まったのは この 形。だんかい 3（r5）で みためから 形を 作る ように した とき、
+ * 写真の 読みとりで 耳が 立ち耳（pointy）に なって いた 子（だいず）の 3D が、ことわりなく 大きな 立ち耳に かわって しまった。
+ * **すでに 見せた 子の 形を かえない**＝かえたい ときは、前と 後の 絵を 見せて オーナーに きいてから（docs/PROJECT.md 5章「3D の おへや」・docs/ROOM3D_DESIGN.md 5章）。
+ * うちのこを 作る 入口（uchinoko3d.js の makePet3D）で 1回だけ とおす＝頭・しっぽ・きせかえも この みためで 作る。2D の 絵・セーブは さわらない */
+export const isPome = L => !!L && L.species === 'dog' && L.breedId === 'pomeranian';
+export const look3D = L => (isPome(L) && (L.ear !== 'small' || L.coat !== 'fluffy' || L.tail !== 'plume' || L.legs !== 'normal'))
+  ? Object.assign({}, L, { ear: 'small', coat: 'fluffy', tail: 'plume', legs: 'normal' }) : L;
 
 const V3 = a => new T.Vector3(a[0], a[1], a[2]);
 const _a = new T.Vector3(), _b = new T.Vector3();

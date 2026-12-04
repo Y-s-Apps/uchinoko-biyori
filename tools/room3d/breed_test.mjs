@@ -5,12 +5,16 @@
  *   足や からだが ゆかの 下に しずまない・足が まとに とどく（IK の ずれ）・チューブの しっぽが ゆかの 下に 行かない
  * - みための 組み合わせ（犬ねこ × 耳 7 × 毛 4 × 口もと 3 × しっぽ 6 × 顔の もよう 5 × 足 2）：どの 2つの 組も 1回は 出る ように えらんだ 見本と、もよう・色の 組み合わせ。
  *   アプリは 種類に ない 組み合わせも 作れる（写真からの 読みとり・みための へんこう）
+ * - ポメラニアンは、みための 値（耳・毛・しっぽ・足）や 色の 組み合わせに かかわらず r4 の 形と ぬり方（2026-12-04。shape3d.js の look3D・uchinoko3d.js の plain）：
+ *   値を かえた ポメラニアンの 形（頂点・色）が、見本の 値で 作った ものと 1つも ちがわない（オーナーの 子＝tools/room3d/looks.json の 1こめ も）
+ * - tools/room3d/looks.json の みため（種類の 見本に ない 組み合わせ）も 作れる
  * - 三角形の 数・描く 回数・作る 時間（重さの めやす）
  * 絵そのもの（形・色・2D と にているか）は tools/room3d/view.py --breeds で 見る。 */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const here = path.dirname(new URL(import.meta.url).pathname), root = path.join(here, '..', '..'), mod = path.join(root, 'tools', 'run', 'node_modules');
@@ -66,7 +70,7 @@ function checkMeshes(pet, label){
     }
     const side = m.material.side === T.DoubleSide ? 'D' : 'F', big = cnt / 3 >= 3000, where = m.name || m.parent.name || '?';
     /* うらがえり：毛の 生えた 大きな 面（頭・くびの 毛・からだ・しっぽ。三角形 3000 から）だけ 見る。毛の たばの 谷では 面の むきが 法線（もとの 球の むき）と
-       ぎゃくに なる ことが ある（だいずで：頭 5.3%＝口もとの 下に かくれる ところ・くびの 毛 1.4%・しっぽ 1.2%・からだ 0.1%）＝それより はっきり 多ければ 形が おれて いる。
+       ぎゃくに なる ことが ある（見本の ポメラニアンで：頭 5.3%＝口もとの 下に かくれる ところ・くびの 毛 1.4%・しっぽ 1.2%・からだ 0.1%）＝それより はっきり 多ければ 形が おれて いる。
        小さい 部品（はな・口の 線・ほお）は うしろ半分を 頭の 中に しまって いるので 見ない。チューブの しっぽ（tail-tube）は こまごとに 置きなおす＝ここでは NaN だけ */
     const lim = where === 'head' ? .07 : .025;
     const flipped = big && side === 'F' && !m.material.transparent && m.name !== 'tail-tube' && bad > (good + bad) * lim;
@@ -180,6 +184,70 @@ if (!only.length){
   for (const [label, raw] of [['から', {}], ['しらない 種類', { species:'cat', breedId:'zzz', ear:'zzz', tail:7 }], ['色だけ', { species:'dog', colors:{ main:'#123456' } }]]){
     try { const p = D3.makePet3D(normalizeLook(raw), null); checkPoses(p, label); D3.disposePet3D(p); } catch (e){ fail(label, e.stack.split('\n').slice(0, 4).join(' | ')); }
   }
+}
+/* ----- 3. ポメラニアンは r4 の 形の まま（みための 値に かかわらず）・looks.json の みため ----- */
+if (!only.length || only.includes('pomeranian')){
+  // 形の 指紋：メッシュごとの 頂点（位置・法線・色）と 三角形の ならび・入れものの 場所
+  const finger = pet => {
+    pet.updateMatrixWorld(true);
+    const h = crypto.createHash('sha1');
+    pet.traverse(o => {
+      h.update(o.name + '|' + o.matrixWorld.elements.map(v => v.toFixed(5)).join(','));
+      if (!o.isMesh) return;
+      const g = o.geometry;
+      for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) h.update(Buffer.from(g.attributes[k].array.buffer, g.attributes[k].array.byteOffset, g.attributes[k].array.byteLength));
+      if (g.index) h.update(Buffer.from(g.index.array.buffer, g.index.array.byteOffset, g.index.array.byteLength));
+      const m = o.material; if (m && m.color) h.update(m.color.getHexString());
+    });
+    return h.digest('hex');
+  };
+  const made = raw => { const p = D3.makePet3D(normalizeLook(raw), null), f = finger(p); D3.disposePet3D(p); return f; };
+  // からだ（と 足）の メッシュの 頂点の 色だけ
+  const torsoPaint = raw => {
+    const p = D3.makePet3D(normalizeLook(raw), null); let t = null;
+    p.traverse(o => { if (o.isMesh && o.name === 'torso') t = o; });
+    const a = t && t.geometry.attributes.color, f = a ? crypto.createHash('sha1').update(Buffer.from(a.array.buffer, a.array.byteOffset, a.array.byteLength)).digest('hex') : 'なし';
+    D3.disposePet3D(p); return f;
+  };
+  const looks = JSON.parse(fs.readFileSync(path.join(here, 'looks.json'), 'utf8'));
+  let np = 0;
+  const pomeSame = (label, raw) => {
+    np++;
+    // 同じ 色・もよう・口もと・顔の もようで、耳・毛・しっぽ・足を 見本の 値に した もの（r4 が 作って いた 形）と くらべる
+    const base = Object.assign({}, raw, { ear:'small', coat:'fluffy', tail:'plume', legs:'normal' });
+    try { if (made(raw) !== made(base)) fail('ポメラニアン', label, '見本の 値で 作った 形と ちがう（look3D）'); }
+    catch (e){ fail('ポメラニアン', label, e.stack.split('\n').slice(0, 3).join(' | ')); }
+  };
+  for (const o of looks) if (o.look.breedId === 'pomeranian' && o.look.species !== 'cat') pomeSame(o.name, o.look);
+  if (!quick){
+    const cols = looks[0].look.colors;
+    for (const ear of ENUMS.ear) for (const tail of ENUMS.tail) pomeSame(`${ear}/${tail}`, { species:'dog', breedId:'pomeranian', ear, tail, coat:ear === 'pointy' ? 'long' : 'curly', legs:tail === 'stub' ? 'short' : 'normal', colors:cols });
+  }
+  // 足先・せなかだけの 色でも からだの ぬり方は かわらない（r4 は からだの 色と むねの 色だけ）：足先の 色・頭の 色を かえても、からだの メッシュの 色は 同じ
+  // （ゆびの 線の 色は r4 でも 足先の 色から＝ここでは 見ない）。からだに もよう（しま・はんてん・くら・ぶち）の ある 子は もようを ぬる（r4 では だれにも 見せて いない）
+  {
+    const cols = { main:'#F2C99A', body:'#F5D5AE', chest:'#FBEBD8', paws:'#F5D5AE' }, base = torsoPaint({ species:'dog', breedId:'pomeranian', colors:cols });
+    if (base === 'なし') fail('ポメラニアン', 'からだの メッシュ（torso）の 色が 見つからない');
+    for (const [label, raw] of [['足先の 色', { colors:Object.assign({}, cols, { paws:'#FBF8F4' }) }], ['頭の 色（せなかだけ）', { colors:Object.assign({}, cols, { main:'#8A5A3C', paws:'#FBF8F4' }) }]])
+      if (torsoPaint(Object.assign({ species:'dog', breedId:'pomeranian' }, raw)) !== base) fail('ポメラニアン', label + 'で からだの ぬり方が かわった（r4 は からだの 色と むねの 色だけ）');
+    for (const [label, marks] of [['しま', { stripes:'#3D4047' }], ['はんてん', { spots:'#6A4528' }], ['くら', { saddle:'#2F2A2B' }], ['ぶち', { patchL:'#E7964C', patchR:'#2E292B', bodyPatch:true }]])
+      if (torsoPaint({ species:'dog', breedId:'pomeranian', colors:cols, marks }) === base) fail('ポメラニアン', label + 'を からだに ぬって いない');
+    // ポメラニアンで ない 子は 足先の 色を ぬる（この たしかめが きいて いる ことの たしかめ）
+    if (torsoPaint({ species:'dog', breedId:'shiba', colors:cols }) === torsoPaint({ species:'dog', breedId:'shiba', colors:Object.assign({}, cols, { paws:'#FBF8F4' }) })) fail('しば', '足先の 色を かえても からだの 色が 同じ（たしかめが きいて いない）');
+  }
+  // ポメラニアンで ない 子は みための とおり（look3D は さわらない）
+  if (made({ species:'dog', breedId:'shiba', ear:'floppy' }) === made({ species:'dog', breedId:'shiba' })) fail('しば', '耳を かえても 形が 同じ（みためから 作って いない）');
+  let nl = 0;
+  if (!only.length) for (const o of looks){
+    let pet;
+    try { pet = D3.makePet3D(normalizeLook(o.look), nl % 4 === 0 ? { neck:WEAR_BY_ID.scarf_tri } : null); } catch (e){ fail('looks.json', o.name, e.stack.split('\n').slice(0, 4).join(' | ')); continue; }
+    nl++;
+    if (!DIR.supports(normalizeLook(o.look))) fail('looks.json', o.name, 'supports が false');
+    checkMeshes(pet, 'looks.json ' + o.name);
+    if (!quick || nl <= 8) checkPoses(pet, 'looks.json ' + o.name);
+    D3.disposePet3D(pet);
+  }
+  console.log(`ポメラニアン：${np}こ の みためが 見本の 値で 作った 形と 同じ（r4 の 形）` + (nl ? `・looks.json：${nl}こ 作った` : ''));
 }
 try { fs.unlinkSync(tmp); } catch (e){}
 console.log(fails ? `FAIL ${fails}` : 'all ok', ((Date.now() - t00) / 1000).toFixed(1) + '秒');

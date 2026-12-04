@@ -8,7 +8,7 @@ import { makeCamera, FOV, PET_H } from './camera.js';
 import { makeDirector, supports, PET } from './director.js';
 import { RAD, clamp } from './util.js';
 
-export const VERSION = 'r5';   // r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ
+export const VERSION = 'r6';   // r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）
 export { supports };
 
 /* opts：{ canvas, onLost() }。WebGL 2 が つかえなければ 例外を 出す（アプリは 2D の まま）。

@@ -25,6 +25,13 @@
 `move_checks`：「ファイルで保存」（ダウンロード・共有の メニューの まね・LINEの 中で 保存できない とき）と ファイルで 受け取る、
 ほぞんできなかった ポップアップ。
 
+うちのこの 見た目の 見はり（`look_gates`。2026-12-04。どの 画面の ためしでも さいごに）：すでに いる 子の 見た目を ことわりなく かえない ため、
+出て いる 版（origin/main）と くらべる。**2D**＝`node tools/looks_same.mjs`（みための 組み合わせ ぜんぶ・41種 × きせかえ・tools/room3d/looks.json の
+オーナーの 子の みため。絵を かく ファイルが 同じなら すぐ おわる）が ちがえば ページエラー。**3D**＝`src/room3d/` が 出て いる 版と ちがうのに
+`python3 tools/room3d/same.py --ref origin/main --breeds --looks` の くらべた しるし（その 中身・その 版・その みための 表 looks.json）が なければ ページエラー、
+`src/room3d_bundle.js` が `src/room3d/` と ちがっても ページエラー。
+  python3 tools/smoke.py --look-changed   # 2D の 見た目を かえる つもりの とき だけ（前と 後の 絵を オーナーに 見せて OK を もらって から）。ちがいは 出すが エラーに 数えない
+
 必要なもの：pip install playwright（Chromium はインストール済みのものを使います）
 ページエラーか CSP の違反が1件でもあれば終了コード1で終わります。
 """
@@ -174,6 +181,45 @@ def sample_state():
         "counts": {"meals": 10, "treats": 5, "pets": 20, "plays": 4},
         "recentTreats": [], "last": t - 4 * 3600e3, "created": t - 10 * 864e5, "updated": t,
     }
+
+
+def look_gates(args, errors):
+    """うちのこの 見た目が、出て いる 版（origin/main）から ことわりなく かわって いないか（2026-12-04）。
+    種類の 見本だけを くらべて「かわって いない」と 言って しまった（写真から 作った 子＝だいずの 3D と 2D が かわって いた）ので、
+    だれが 作業しても かならず 通る ここで 見る。2D：tools/looks_same.mjs（ちがえば エラー。--look-changed なら 出すだけ）。
+    3D：src/room3d/ が ちがうなら tools/room3d/same.py の くらべた しるし（同じ 中身・同じ 版・同じ みための 表 looks.json）が いる。まとめた ファイルが 古くても エラー"""
+    import subprocess, sys
+    git = lambda *a: subprocess.run(['git', '-C', ROOT, *a], capture_output=True, text=True)
+    r = git('rev-parse', '--verify', 'origin/main^{commit}')
+    ref, sha = 'origin/main', (r.stdout.strip() if r.returncode == 0 else '')
+    if not sha:   # 出て いる 版が 読めない ときは とばさない（くらべずに 通さない。HEAD と くらべると、コミットした ぶんの ちがいを 見のがす）
+        errors.append('うちのこの 見た目の 見はり：出て いる 版（origin/main）が 読めないので くらべられません（git fetch origin main を して から もう いちど）')
+        return
+    # 2D
+    r = subprocess.run(['node', os.path.join(ROOT, 'tools', 'looks_same.mjs'), '--ref', sha], capture_output=True, text=True)
+    out = (r.stdout + r.stderr).strip().splitlines()
+    print(f'うちのこの 2D の 絵（{ref} と）：', out[-1] if out else '(なにも 出ない)')
+    if r.returncode:
+        for l in out[:12]: print('  ' + l)
+        if getattr(args, 'look_changed', False): print('  （--look-changed：見た目を かえる つもり＝前と 後の 絵を オーナーに 見せて OK を もらった もの だけ）')
+        else: errors.append(f'うちのこの 2D の 絵が 出て いる 版（{ref}）と ちがいます（node tools/looks_same.mjs --ref {ref} で 見る）。'
+                            '見た目を かえる つもりなら、前と 後の 絵を オーナーに 見せて OK を もらって から --look-changed')
+    # 3D
+    if not os.path.isdir(os.path.join(ROOT, 'src', 'room3d')): return
+    r = subprocess.run(['node', os.path.join(ROOT, 'tools', 'room3d', 'build_room3d.mjs'), '--check'], capture_output=True, text=True)
+    if r.returncode: errors.append('3D の おへやの まとめた ファイル（src/room3d_bundle.js）が src/room3d/ と ちがいます：node tools/room3d/build_room3d.mjs → ' + (r.stdout + r.stderr).strip()[-200:])
+    changed = git('diff', '--quiet', sha, '--', 'src/room3d').returncode != 0 or bool(git('ls-files', '--others', '--exclude-standard', '--', 'src/room3d').stdout.strip())
+    if not changed:
+        print(f'うちのこの 3D の 絵（{ref} と）：src/room3d/ は 1バイトも ちがわない'); return
+    sys.path.insert(0, os.path.join(ROOT, 'tools', 'room3d'))
+    import same
+    try: st = json.load(open(same.STAMP, encoding='utf-8'))
+    except (OSError, ValueError): st = {}
+    if st.get('hash') == same.src_hash() and st.get('ref') == sha and st.get('looks') == same.looks_hash():   # 同じ 中身・同じ 版・同じ みための 表（looks.json）で くらべた しるし
+        print(f'うちのこの 3D の 絵（{ref} と）：くらべて ある（{st.get("pictures")}まい・同じ {st.get("same")}' + (f'・かえる つもり {st.get("meant")}＝前と 後の 絵を オーナーに 見せて OK を もらった もの だけ' if st.get('meant') else '') + '）')
+    else:
+        errors.append(f'3D の うちのこの ファイル（src/room3d/）が 出て いる 版（{ref}）と ちがうのに、いまの 中身・いまの みための 表（tools/room3d/looks.json）で 絵を くらべて いません：'
+                      f'python3 tools/room3d/same.py --ref {ref} --breeds --looks を 通して から（15分ほど。見本の 子・41種・見本に ない みため＝オーナーの 子も）')
 
 
 async def main(args):
@@ -446,6 +492,7 @@ async def main(args):
             await title_checks(browser, port, args, errors, shots)
         await browser.close()
     httpd.shutdown()
+    look_gates(args, errors)   # うちのこの 見た目が 出て いる 版から かわって いないか
     print('screenshots:')
     for s in shots:
         print('  ' + s)
@@ -2511,5 +2558,6 @@ if __name__ == '__main__':
     ap.add_argument('--dark', action='store_true')
     ap.add_argument('--claude', action='store_true')
     ap.add_argument('--size', default='390x844', help='画面の 大きさ（はば x たかさ）。iPhone SE は 375x667、LINE の 中の SE は 375x603 くらい')
+    ap.add_argument('--look-changed', action='store_true', help='2D の 見た目を かえる つもり（前と 後の 絵を オーナーに 見せて OK を もらった とき だけ）')
     a = ap.parse_args()
     raise SystemExit(asyncio.run(claude_cloud(a) if a.claude else main(a)))

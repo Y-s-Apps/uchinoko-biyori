@@ -14,8 +14,13 @@
    （アプリの データの ファイルと 名前が かさならない ように、ぜんぶ 関数の 中） */
 (function(){
 const lib = window.UchinokoRoom3D, T = lib.T;
-// いつも 同じ 絵に なる ように、ばらつき（耳ぴくの 間・ボールの もよう）を きまった 数の ならびに する（前の 絵と 1画素ずつ くらべられる）
-let rseed = 1; Math.random = () => { rseed = (Math.imul(rseed, 1664525) + 1013904223) >>> 0; return rseed / 4294967296; };
+// いつも 同じ 絵に なる ように、ばらつき（耳ぴくの 間）を きまった 数に する（前の 絵と 1画素ずつ くらべられる）。
+// こま（api.frame）の 中で ひく 数は「なんこま目の なん番目か」だけで きまる（frameRand）＝Three.js が 物を 作る たびに ひく 数（UUID）が
+// ふえても へっても、耳ぴくの 間は かわらない（2026-12-04。形の ちがう 版と くらべた とき、耳ぴくの 間が ずれて「ちがう」と 出た）
+let rseed = 1, fno = 0, fk = -1;
+const mix32 = n => { n = Math.imul(n ^ n >>> 16, 0x85EBCA6B); n = Math.imul(n ^ n >>> 13, 0xC2B2AE35); return (n ^ n >>> 16) >>> 0; };
+Math.random = () => { if (fk >= 0) return mix32(Math.imul(fno, 0x9E3779B1) + fk++ | 0) / 4294967296; rseed = (Math.imul(rseed, 1664525) + 1013904223) >>> 0; return rseed / 4294967296; };
+const frameRand = a => { const f = a.frame; a.frame = function(){ fno++; fk = 0; try { return f.apply(a, arguments); } finally { fk = -1; } }; return a; };
 // かべの とけいも いつも 同じ 時刻（10時10分）
 { const D0 = Date, fixed = new D0(2026, 0, 1, 10, 10, 0).getTime(); window.Date = class extends D0 { constructor(...a){ if (a.length) super(...a); else super(fixed); } static now(){ return fixed; } }; }
 const LOOK = normalizeLook({ species:'dog', breedId:'pomeranian', ear:'small', coat:'fluffy', muzzle:'short', tail:'plume', face:'lower', colors:{ main:'#F3DDB3', face:'#FBF1DD', chest:'#FBF1DD' } });
@@ -28,9 +33,9 @@ const VIEWS = { front:{ az:0, el:.06 }, q:{ az:.62, el:.2 }, side:{ az:Math.PI /
 let api = null, cv = null, base = null;
 function make(size){
   if (api){ api.dispose(); api = null; }
-  rseed = 1;
+  rseed = 1; fno = 0;
   cv = document.createElement('canvas');
-  api = lib.create({ canvas:cv });
+  api = frameRand(lib.create({ canvas:cv }));
   api.resize(size, size, 1);
   api.setRoom(ROOM);
   api.setBowl(false);
@@ -60,6 +65,7 @@ window.wearIds = () => WEAR.map(w => ({ id:w.id, slot:w.slot, kind:w.kind }));
 window.breedIds = () => BREEDS.map(b => ({ id:b.id, sp:b.sp, ja:b.ja }));
 // 種類の 見本の 子（その 種類の はじめの みため）。'daizu'＝見本の 子（クリームの ポメラニアン）
 const breedLook = id => id && id !== 'daizu' && hasId(BREED_BY_ID, id) ? normalizeLook(Object.assign({ species:BREED_BY_ID[id].sp, breedId:id }, BREED_BY_ID[id].look)) : LOOK;
+// みためを じかに（o.look）：書いて いない 値は その 種類の 見本（normalizeLook）。種類の 見本に ない 組み合わせ（写真から 作った 子・みためを かえた 子）を 見る
 const lookOf = o => o.look ? normalizeLook(o.look) : breedLook(o.breed);
 window.render = async function(o){
   const size = o.size || 300, views = o.views || ['front', 'q', 'side', 'bq', 'back'], pose = o.pose || 'sit';
@@ -146,7 +152,9 @@ window.breedSheet = async function(o){
   for (const id of o.wear || []) if (id && hasId(WEAR_BY_ID, id)){ wear[WEAR_BY_ID[id].slot] = WEAR_BY_ID[id]; wid[WEAR_BY_ID[id].slot] = id; }
   const out = [];
   for (let r = 0; r < ids.length; r++){
-    const look = breedLook(ids[r]);
+    // 行：種類の id か、みため { name, look }（view.py の --looks）
+    const custom = ids[r] && typeof ids[r] === 'object', label = custom ? String(ids[r].name || 'look') : ids[r];
+    const look = custom ? normalizeLook(ids[r].look) : breedLook(ids[r]);
     for (let a = 0; a < art.length; a++){
       const fn = { front:renderPet, side:renderPetSide, back:renderPetBack }[art[a]] || renderPet;
       const img = await svgImg(fn(look, { wear:wid }).replace(/(<svg\b[^>]*>)/, '$1' + PV_CSS));
@@ -167,8 +175,8 @@ window.breedSheet = async function(o){
       }
     }
     g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, r * size, 200, 16);
-    g.fillStyle = err ? '#C00' : '#333'; g.font = '11px sans-serif'; g.fillText(ids[r] + (err ? ' ✕ ' + err.slice(0, 60) : ''), 4, r * size + 12);
-    out.push(ids[r] + (err ? ':ERR ' + err : ''));
+    g.fillStyle = err ? '#C00' : '#333'; g.font = '11px sans-serif'; g.fillText(label + (err ? ' ✕ ' + err.slice(0, 60) : ''), 4, r * size + 12);
+    out.push(label + (err ? ':ERR ' + err : ''));
     await new Promise(ok => setTimeout(ok, 0));
   }
   return out;

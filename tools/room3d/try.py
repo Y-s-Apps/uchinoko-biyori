@@ -14,6 +14,10 @@
   4. きせかえは Lv・イベントに かかわらず ぜんぶ えらべる（ためし版だけ。3D の きせかえを ぜんぶ 見て もらう ため。2026-12-04 だんかい 2）
   5. 上の バーの 2行目「しゅるい」の えらぶ ところ（41種。犬 22・ねこ 19。バーは スマホの はば 320〜390 で はみ出さない ように 2行の ます目）：見本の 子を その 種類の 見本の 色に かえる（ためし版だけ。きせかえ・なかよしは そのまま。
      2026-12-04 だんかい 3＝41種の 3D を 見て もらう ため）。色や もようを かえたい ときは アプリの「みための へんこう」が そのまま つかえる
+  6. 「しゅるい」の いちばん 上に **オーナーの 子「だいず（本人の みため）」**（2026-12-04）：サーバーの セーブから 読んだ だいずの みための 値（tools/room3d/looks.json の 1こめ。
+     オーナーの ゆるしを もらって 読んだ＝耳・毛・色の 値だけ）で 2D と 3D を 出す。この 版を はじめて ひらいた ときは、見本の 子を じどうで だいずに する。
+     **わけ**：種類の 見本（小さい 耳の ポメラニアン）だけで ためして もらったので、アプリで だいず 本人（立ち耳・まいた しっぽ）に 出た 3D が、ためしで 見た 形と ちがった。
+     ためしは「アプリで その 子に 出る 絵」を 見て もらう ための もの＝**オーナーの 子は いつも 本人の みためで 出す**（docs/PROJECT.md 5章「3D の おへや」）
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
 """
 import base64, hashlib, json, os, re, shutil
@@ -22,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SRC = os.path.join(ROOT, 'src', 'out', 'uchinoko-claude.html')
 BUNDLE = os.path.join(ROOT, 'src', 'room3d_bundle.js')
 OUT = os.path.join(ROOT, 'smoke-out', 'room3d-try')
+LOOKS = os.path.join(ROOT, 'tools', 'room3d', 'looks.json')   # 1こめ ＝ オーナーの 子（だいず 本人の みため）
 
 SEED = {
     'v': 1,
@@ -65,15 +70,27 @@ AFTER = '''<style>
   /* ためし版だけ：しゅるいを えらぶ（41種。その 種類の 見本の 色に なる。きせかえ・なかよしは そのまま）。アプリの「みための へんこう」と 同じ 道（S.pet を 入れかえて Game.start） */
   var lab = document.createElement('label'), cap = document.createElement('span'), sel = document.createElement('select');
   lab.className = 'tryrow'; cap.textContent = 'しゅるい'; lab.appendChild(cap); sel.setAttribute('aria-label', 'しゅるい');
+  /* オーナーの 子（だいず 本人の みため）：種類の 見本とは ちがう 値（立ち耳・まいた しっぽ・白い 足先）。アプリで だいずに 出る 絵を ここで 見られる ように */
+  var OWN = normalizeLook(__OWN_LOOK__), OWN_KEY = JSON.stringify(OWN), isOwn = function(){ return !!S && JSON.stringify(normalizeLook(S.pet.look)) === OWN_KEY; };
+  (function(){ var og = document.createElement('optgroup'), o = document.createElement('option'); og.label = 'オーナーの 子'; o.value = '@own'; o.textContent = 'だいず（本人の みため）'; og.appendChild(o); sel.appendChild(og); })();
   [['dog', '犬'], ['cat', 'ねこ']].forEach(function(g){ var og = document.createElement('optgroup'); og.label = g[1];
     BREEDS.forEach(function(b){ if (b.sp !== g[0]) return; var o = document.createElement('option'); o.value = b.id; o.textContent = b.ja; og.appendChild(o); });
     sel.appendChild(og); });
   lab.appendChild(sel); bar.appendChild(lab);
-  sel.addEventListener('change', function(){ var b = BREED_BY_ID[sel.value]; if (!b || !S) return;
+  function setOwn(say){ var look = normalizeLook(OWN);
+    S.pet = { name:'だいず', species:look.species, breedId:look.breedId, look:look, photo:null, colorName:'クリーム', wear:wearFrom(S.pet) };
+    Persist.saveLocal(); Game.start(say); }
+  sel.addEventListener('change', function(){ if (!S) return;
+    if (sel.value === '@own'){ setOwn('どうかな？'); mark(); return; }
+    var b = BREED_BY_ID[sel.value]; if (!b) return;
     var look = normalizeLook({ species:b.sp, breedId:b.id });
-    S.pet = { name:S.pet.name, species:look.species, breedId:look.breedId, look:look, photo:null, colorName:'', wear:wearFrom(S.pet) };
+    S.pet = { name:S.pet.name === 'だいず' ? 'ためしのこ' : S.pet.name, species:look.species, breedId:look.breedId, look:look, photo:null, colorName:'', wear:wearFrom(S.pet) };
     Persist.saveLocal(); Game.start('どうかな？'); mark(); });
-  var mark0 = mark; mark = function(){ mark0(); if (S && document.activeElement !== sel && sel.value !== S.pet.breedId) sel.value = S.pet.breedId; };
+  var mark0 = mark; mark = function(){ mark0(); if (!S || document.activeElement === sel) return; var v = isOwn() ? '@own' : S.pet.breedId; if (sel.value !== v) sel.value = v; };
+  /* この 版を はじめて ひらいた ときは、見本の 子を じどうで だいず（本人の みため）に する（前の 版の 見本の 子＝小さい 耳の ポメラニアンの セーブが のこって いても） */
+  (function once(){ if (!S){ setTimeout(once, 200); return; }
+    try { if (localStorage.getItem('uchinoko-biyori:try-own') === '1') return; localStorage.setItem('uchinoko-biyori:try-own', '1'); } catch(e){ return; }
+    if (!isOwn()) setOwn('どうかな？'); mark(); })();
   setInterval(function(){ mark(); }, 1000); mark();
 })();</script>
 '''
@@ -99,7 +116,11 @@ def main():
     room3d = "<style>\n%s</style>\n<script>\nconst ROOM3D_SRC = '%s', ROOM3D_SRI = '%s';\n%s</script>\n" % (css, name, sri, js)
     scripts = list(re.finditer(r'<script(?:\s[^>]*)?>.*?</script>', s, flags=re.S))
     main_js = max(scripts, key=lambda m: len(m.group(0)))
-    out = s[:main_js.start()] + (BEFORE % json.dumps(SEED, ensure_ascii=False)) + s[main_js.start():main_js.end()] + '\n' + room3d + AFTER + s[main_js.end():]
+    own = json.load(open(LOOKS, encoding='utf-8'))[0]
+    assert own['name'].startswith('daizu') and own['look'].get('breedId') == 'pomeranian', 'tools/room3d/looks.json の 1こめが オーナーの 子（daizu）で ない'
+    after = AFTER.replace('__OWN_LOOK__', json.dumps(own['look'], ensure_ascii=False))
+    assert '__OWN_LOOK__' not in after and '</script' not in json.dumps(own['look'])
+    out = s[:main_js.start()] + (BEFORE % json.dumps(SEED, ensure_ascii=False)) + s[main_js.start():main_js.end()] + '\n' + room3d + after + s[main_js.end():]
     if os.path.isdir(OUT):
         for f in os.listdir(OUT):
             if re.fullmatch(r'room3d-[0-9a-f]{12}\.js', f):

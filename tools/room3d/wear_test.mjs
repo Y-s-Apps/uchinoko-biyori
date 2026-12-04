@@ -1,6 +1,6 @@
 /* 3D の きせかえ（src/room3d/pet/wear3d.js と uchinoko3d.js の マフラー）を ぜんぶ 作って 確かめる（docs/ROOM3D_DESIGN.md）。
  *   node tools/room3d/wear_test.mjs [id か kind …] [-v] [--breeds] [--breed 種類の id,…]     （はじめに cd tools/run && npm install）
- * - きせかえ ぜんぶを 1つずつ つけて だいず（クリームの ポメラニアン）を 作る：作れる・きせかえの 入れもの（wear-head・wear-face・wear-neck）が ある
+ * - きせかえ ぜんぶを 1つずつ つけて 見本の 子（クリームの ポメラニアン。オーナーの 子 だいず 本人の みためでは ない）を 作る：作れる・きせかえの 入れもの（wear-head・wear-face・wear-neck）が ある
  * - --breeds：ほかの 体でも（2026-12-04 だんかい 3。耳 7しゅるい・くびの 毛 3しゅるい・犬ねこ・みじかい 足を ひととおり＝BREEDS10 の 10種）。--breed a,b：えらんだ 種類で（all＝41種）
  * - 位置に NaN が ない・法線の 長さが 1 ちかく・おもてだけ 描く 面が うらがえって いない
  *   （面の むきと 頂点の 法線が ぎゃく＝ふちどりの 線が 面の 上に 出て 黒く 見える。なめらかな 法線は 90° より きつい 折り目を またがない）

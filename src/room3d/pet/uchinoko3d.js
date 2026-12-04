@@ -2,7 +2,8 @@
  *
  * だんかい 2 までは だいず（ポメラニアン）だけの 形（daizu3d.js）。だんかい 3（2026-12-04）で、look（犬・ねこ・毛・耳・口もと・しっぽ・顔と からだの もよう・足の 長さ）から
  * 組み立てる 形に した：形の 数と きょりの 関数は pet/shape3d.js（makeShape）、頭（顔・耳）は pet/head3d.js（buildHead）、しっぽは pet/tail3d.js、きせかえは pet/wear3d.js。
- * ポメラニアンの 見た目は だんかい 2 と 同じ（tools/room3d/view.py の 絵を 1px で くらべる）。
+ * ポメラニアンの 見た目は だんかい 2（r4）と 同じ（tools/room3d/same.py で 絵を 1px で くらべる）。みための 値が 種類の 見本と ちがう ポメラニアン（耳が 立ち耳と 読みとられた 子＝だいず）も
+ * r4 の 形で 作る（shape3d.js の look3D。2026-12-04：r5 で ことわりなく 形が かわって しまった のを もどした）。
  *
  * 作り：
  * - からだ・4本の 足・足先は、なめらかに つながった 1つの 形（SDF → メッシュ）。ほね（むね・こし・足ごとに 上・下・足先）で うごかすので、
@@ -28,7 +29,7 @@ import * as T from 'three';
 import * as V2 from './pet3d_v2.js';
 import { addWear3D } from './wear3d.js';
 import { makeKit3, addOutlines3, petIdMaterial, setPetView, PET_ID_LAYER, smin, sdEll, sdGrad, meshSDF, snapToSurface, sdfGeometry } from './kit3.js';
-import { makeShape, ik2, ANK, CELL, PID } from './shape3d.js';
+import { makeShape, look3D, isPome, ik2, ANK, CELL, PID } from './shape3d.js';
 import { buildHead } from './head3d.js';
 import { buildTail, finishTail, poseTail } from './tail3d.js';
 
@@ -74,7 +75,8 @@ function sheet(rows, cols, pointAt, colorAt, closed, opt = {}){
 export function makePet3D(look, wear){
   // きせかえ：{ head, face, neck }（WEAR_BY_ID の 1つ か null）。前の 形（くびの 1つ だけ）も うけとる
   const W = wear && wear.kind ? { neck: wear } : (wear || {}), neckWear = W.neck || null;
-  const L = look, cHex = L.colors, mk = L.marks || {}, kit = makeKit3(1), C = h => new T.Color(h);
+  const L = look3D(look), cHex = L.colors, mk = L.marks || {}, kit = makeKit3(1), C = h => new T.Color(h);   // look3D：ポメラニアンは r4 の 形で（shape3d.js）
+  const pome = isPome(L);
   const Z = makeShape(L), { UP, HR, HEAD, BC, BR, S0, MID, HN_R, LEGS } = Z, { RING, RU, ringPt, ringOut, ringTan } = Z.WEAR, drape = Z.drapeD;   // RING…＝きせかえの わ
   const root = new T.Group(); root.name = 'uchinoko3d';
   /* 色（2D の renderPet と 同じ 決め方） */
@@ -191,7 +193,10 @@ export function makePet3D(look, wear){
   const chTop = Z.ruff === 'none' ? [.5, .62] : [.36, .52];          // むねの 明るい 色の 上の はし（えりの 毛の ない 子は くびの 下まで）
   const spotDots = M.spots ? sphereDots(34, 1.7).filter(d => d[1] > -.4) : [];
   // plain＝もようの ない 子（むねの 色だけ）は はやい ぬり方。大きな えりの 毛の 子（big＝かたが 毛に かくれる）いがいで、むねの 色が からだと ちがう 子は 下の ぬり方（前あしの つけねを 足の 色に）
-  const plain = !jk && !M.saddle && !mk.bodyPatch && !M.stripes && !M.spots && cHex.paws === legHex && !Z.coatV && (Z.ruff === 'big' || chestHex === cHex.body);
+  // ポメラニアンで からだに もよう（くら・ぶち・しま・はんてん）の ない 子は いつも この ぬり方（r4 と 同じ＝からだの 色と むねの 明るい 色だけ。足先の 色・せなかだけは ぬらない。
+  // shape3d.js の look3D と 同じ わけ。2026-12-04）。もようの ある ポメラニアンは r4 で だれにも 見せて いない＝もようを ぬる（下の ぬり方）
+  const marked = !!(M.saddle || mk.bodyPatch || M.stripes || M.spots);
+  const plain = pome && !marked || !jk && !marked && cHex.paws === legHex && !Z.coatV && (Z.ruff === 'big' || chestHex === cHex.body);
   const lpP = [0, 0, 0];
   // 前あしの つけねを むねと いっしょに うごかす 重み（足の ほねに そって、つけねで 0 → まんなかで 1）。大きな えりの 毛の 子は だんかい 2 までと 同じ（1）
   const along = (Lg, x, y, z) => ((x - Lg.j0[0]) * (Lg.j1[0] - Lg.j0[0]) + (y - Lg.j0[1]) * (Lg.j1[1] - Lg.j0[1]) + (z - Lg.j0[2]) * (Lg.j1[2] - Lg.j0[2])) / (Lg.a * Lg.a);

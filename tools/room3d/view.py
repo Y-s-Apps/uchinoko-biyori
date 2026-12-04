@@ -22,6 +22,11 @@
   python3 tools/room3d/view.py NAME --breeds all [--art front,side,back] [--views front,q,side,back] [--per 6] [--pose sit] [きせかえの id …]
     --breeds：all（41種）・dog・cat・id,id,…（daizu＝見本の 子）　 --art：左に ならべる 2D の 絵（front・side・back）
 
+  種類の 見本と ちがう みため（写真から 作った 子・みためを かえた 子）で（2026-12-04）：--look・--looks
+  python3 tools/room3d/view.py NAME none --look '{"breedId":"pomeranian","ear":"pointy"}' --views front,cam,camq --expr sad     1ぴき（JSON か @ファイル。書いて いない 値は その 種類の 見本）
+  python3 tools/room3d/view.py NAME --looks tools/room3d/looks.json [--art front] [--views front,cam,camq] [--pose stand] [--expr sad]
+    --looks：[{ "name":…, "look":{…} }, …] の JSON の ファイル＝1行 ＝ 1つの みため（左＝2D の 絵・右＝3D）。**種類の 見本に ない 組み合わせは これで 2D と 見くらべる**
+
   季節の かざり（置きもの・つるす もの）を ならべる（左＝2D の 絵・右＝3D を いくつかの むきから）：--decor
   python3 tools/room3d/view.py NAME --decor all                                        ぜんぶ（14）
   python3 tools/room3d/view.py NAME --decor halloween,summer [--views front,q,side,back,top] [--d 3.6] [--ty .5] [--hd 1.5] [--t 1.2]
@@ -29,14 +34,24 @@
 
 うちのこは、--breed・--breeds を 書かなければ 見本の 子（クリームの ポメラニアン）。3D の 絵は src/room3d/ の いまの ファイル（まとめなおす＝src/room3d_bundle.js は さわらない）。
 3D は SwiftShader で 描く（重い。smoke.py の 3D の ためしと 同時に 走らせない）。"""
-import asyncio, base64, os, re, subprocess, sys
+import asyncio, base64, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import smoke
 from playwright.async_api import async_playwright
 
 OUT = os.path.join(smoke.ROOT, 'smoke-out', 'room3d-view')
-FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span', 'decor', 'hd', 't', 'breed', 'breeds', 'art', 'walk')
+FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span', 'decor', 'hd', 't', 'breed', 'breeds', 'art', 'walk', 'look', 'looks')
+
+
+def read_json(v, what):
+    """--look・--looks の 値：JSON の 文字列 か @ファイル（--looks は ファイルの 名前だけでも）"""
+    try:
+        if v.startswith('@') or (what == 'looks' and not v.lstrip().startswith('[')):
+            return json.load(open(v[1:] if v.startswith('@') else v, encoding='utf-8'))
+        return json.loads(v)
+    except (OSError, ValueError) as e:
+        sys.exit(f'--{what} が 読めません：{e}')
 
 
 def season_decor_src():
@@ -94,13 +109,17 @@ async def main():
             await b.close(); httpd.shutdown()
             if errs: print('ページの エラー：', errs[:8]); sys.exit(1)
             return
-        if 'breeds' in opt:
-            # 種類を ならべる（1行 ＝ 1種類。左＝2D の 絵）
+        if 'breeds' in opt or 'looks' in opt:
+            # 種類を ならべる（1行 ＝ 1種類。左＝2D の 絵）。--looks は 種類の かわりに みため（{ name, look }）を ならべる
             allb = await pg.evaluate('breedIds()')
-            want = opt['breeds']
-            ids = [x['id'] for x in allb if want == 'all' or x['sp'] == want] or [x for x in want.split(',') if x]
-            bad = [x for x in ids if x != 'daizu' and x not in [y['id'] for y in allb]]
-            if bad: sys.exit(f'しらない 種類：{bad}')
+            if 'looks' in opt:
+                ids = read_json(opt['looks'], 'looks')
+                if not isinstance(ids, list) or not all(isinstance(x, dict) and isinstance(x.get('look'), dict) for x in ids): sys.exit('--looks は [{ "name":…, "look":{…} }, …] の 形で')
+            else:
+                want = opt['breeds']
+                ids = [x['id'] for x in allb if want == 'all' or x['sp'] == want] or [x for x in want.split(',') if x]
+                bad = [x for x in ids if x != 'daizu' and x not in [y['id'] for y in allb]]
+                if bad: sys.exit(f'しらない 種類：{bad}')
             per, n, fails = max(1, int(opt['per'])), 0, []
             for k in range(0, len(ids), per):
                 o = {'ids': ids[k:k + per], 'views': opt['views'].split(','), 'size': int(opt['size']), 'art': opt.get('art', 'front').split(','), 'wear': [x for x in picks if x != 'none']}
@@ -128,6 +147,7 @@ async def main():
             o = {'times': times, 'views': opt['views'].split(','), 'size': int(opt['size']), 'wear': [x for x in picks if x != 'none']}
             for key in ('pose', 'expr', 'gest', 'trick', 'to', 'breed'):
                 if key in opt: o[key] = opt[key]
+            if 'look' in opt: o['look'] = read_json(opt['look'], 'look')
             for key in ('d', 'ty', 'back', 'end'):
                 if key in opt: o[key] = float(opt[key])
             if 'walk' in opt: o['walk'] = [float(x) for x in opt['walk'].split(',')]
@@ -148,6 +168,7 @@ async def main():
             o = {'rows': part, 'views': opt['views'].split(','), 'size': int(opt['size'])}
             for key in ('pose', 'expr', 'gest', 'breed'):
                 if key in opt: o[key] = opt[key]
+            if 'look' in opt: o['look'] = read_json(opt['look'], 'look')
             for key in ('d', 'ty'):
                 if key in opt: o[key] = float(opt[key])
             await pg.evaluate('o => render(o)', o)
