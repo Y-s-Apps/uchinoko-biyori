@@ -1,8 +1,8 @@
 /* 3D の おへや：うちのこの うごかし方（docs/ROOM3D_DESIGN.md 5章）。
- * アプリの ようす（行き先の マスと 長さ・体勢・表情・しぐさ・げい・とぶ・かしげる…）を うけとって、だいずの ほね（pet/daizu3d.js の poseDaizu）の 数に する。
+ * アプリの ようす（行き先の マスと 長さ・体勢・表情・しぐさ・げい・とぶ・かしげる…）を うけとって、うちのこの ほね（pet/uchinoko3d.js の posePet）の 数に する。
  * きめるのは 見た目だけ：いつ・どこへ・なにを するかは アプリ（Pet・ひまな ときの 行動・おせわ）が きめた まま。 */
 import * as T from 'three';
-import * as D3 from './pet/daizu3d.js';
+import * as D3 from './pet/uchinoko3d.js';
 import { PET_H } from './camera.js';
 import { TOD } from './room.js';
 import { clamp, clamp01, lerp, angDiff, ease, smooth } from './util.js';
@@ -11,6 +11,7 @@ import { clamp, clamp01, lerp, angDiff, ease, smooth } from './util.js';
 export const supports = pet => !!pet && pet.breedId === 'pomeranian';
 
 const BACK = { bsit:1, bup:1, bdown:1 }, FRONT = { sit:1, down:1, sleep:1, side:1, beg:1, cheer:1, lean:1 };
+const MOUTH0 = [0, -.14, .42];   // 口の 場所（頭の 入れものの 中。みじかい 口もとの 犬）
 const BODY_R = .5;          // うちのこの からだの 半径（家具を よける）
 const WALL_PAD = .62;       // かべから あける
 const TURN_UP = .6;          // その場で これより 大きく むきを かえる ときは 立ちあがる（ラジアン）
@@ -335,11 +336,11 @@ export function makeDirector(scene, room, cam){
     /* --- 置く・ほねを うごかす --- */
     const shake = P.shake ? Math.sin(now * 46) * .06 * P.shake : 0;
     if (P.shake) active = true;
-    // ころがす：からだの 軸が よこに ずれず、よこむき・あおむけで からだと 頭が ゆかに のる ように 入れものを ずらす（pet/daizu3d.js の rollOffset）
-    const ro = D3.rollOffset(P.rollA, P.lie, P.ro);
+    // ころがす：からだの 軸が よこに ずれず、よこむき・あおむけで からだと 頭が ゆかに のる ように 入れものを ずらす（pet/uchinoko3d.js の rollOffset）
+    const ro = D3.rollOffset(m, P.rollA, P.lie, P.ro);
     P.g.position.set(P.u, 0, P.v); P.g.rotation.y = P.yaw + spinYaw + shake;
     m.position.set((ro.x + P.side) * S, P.bedY + (ro.y + hop) * S, 0); m.rotation.set(0, 0, P.rollA + sway + shake * .8); m.scale.setScalar(S);
-    D3.poseDaizu(m, now, dt, { sit:P.sit, lie:P.lie, sleep:P.sleep, happy, yaw:P.lookAt + yawAdd + .32 * P.lean, pitch:P.pitch, roll:rollAdd + .1 * P.lean, ear:P.ear, calm,
+    D3.posePet(m, now, dt, { sit:P.sit, lie:P.lie, sleep:P.sleep, happy, yaw:P.lookAt + yawAdd + .32 * P.lean, pitch:P.pitch, roll:rollAdd + .1 * P.lean, ear:P.ear, calm,
       dx:P.mv[0], dz:P.mv[1], dth:P.mv[2], air:air / S, crouch, land:calm ? 0 : P.land, beg:P.beg, paw:pawT, bow:P.bow, headDrop:P.drop, chew, mouth, eyes, wag, sad:P.sad, pant,
       free:P.free, curl:P.curl, pawUp:P.pawUp, pawHigh:P.pawHigh, scratch:P.scr, tailUp:P.tailUp, tailBack:P.tailBack, lick, tongue, headOff:ro.head });
     if (updateBall(dt)) active = true;
@@ -357,7 +358,7 @@ export function makeDirector(scene, room, cam){
     if (!R){ out.head.set(P.u, PET_H * .7, P.v); out.mouth.copy(out.head); out.top.set(P.u, PET_H, P.v); return out; }
     R.head.updateWorldMatrix(true, false);
     R.head.getWorldPosition(out.head); R.head.getWorldQuaternion(hq);
-    out.mouth.set(0, -.14, .42).multiplyScalar(P.S).applyQuaternion(hq).add(out.head);
+    { const q = P.m.userData.size.mouth || MOUTH0; out.mouth.set(q[0], q[1], q[2]).multiplyScalar(P.S).applyQuaternion(hq).add(out.head); }
     out.top.copy(out.head); out.top.y += .36 * P.S;
     return out;
   };

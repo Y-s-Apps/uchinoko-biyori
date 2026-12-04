@@ -2,7 +2,7 @@
  *
  * 2D の 絵（src/js_wear.js の wearSvg）の 寸法を そのまま 3D に うつす：絵の 1px ＝ 1/150（頭の はば 60px ＝ 0.40）。
  * あたま・かお：頭の 入れものの 中（まんなか ＝ 2D の (120, 100)。+x は うちのこの 左＝こちらを むくと 見る 人の 右、+y が 上、+z が 顔）。
- * くび：くびの 入れものの 中（pet/daizu3d.js の くびの わ RING の 上）。マフラーだけは daizu3d.js が 作る（はしが ゆれる ので）。
+ * くび：くびの 入れものの 中（pet/uchinoko3d.js の くびの わ RING の 上）。マフラーだけは uchinoko3d.js が 作る（はしが ゆれる ので）。
  *
  * きまり：
  * - ぼうしは 耳の あいだに のせる。耳は かくさない（2D の 絵と 同じ。むぎわらぼうし だけ 耳を しまう）。
@@ -448,7 +448,7 @@ const FACEW = {
   shades(H, p){ frames(H, p, p.heart ? 'heart' : 'rect'); },
 };
 
-/* ===== くび（くびの わ RING の 上。マフラーは daizu3d.js） ===== */
+/* ===== くび（くびの わ RING の 上。マフラーは uchinoko3d.js） ===== */
 function neckCtx(X, g){ return { kit: X.kit, g, Q: X.kit.seg, sheet: X.sheet, ringPt: X.ringPt, ringOut: X.ringOut, ringTan: X.ringTan, RU: X.RU, RING: X.RING, mane: X.maneSmooth }; }
 // えりの 毛の 外へ 出す（毛の 面から margin だけ 外）
 function pushOut(N, p, margin, iters = 6){
@@ -554,7 +554,7 @@ const NECKW = {
 
 export const WEAR3D_KINDS = { head: Object.keys(HEADW), face: Object.keys(FACEW), neck: Object.keys(NECKW) };
 
-/* きせかえを 足す。X：{ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth }（pet/daizu3d.js から） */
+/* きせかえを 足す。X：{ kit, head, neckG, HR, eyes, sheet, ringPt, ringOut, ringTan, RU, RING, maneSmooth }（pet/uchinoko3d.js から） */
 export function addWear3D(X, wear){
   const out = { pivots: [], hideEars: false };
   if (!wear) return out;

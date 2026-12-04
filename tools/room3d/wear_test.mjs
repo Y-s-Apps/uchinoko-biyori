@@ -1,4 +1,4 @@
-/* 3D の きせかえ（src/room3d/pet/wear3d.js と daizu3d.js の マフラー）を ぜんぶ 作って 確かめる（docs/ROOM3D_DESIGN.md）。
+/* 3D の きせかえ（src/room3d/pet/wear3d.js と uchinoko3d.js の マフラー）を ぜんぶ 作って 確かめる（docs/ROOM3D_DESIGN.md）。
  *   node tools/room3d/wear_test.mjs [id か kind …] [-v]     （はじめに cd tools/run && npm install）
  * - きせかえ ぜんぶを 1つずつ つけて だいず（クリームの ポメラニアン）を 作る：作れる・きせかえの 入れもの（wear-head・wear-face・wear-neck）が ある
  * - 位置に NaN が ない・法線の 長さが 1 ちかく・おもてだけ 描く 面が うらがえって いない
@@ -27,7 +27,7 @@ const { WEAR, WEAR_BY_ID, normalizeLook } = ctx.__app;
 
 /* うちのこの 3D ＋ three を まとめて 読む（本番の まとめ方と 同じ 道） */
 const built = await esbuild.build({
-  stdin:{ contents:"export * as D3 from './pet/daizu3d.js'; export * as W3 from './pet/wear3d.js'; export * as T from 'three';", resolveDir:path.join(root, 'src', 'room3d'), loader:'js' },
+  stdin:{ contents:"export * as D3 from './pet/uchinoko3d.js'; export * as W3 from './pet/wear3d.js'; export * as T from 'three';", resolveDir:path.join(root, 'src', 'room3d'), loader:'js' },
   bundle:true, format:'esm', write:false, target:['safari14.1'], nodePaths:[mod], logLevel:'warning',
 });
 const tmp = path.join(os.tmpdir(), 'uchinoko-wear3d-test.mjs');
@@ -86,7 +86,7 @@ for (const w of WEAR){
       if (wrong){ fails++; bad1 = true; }
     });
   });
-  // マフラーは うちのこの 体と いっしょに 作る（daizu3d.js。くびと 胸の ほねに ついて うごく）＝きせかえの 入れものは ない
+  // マフラーは うちのこの 体と いっしょに 作る（uchinoko3d.js。くびと 胸の ほねに ついて うごく）＝きせかえの 入れものは ない
   if (!found && w.kind !== 'scarf'){ fail(w.id, 'きせかえの 入れものが ない'); bad1 = true; }
   const k = count(pet); if (k.tris > worst.tris) worst = { id:w.id, ...k };
   const key = w.kind + JSON.stringify(Object.keys(w.p || {}));

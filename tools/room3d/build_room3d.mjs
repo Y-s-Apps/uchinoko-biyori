@@ -32,7 +32,7 @@ if (dev > 0){
   const to = process.argv[dev + 1];
   if (!to){ console.error('--dev の あとに 書きだす ファイルを'); process.exit(2); }
   const r = await esbuild.build({
-    stdin:{ contents:"export * from './main.js'; export * as T from 'three'; export * as D3 from './pet/daizu3d.js';", resolveDir:path.join(root, 'src', 'room3d'), loader:'js' },
+    stdin:{ contents:"export * from './main.js'; export * as T from 'three'; export * as D3 from './pet/uchinoko3d.js';", resolveDir:path.join(root, 'src', 'room3d'), loader:'js' },
     bundle:true, format:'iife', globalName:'UchinokoRoom3D', minify:false, target:['safari14.1'], nodePaths:[mod], write:false, logLevel:'warning',
   });
   fs.mkdirSync(path.dirname(path.resolve(to)), { recursive:true });

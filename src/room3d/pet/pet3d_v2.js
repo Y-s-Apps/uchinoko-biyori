@@ -1112,4 +1112,4 @@ export function poseV2(pet, t, s = {}){
 
 /* v3（だいずの 作りなおし。v3/ の 中）が つかう 道具と シェーダーの 部品 */
 export const __v3 = { TOON_PARS, SOFT_MAIN, INK_MAIN, INK_GLSL, INK, LINE_W, SOFT, LIT, FILL, SS, clamp, clamp01, rgb, hex, mixHex, lumHex, lightenHex,
-  fixSeam, ball, sphereDots, puffField, ell, seg, stroke, arc, faceNormals, tube, bake, stampPids, pidAttr, flattenFace };
+  fixSeam, ball, sphereDots, puffField, fleeceField, ell, seg, stroke, arc, faceNormals, tube, bake, stampPids, pidAttr, flattenFace };
