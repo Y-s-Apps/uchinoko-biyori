@@ -41,7 +41,7 @@ function make(size){
     {
       // うちのこの 足もとと むき（からだの ころがり・ゆれは 入れない）から 見る。うごきを ならべる とき（base）は、はじめの 場所と むきに とめる
       // （うちのこが まわっても ころがっても カメラは ついて いかない）
-      const B = base || { x:P.u, z:P.v, yaw:P.yaw }, c = Math.cos(B.yaw), s = Math.sin(B.yaw), put = q => q.set(B.x + (q.x * c + q.z * s) * P.S, q.y * P.S, B.z + (-q.x * s + q.z * c) * P.S);
+      const B = base || { x:P.u, z:P.v, yaw:P.yaw }, c = Math.cos(B.yaw), s = Math.sin(B.yaw), k = B.S || P.S, put = q => q.set(B.x + (q.x * c + q.z * s) * k, (B.y || 0) + q.y * k, B.z + (-q.x * s + q.z * c) * k);
       put(tgt); put(pos);
     }
     C.cam.position.copy(pos); C.cam.lookAt(tgt); C.cam.updateMatrixWorld();
@@ -121,6 +121,60 @@ window.strip = async function(o){
     await new Promise(ok => setTimeout(ok, 0));
   }
   return times.length;
+};
+/* 季節の かざり（置きもの・つるす もの）を ならべる：1行 ＝ 1つ。左は 2D の 絵、右は 3D を いくつかの むきから。
+   window.decorSheet({ ids:[…], views:[…], size, d, hd, t }) → #sheet に。SEASON_DECOR は view.py が src/js_features.js から 入れる。
+   むきは 置きものの 正面から（かべを せに して いる）。t は ゆれを 見る 時刻（秒） */
+window.decorIds = () => Object.keys(window.SEASON_DECOR || {});
+window.viewApi = () => api;   // ためし用（いまの 3D の 入れもの）
+const svgImg = svg => new Promise(ok => {
+  const m = /viewBox="\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([-\d.]+)[\s,]+([-\d.]+)\s*"/.exec(svg || ''); if (!m) return ok(null);
+  let t = svg.replace(/<svg\b/, m0 => m0 + ` width="${m[3] * 6}" height="${m[4] * 6}"`); if (t.indexOf('xmlns=') < 0) t = t.replace(/<svg\b/, m0 => m0 + ' xmlns="http://www.w3.org/2000/svg"');
+  const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t);
+});
+window.decorSheet = async function(o){
+  const size = o.size || 300, views = o.views || ['front', 'q', 'side', 'back', 'top'], ids = o.ids || window.decorIds();
+  make(size);
+  const sheet = document.getElementById('sheet'), g = sheet.getContext('2d'), rows = [];
+  for (const id of ids){
+    const sd = window.SEASON_DECOR[id]; if (!sd) continue;
+    const tsuyu = id === 'tsuyu', item = tsuyu ? null : sd.item, hang = sd.hang || (tsuyu ? sd.item : null);
+    if (item) rows.push({ id, kind:'item', svg:item, season:{ id, garland:sd.g || null, item, hang } });
+    if (hang) rows.push({ id, kind:'hang', svg:hang, season:{ id, garland:sd.g || null, item, hang } });
+  }
+  sheet.width = size * (views.length + 1); sheet.height = size * rows.length;
+  g.fillStyle = '#EDF3F0'; g.fillRect(0, 0, sheet.width, sheet.height);
+  const { R, C, P } = api._, wp = new T.Vector3();
+  api.setPet(LOOK, { head:null, face:null, neck:null });   // うちのこが いないと カメラが うごかない
+  api.moveTo(ROOM.n - .8, ROOM.n - .8, 0);   // うちのこは すみへ
+  const inp = { pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false };
+  for (let r = 0; r < rows.length; r++){
+    const row = rows[r];
+    api.setRoom(Object.assign({}, ROOM, { season:row.season }));
+    for (let i = 0; i < 30; i++) api.frame(.05, inp, false);
+    await new Promise(ok => setTimeout(ok, 60));   // 板の 絵（立体の ない とき）が 読めるまで
+    const S = R.season, obj = row.kind === 'item' ? S.item : S.hang;
+    if (obj){
+      obj.updateWorldMatrix(true, false); obj.getWorldPosition(wp);
+      if (row.kind === 'item') base = { x:wp.x, z:wp.z, y:0, yaw:S.kind === 'solid' ? obj.rotation.y : Math.atan2(ROOM.n / 2 - wp.x, ROOM.n / 2 - wp.z), S:1 };   // 立体は 置きものの 正面から
+      else base = { x:wp.x, z:wp.z, y:wp.y, yaw:Math.PI / 2, S:1 };   // かべ（x = 0）から おへやの ほうを むく
+      for (let c = 0; c < views.length; c++){
+        const V = VIEWS[views[c]] || VIEWS.front;
+        window.view = row.kind === 'item' ? Object.assign({ d:o.d || 3.6, ty:o.ty != null ? o.ty : .5, tz:0 }, V) : Object.assign({ d:o.hd || 1.5, ty:-.24, tz:0 }, V);
+        C.update(); R.update(0, o.t || 0, C.cam, true, true);
+        if (S.tick && o.t != null) S.tick(o.t); if (S.hangTick && o.t != null) S.hangTick(o.t);
+        api.frame(0, Object.assign({}, inp, { calm:true }));
+        g.drawImage(cv, (c + 1) * size, r * size, size, size);
+      }
+    }
+    const img = await svgImg(row.svg);
+    if (img){ const k = Math.min(size * .8 / img.width, size * .8 / img.height), w = img.width * k, h = img.height * k; g.fillStyle = '#FFFFFF'; g.fillRect(4, r * size + 4, size - 8, size - 8); g.drawImage(img, (size - w) / 2, r * size + (size - h) / 2, w, h); }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, r * size, 190, 16);
+    g.fillStyle = '#333'; g.font = '11px sans-serif'; g.fillText(row.id + '（' + (row.kind === 'item' ? '置きもの' : 'つるす') + '・' + (S.kind || (S.hangTick ? 'solid' : '')) + '）', 4, r * size + 12);
+    await new Promise(ok => setTimeout(ok, 0));
+  }
+  base = null;
+  return rows.map(x => x.id + ':' + x.kind);
 };
 })();
 </script>

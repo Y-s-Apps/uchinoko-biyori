@@ -15,16 +15,29 @@
   python3 tools/room3d/view.py NAME --pose sit --to side --back 2 --times 0,.3,.6,1,2,2.3,2.8   体勢の うつりかわり（--to：0秒で なる 体勢・--back：もどる 秒）
     --span はじめ:おわり:こま数　 --times 秒,秒,…　 --end げい・しぐさが おわる 秒（書かなければ アプリと 同じ 長さ）
 
+  季節の かざり（置きもの・つるす もの）を ならべる（左＝2D の 絵・右＝3D を いくつかの むきから）：--decor
+  python3 tools/room3d/view.py NAME --decor all                                        ぜんぶ（14）
+  python3 tools/room3d/view.py NAME --decor halloween,summer [--views front,q,side,back,top] [--d 3.6] [--ty .5] [--hd 1.5] [--t 1.2]
+    --d：置きものの カメラの 遠さ　 --hd：つるす ものの カメラの 遠さ　 --t：ゆれを 見る 時刻（秒）
+
 うちのこは 見本の 子（クリームの ポメラニアン）。3D の 絵は src/room3d/ の いまの ファイル（まとめなおす＝src/room3d_bundle.js は さわらない）。
 3D は SwiftShader で 描く（重い。smoke.py の 3D の ためしと 同時に 走らせない）。"""
-import asyncio, base64, os, subprocess, sys
+import asyncio, base64, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import smoke
 from playwright.async_api import async_playwright
 
 OUT = os.path.join(smoke.ROOT, 'smoke-out', 'room3d-view')
-FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span')
+FLAGS = ('views', 'size', 'per', 'd', 'ty', 'pose', 'expr', 'gest', 'trick', 'to', 'back', 'end', 'times', 'span', 'decor', 'hd', 't')
+
+
+def season_decor_src():
+    """src/js_features.js の SEASON_DECOR（季節の かざりの 2D の 絵）を そのまま 取りだす（{ … } の 文字列）"""
+    s = open(os.path.join(smoke.ROOT, 'src', 'js_features.js'), encoding='utf-8').read()
+    m = re.search(r'^const SEASON_DECOR = (\{.*?^\});$', s, flags=re.S | re.M)
+    if not m: sys.exit('js_features.js に SEASON_DECOR が 見つかりません')
+    return m.group(1)
 
 
 async def main():
@@ -40,6 +53,7 @@ async def main():
         i += 1
     if not rest: sys.exit(__doc__)
     name, picks = rest[0], rest[1:]
+    if 'decor' in opt and 'views' not in [x[2:] for x in a if x.startswith('--')]: opt['views'] = 'front,q,side,back,top'
     os.makedirs(OUT, exist_ok=True)
     r = subprocess.run(['node', os.path.join(HERE, 'build_room3d.mjs'), '--dev', os.path.join(OUT, 'room3d_dev.js')])
     if r.returncode: sys.exit(r.returncode)
@@ -52,6 +66,27 @@ async def main():
         pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
         await pg.goto(f'http://127.0.0.1:{port}/tools/room3d/view.html')
         wears = await pg.evaluate('wearIds()')
+        if 'decor' in opt:
+            # 季節の かざり（1行 ＝ 1つ。左＝2D の 絵）
+            await pg.evaluate("src => { window.SEASON_DECOR = (0, eval)('(' + src + ')'); }", season_decor_src())
+            allids = await pg.evaluate('decorIds()')
+            ids = allids if opt['decor'] == 'all' else [x for x in opt['decor'].split(',') if x]
+            bad = [x for x in ids if x not in allids]
+            if bad: sys.exit(f'しらない かざり：{bad}（{allids}）')
+            per, n = max(1, int(opt['per'])), 0
+            for k in range(0, len(ids), per):
+                o = {'ids': ids[k:k + per], 'views': opt['views'].split(','), 'size': int(opt['size'])}
+                for key in ('d', 'ty', 'hd', 't'):
+                    if key in opt: o[key] = float(opt[key])
+                rows = await pg.evaluate('o => decorSheet(o)', o)
+                url = await pg.evaluate("document.getElementById('sheet').toDataURL('image/png')")
+                path = os.path.join(OUT, f'{name}-{n}.png' if len(ids) > per else f'{name}.png')
+                with open(path, 'wb') as f: f.write(base64.b64decode(url.split(',')[1]))
+                print(path, rows)
+                n += 1
+            await b.close(); httpd.shutdown()
+            if errs: print('ページの エラー：', errs[:8]); sys.exit(1)
+            return
         if 'span' in opt or 'times' in opt:
             # うごきを 時間の じゅんに（よこ＝時間・たて＝むき）
             if 'span' in opt:
