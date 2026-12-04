@@ -955,6 +955,12 @@ button{font:inherit;color:inherit}
 .seg button{flex:1;border:0;border-radius:10px;padding:8px;background:transparent;font-weight:900;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 2px 0 rgba(0,0,0,.06)}
 .breedgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:340px;overflow:auto;padding:2px}
+/* 種類の タイルの 名前（2026-12-05）：ねこの「ノルウェージャン」（8文字＝12px だと 96px）が、375〜393px の 画面で タイルに 入らずに ことばの まんなかで 切れて いた
+   （ねこの 一覧は 改行の ためしで 見て いなかった）。タイルの よこの すき間を つめて（6px → 2px）、せまい 画面では 字を すこしだけ 小さく（11px より 小さくは しない）：
+   タイルの 中の 幅＝(画面の 幅 − 92px) ÷ 3（92＝.onboard の 左右 32＋カード 28＋この 入れもの 4＋すき間 16＋タイルの 左右 4×3）に、8文字と 左右 2px ずつの ゆとりが 入る 大きさ。
+   .onboard・カード・ここの すき間を かえたら 見なおす（tools/linebreak.py の ob_edit_now_cat・ob_edit_cat が 見はる） */
+.breedgrid .tile{padding-inline:2px}
+.breedgrid .tile>span{font-size:clamp(11px,calc((100vw - 104px) / 24),12px)}
 /* 耳・しっぽの えらび方（「名前・みためを変える」。2026-12-04。js_onboard.js の renderShape）：絵の タイルを 4れつ */
 .shapegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .shapegrid .tile{padding:8px 2px}
