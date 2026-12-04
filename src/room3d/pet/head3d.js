@@ -5,7 +5,7 @@
  *   毛の 形（coat）＝頭の りんかく、顔の もよう（face・marks）、口もと（犬＝muzzle の 長さ、ねこ＝ほおの ふくらみ・ひげ）、耳 7しゅるい（ear）。
  *
  *   buildHead(X) … X：{ kit, root, L（look）, Z（shape3d.js の 形）, col（色）, hex（chest・muzzle の 16進）, M（もようの 色） }
- *     返す：{ head, eyes, ears〈{ g, rx, ry, rz, floppy }〉, tongue, mouthW, mouthO, blush, brow, mouthAt〈口の 場所。頭の 入れものの 中〉, lickK〈ぺろりの 大きさ〉 } */
+ *     返す：{ head, eyes, ears〈{ g, rx, ry, rz, floppy }〉, tongue, mouthW, mouthO, blush, brow, mouthAt〈口の 場所。頭の 入れものの 中〉, lickK〈ぺろりの 大きさ〉, earTop〈立ち耳の 先の 高さ〉 } */
 import * as T from 'three';
 import * as V2 from './pet3d_v2.js';
 import { PID } from './shape3d.js';
@@ -82,15 +82,19 @@ export function buildHead(X){
       f = Math.max(f, SS(-v, .8, .95));
     }
     if (f > 0) out.lerp(col.face, f * front);
-    // しま（ねこの ひたいと ほお。うしろは 頭の てっぺんから くびへ たてに ながれる しま）
+    // しま（2D の 正面と うしろすがたの 絵と 同じ ところ）：ひたいの 3本は 頭の てっぺんを こえて うしろあたままで つづく・ほおの 2本ずつは よこから 前と うしろへ・うなじに 弧が 1本
     if (M.stripes){
-      const lines = [[-.133, .86, -.1, .63], [0, .94, 0, .67], [.133, .86, .1, .63], [-1, -.04, -.77, -.1], [-.97, -.24, -.77, -.24], [1, -.04, .77, -.1], [.97, -.24, .77, -.24]];
-      let s = 0; for (const l of lines) s = Math.max(s, 1 - SS(seg(u, v, ...l), .03, .05));
-      out.lerp(M.stripes, s * front);
-      const back = 1 - SS(z, -.4, -.05), lon = Math.atan2(x, -z) / .42;
-      out.lerp(M.stripes, back * (1 - SS(Math.abs(((lon % 1) + 1.5) % 1 - .5), .17, .26)) * SS(v, -.45, -.15));
+      let s = 0;
+      for (const [c0, vEnd] of [[-.133, .63], [0, .67], [.133, .63]]){
+        const cu = c0 * (.75 + .25 * SS(v, .63, .86));
+        s = Math.max(s, 1 - SS(v >= vEnd ? Math.abs(u - cu) : Math.hypot(u - c0 * .75, v - vEnd), .03, .05));
+      }
+      for (const l of [[-1, -.04, -.77, -.1], [-.97, -.24, -.77, -.24], [1, -.04, .77, -.1], [.97, -.24, .77, -.24]]) s = Math.max(s, 1 - SS(seg(u, v, ...l), .03, .05));
+      if (z < 0 && Math.abs(u) < .42) s = Math.max(s, (1 - SS(Math.abs(v + .667 + .088 * (1 - (u / .367) ** 2)), .03, .05)) * (1 - SS(Math.abs(u), .34, .4)) * (1 - SS(z, -.4, -.05)));
+      out.lerp(M.stripes, s);
     }
-    if (M.spots){ let s = 0; for (const [cu, cv, r] of headSpots) s = Math.max(s, ell(u, v, cu, cv, r, r * 1.15, .3)); out.lerp(M.spots, s * front); }
+    // はんてん（うしろあたまにも 同じ ところに）
+    if (M.spots){ let s = 0; for (const [cu, cv, r] of headSpots) s = Math.max(s, ell(u, v, cu, cv, r, r * 1.15, .3)); out.lerp(M.spots, s); }
     if (M.brows) out.lerp(M.brows, Math.max(ell(u, v, -EXu, .35, .092, .078, .3), ell(u, v, EXu, .35, .092, .078, .3)) * front);
     if (M.mask) out.lerp(M.mask, .92 * (1 - SS(((u / maskR[0]) ** 2 + ((v - maskV) / maskR[1]) ** 2), .25, 1.05)) * front);
   };
@@ -196,32 +200,52 @@ export function buildHead(X){
   }
 
   /* ----- 耳（2D の 7しゅるい） ----- */
-  const ears = [];
+  const ears = []; let earTop = 0;   // earTop＝立ち耳の 先の 高さ（頭の まんなかから）
   const earFleece = curly ? fleeceField(true) : null, earTufts = (fluffy || longCoat) ? puffField(16, 3.3) : null;
   const triProfile = [[1, 0], [.94, .2], [.74, .45], [.46, .72], [.16, .94], [.01, 1]];
   const upProfile = (cat || L.ear === 'small') ? triProfile : [[.67, 0], [.97, .17], [1, .32], [.85, .52], [.54, .78], [.15, .96], [.005, 1]];
   // 立ち耳：つけねを 頭の 中まで のばして（root）、かたむけても 耳と 頭の あいだに すきまが できない ように
-  const upright = (g, w, h, hexCol, flatZ = .55) => {
+  // 耳の 内がわ（2D の 絵の 内がわの 三角）：耳の 前の 面に そった うすい 面。下から 16%〜80% の 高さ・はばは 耳の 2/3 から 先へ すぼまる
+  const profAt = yy => { for (let i = 1; i < upProfile.length; i++) if (yy <= upProfile[i][1]){ const a = upProfile[i - 1], b = upProfile[i]; return a[0] + (b[0] - a[0]) * (yy - a[1]) / (b[1] - a[1]); } return 0; };
+  const innerGeo = (w, h, flatZ) => {
+    const R = 10, K = 8, pos = [], idx = [];
+    for (let r = 0; r <= R; r++){
+      const tau = r / R, yy = .16 + .64 * tau, rad = profAt(yy) * w, half = .66 * (1 - Math.pow(tau, 2.2)) * rad;
+      for (let k = 0; k <= K; k++){
+        const x = (k / K * 2 - 1) * half;
+        pos.push(x, yy * h, Math.sqrt(Math.max(0, rad * rad - x * x)) * flatZ + .004);
+        if (r && k){ const b1 = r * (K + 1) + k, b0 = b1 - 1, a1 = b1 - (K + 1), a0 = a1 - 1; idx.push(a0, a1, b0, b0, a1, b1); }
+      }
+    }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    return geo;
+  };
+  // 立ち耳：つけねを 頭の 中まで のばして（root）、かたむけても 耳と 頭の あいだに すきまが できない ように。
+  // inner：'patch'＝内がわの 面（2D の 絵と 同じ 三角）・'oval'＝小さい 耳の 犬（ポメラニアン。だんかい 2 までと 同じ 見た目）・null＝なし（半分 おれた 耳）
+  const upright = (g, w, h, hexCol, flatZ = .55, inner = 'patch') => {
     const r0 = upProfile[0][0], prof = [[r0 * .92, -.6], [r0 * 1.02, -.28], ...upProfile];
     const m = kit.add(g, new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r * w, y * h)), 22), kit.std(hexCol), 0, 0, 0); m.scale.z = flatZ;
-    kit.oval(g, kit.plain(innerHex(hexCol)), 0, h * .4, w * flatZ * .52, w * .5, h * .32, w * .1);
+    if (inner === 'oval') kit.oval(g, kit.plain(innerHex(hexCol)), 0, h * .4, w * flatZ * .52, w * .5, h * .32, w * .1);
+    else if (inner === 'patch') kit.add(g, innerGeo(w, h, flatZ), kit.plain(innerHex(hexCol)));
   };
   const t = L.ear;
   for (const s of [-1, 1]){
     const earHex = s < 0 ? earLHex : earRHex;
     let base, g, rx = 0, ry = 0, rz = 0, floppy = false;
     if (t === 'pointy' || t === 'big' || t === 'small'){
+      // [はばの はんぶん, 高さ, つけねの u, v, w（前後）, 外への かたむき]。高さと かたむきは、正面から 見た 耳の 先が 2D の 絵（EARS）の 先に かさなる ように
       const spec = cat
-        ? { pointy: [.16, .25, .58, .72, .1, .3], big: [.175, .31, .6, .7, .06, .36], small: [.13, .17, .55, .76, .12, .24] }[t]
-        : { pointy: [.15, .27, .56, .74, .06, .3], big: [.175, .37, .6, .7, .02, .46], small: [.102, .19, .52, .79, .1, .3] }[t];
+        ? { pointy: [.16, .37, .58, .72, .1, .28], big: [.185, .46, .6, .7, .06, .38], small: [.12, furry ? .19 : .23, .55, .76, .12, .27] }[t]
+        : { pointy: [.155, .36, .56, .74, .06, .33], big: [.19, .455, .6, .7, .02, .41], small: [.102, .19, .52, .79, .1, .3] }[t];
       base = onHead(s * spec[2], spec[3], spec[4], t === 'small' && furry ? 0 : .045);
       g = kit.group(head, base.p.x, base.p.y, base.p.z); rz = -s * spec[5]; ry = s * .28;
-      upright(g, spec[0], spec[1], earHex, t === 'small' && !cat ? .68 : .55);
+      upright(g, spec[0], spec[1], earHex, t === 'small' && !cat ? .68 : .55, t === 'small' && !cat ? 'oval' : 'patch');
+      earTop = Math.max(earTop, base.p.y + spec[1] * Math.cos(spec[5]));
     } else if (t === 'semi'){
       // 半分 おれた 耳：小さい 立ち耳の 先が 前へ おれる
       base = onHead(s * .6, .72, .04, .04);
       g = kit.group(head, base.p.x, base.p.y, base.p.z); rz = -s * .3; ry = s * .2;
-      upright(g, .13, .16, earHex);
+      upright(g, .13, .16, earHex, .55, null);
       const tip = kit.group(g, 0, .13, .01);
       tip.rotation.x = 2.05;
       kit.oval(tip, kit.std(earHex), 0, .06, .012, .105, .075, .028);
@@ -253,5 +277,5 @@ export function buildHead(X){
     ears.push({ g, rx, ry, rz, floppy });
   }
 
-  return { head, eyes, ears, tongue, mouthW, mouthO, blush, brow, mouthAt, lickK, onHead };
+  return { head, eyes, ears, tongue, mouthW, mouthO, blush, brow, mouthAt, lickK, onHead, earTop };
 }

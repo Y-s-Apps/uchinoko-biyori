@@ -359,7 +359,7 @@ export function makeDirector(scene, room, cam){
     R.head.updateWorldMatrix(true, false);
     R.head.getWorldPosition(out.head); R.head.getWorldQuaternion(hq);
     { const q = P.m.userData.size.mouth || MOUTH0; out.mouth.set(q[0], q[1], q[2]).multiplyScalar(P.S).applyQuaternion(hq).add(out.head); }
-    out.top.copy(out.head); out.top.y += .36 * P.S;
+    out.top.copy(out.head); out.top.y += (P.m.userData.size.topY || .36) * P.S;
     return out;
   };
   P.petScene = P.g;

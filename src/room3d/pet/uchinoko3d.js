@@ -98,7 +98,8 @@ export function makePet3D(look, wear){
 
   /* ----- えりの 毛（くびを かこむ。くびの 入れものに つく）。毛の ない 子は わの 中の くび だけ ----- */
   const maneGeo = sdfMesh(Z.manePuff, Z.maneSmooth, [-.52, .2 + UP, -.32], [.52, .8 + UP, .62], CELL.mane, Z.COL
-    ? (x, y, z, nx, ny, nz, c) => { c.copy(col.body).lerp(col.ruff, SS(z, -.05, .25)); if (Z.maneV) c.multiplyScalar(Z.maneV(x, y, z)); }
+    // うしろは からだの 色へ。ふつうの えり（mid）は 2D の うしろすがたと 同じ（からだの 色に むねの 色を すこし＝頭と からだの さかいが 見える）
+    ? (x, y, z, nx, ny, nz, c) => { c.copy(col.body).lerp(col.ruff, (Z.ruff === 'big' ? 0 : .7) + (Z.ruff === 'big' ? 1 : .3) * SS(z, -.05, .25)); if (Z.maneV) c.multiplyScalar(Z.maneV(x, y, z)); }
     : (x, y, z, nx, ny, nz, c) => { c.copy(jk ? col.main : col.body).lerp(col.chest, .9 * SS(nz, .45, .85) * (1 - SS(Math.abs(x), .11, .2))); });
   // 番号は からだと 同じ：えりの 毛と からだの さかいめには、手前に かさなる ところ（奥ゆきが とぶ ところ）にだけ 線が 出る＝毛が からだに なじむ
   const mane = kit.add(neckG, maneGeo, kit.skin); mane.name = 'mane'; mane.userData.pid = PID.torso;
@@ -198,21 +199,30 @@ export function makePet3D(look, wear){
     const wLeg = SS(dc - dl, -.035, .03), wBody = 1 - wLeg;
     const ux = (x - BC[0]) / BR[0], uy = (y - BC[1]) / BR[1], uz = (z - BC[2]) / BR[2], l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1, dx = ux / l, dy = uy / l, dz = uz / l;
     c.copy(col.body);
-    // せなかだけ：からだの 色は 上 はんぶん（むねの 前は 頭の 色）。足は 頭の 色
-    if (jk) c.lerp(col.main, 1 - SS(dy, -.3, -.08) * (1 - SS(dz, .5, .78) * (1 - SS(dy, .55, .8))) * wBody);
-    // くら（せなかの 色）：せなかから わきの まんなかまで。おしりの ふくらみ（ふともも）の 上も
-    if (M.saddle){
-      c.lerp(M.saddle, SS(dy, .12, .38) * (1 - SS(dz, .4, .72)) * wBody);
-      for (const Lg of LEGS) if (Lg.hn){
-        const h = 1 - SS(sdEll(x - Lg.hn[0], y - Lg.hn[1], z - Lg.hn[2], HN_R[0], HN_R[1], HN_R[2]), -.03, .05);
-        if (h > 0) c.lerp(M.saddle, h * wBody * (1 - .7 * SS(Lg.hn[1] - y, -.2 * HN_R[1], .7 * HN_R[1])));
-      }
+    // おしりの ふくらみ（hn）と うしろ足の 上がわ（thigh）：2D の 絵の おしり（haunch）
+    let hn = 0, thigh = 0;
+    if (jk || M.saddle){
+      for (const Lg of LEGS) if (Lg.hn) hn = Math.max(hn, 1 - SS(sdEll(x - Lg.hn[0], y - Lg.hn[1], z - Lg.hn[2], HN_R[0], HN_R[1], HN_R[2]), .02, .09));   // 毛の こぶの 先まで
+      if (wLeg > 0 && LEGS[li].hind){ Z.legParts(LEGS[li], x, y, z, lpP); thigh = wLeg * (1 - SS(lpP[0] - lpP[1], -.03, .03)); }
     }
-    // からだの ぶち（三毛など）
+    // せなかだけ：からだの 色は せなか・わき・おしり（2D の よこむきの 絵の さかいめ：まんなかは 上 はんぶん・うしろは おしりの 下まで）。
+    // 正面の まんなかの 列（むね・おなか）と 足は 頭の 色、おしりは からだの 色（2D の 正面・うしろすがたと 同じ）
+    if (jk){
+      const db = dz - .15, yb0 = .07 - (db < 0 ? .58 : .46) * db * db;
+      const wJ = SS(dy - yb0, -.1, .1) * (1 - SS(dz, .45, .75) * (1 - SS(Math.abs(dx), .3, .55))) * wBody;
+      c.lerp(col.main, 1 - Math.max(wJ, hn, thigh));
+    }
+    // くら（せなかの 色）：せなかから わきの まんなかまで・かたの 上まで。おしりも（2D の 正面・うしろすがたの おしり）
+    if (M.saddle){
+      const dr = Math.max(0, -dz - .2), yb0 = .25 - .8 * dr * dr;   // うしろは おしりの 下の ほうまで（2D の うしろすがた）
+      c.lerp(M.saddle, Math.max(SS(dy - yb0, -.13, .13) * (1 - SS(dz, .62, .9)) * wBody, hn, thigh));
+    }
+    // からだの ぶち（三毛など）。2D の 絵の 場所：patchR＝左の わき（正面で 見る 人の 右・うしろすがたで 左上）と 右うしろの せなか（よこむきの 絵の 大きい ぶち）、
+    // patchL＝右の わきばらの うしろ（うしろすがたで 右下）と 右の 前の 下（よこむきの 絵の 小さい ぶち）
     if (mk.bodyPatch){
-      const blob = (cx, cy, cz, r) => (1 - SS(1 - (dx * cx + dy * cy + dz * cz), r * .75, r * 1.25)) * wBody;
-      if (M.patchR){ c.lerp(M.patchR, blob(.62, .55, .1, .22)); c.lerp(M.patchR, blob(-.2, .62, -.62, .14)); }
-      if (M.patchL){ c.lerp(M.patchL, blob(-.78, -.05, -.25, .2)); c.lerp(M.patchL, blob(.35, .3, -.75, .12)); }
+      const blob = (cx, cy, cz, deg) => { const a = Math.cos(deg * Math.PI / 180); return SS((dx * cx + dy * cy + dz * cz) / Math.hypot(cx, cy, cz), a - .05, a + .05) * wBody; };
+      if (M.patchR){ c.lerp(M.patchR, blob(.8, .3, .1, 36)); c.lerp(M.patchR, blob(-.45, .65, -.6, 22)); }
+      if (M.patchL){ c.lerp(M.patchL, blob(-.8, -.12, -.5, 27)); c.lerp(M.patchL, blob(-.75, -.3, .45, 18)); }
     }
     c.lerp(col.chest, .9 * t);
     // しま：からだの わきの おび（うしろへ ながれる）と せなかの すじ・足の わ 2本
@@ -315,7 +325,8 @@ export function makePet3D(look, wear){
 
   root.userData.height = .33 + UP;
   root.userData.ink = kit.ink; root.userData.flats = kit.flats;
-  root.userData.size = { H: .33 + UP, BW: BR[0], BH: BR[1], BL: BR[2], HR, headY: HEAD[1], headZ: HEAD[2], top: HEAD[1] + HR[1] + .2, fit: Z.fit, mouth: Hd.mouthAt };
+  root.userData.size = { H: .33 + UP, BW: BR[0], BH: BR[1], BL: BR[2], HR, headY: HEAD[1], headZ: HEAD[2], top: HEAD[1] + HR[1] + .2, fit: Z.fit, mouth: Hd.mouthAt,
+    topY: Math.max(.36, Hd.earTop - .11) };   // topY＝ふきだしを 置く 高さ（頭の まんなかから。大きい 耳の 子は 耳の 先の すこし 下）
   root.userData.rig3 = { Z, head, eyes, ears, tongue, tongue0: tongue.position.clone(), lickK: Hd.lickK, mouthW, mouthO, blush, brow, chestG, pelvisG, neckG, pawG, tailG, tail: Tl, ends, bChest, bPelvis, legRig, hnBones, skeleton, skin,
     sitC: SIT_C, sitP: SIT_BEND, sitFoot, begA: BEG_A, begLift: BEG_LIFT, lieDrop: Z.lieDrop, seed: (rgb(cHex.main)[0] % 17) / 10,
     st: null };
