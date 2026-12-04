@@ -16,6 +16,7 @@
   python3 tools/poses.py                    # HEAD と くらべる。一覧の PNG は smoke-out/poses/
   python3 tools/poses.py --ref b5e13c4      # くらべる 版
   python3 tools/poses.py --no-ref           # くらべない（一覧と はみだし・首の ずれ だけ）
+  python3 tools/poses.py --self             # 道具の たしかめ：いまの src/ どうしを くらべる（ぜんぶ「おなじ」に なる はず。2026-12-05）
   python3 tools/poses.py --dark             # ダーク（prefers-color-scheme: dark）
   python3 tools/poses.py --only sit,sleep   # 場面を しぼる
   python3 tools/poses.py --changed down,sleep   # 見た目を かえる つもりの 場面（ちがっても NG に しない。一覧の PNG と diff で 目で 見る）
@@ -102,7 +103,7 @@ STATES = [
 # 2026-11-27 に ピクセルで はかった ほんとうの はみだし：ごろん 40（下。うさぎのみみ・大きい 耳が さかさで ゆかの 前へ。体勢は 止まった まま＝
 # svg ごと まわすので グループが わくの 外へ うごく アニメでは ない）、のび 17（右。みじかい足の 前足の 先）、くんくん 0
 OUT_OK = {'p-side': 50, 'p-side-sad': 50, 's-sniff': 36, 's-stretch': 40, 's-bow': 40, 's-pounce': 40, 's-trstretch': 40}
-VIEW_H = 2400   # 画面の 高さ（一覧 1つ 2192px より 高く。下の main の ところに わけ）
+VIEW_H = 1000   # 画面の 高さ＝一覧を とる 帯の 高さ（steady の ところに わけ）
 CARD_CSS = '.pv-eyes-open,.pv-eyes-closed,.pv-brow-sad,.pv-mouth-w{display:none}.pv-cheek{opacity:.8}'   # js_line.js の CardArt と 同じ
 
 HARNESS_CSS = r'''
@@ -215,15 +216,35 @@ async def shoot(page, cls, t, grid='psxGrid'):
 
 
 async def steady(page, grid='psxGrid'):
-    """2回 つづけて 同じに なるまで とる（念のため。5回まで）"""
-    el = await page.query_selector('#' + grid)
-    prev = await el.screenshot()
-    for _ in range(4):
-        cur = await el.screenshot()
-        if cur == prev:
-            break
-        prev = cur
-    return prev
+    """一覧を 画面の 高さの 帯に わけて、その 帯が 画面の 中に ある ときに とって つなぐ（PNG の バイト列を 返す）。
+    帯ごとに、2回 つづけて 同じに なるまで とる（念のため。5回まで）。
+
+    わけ（2026-12-05）：一覧（2192px）は 画面（1000px）より 高い。前は 一覧を まるごと 1回で とって いた（画面の 外も いっしょに とる）が、
+    画面の 外の ところ（一覧の 1100px より 下）で、ぼうし・目・口・足・ラベルが ぬけた 絵が とれる ことが あった
+    （同じ CSS・同じ 絵の ファイルどうしで 109 とおりの うち 7 とおりが「ちがう」。やりなおすと おなじ。2つの ページが 同じ ように ぬけると「おなじ」に なって しまう）。
+    画面を 一覧より 高く する（2400px）と ぬけないが、同じ 中身の ページどうしで、先に とった ページだけ ふちの 色が すこし ちがう 場面が あった（b-down・b-walk。7 だんかい まで）。
+    帯に わけて 画面の 中だけを とると、同じ 中身の ページ 3まいで 1画素も ちがわなかった（ぬけも ない）。"""
+    from PIL import Image
+    box = await page.evaluate("""g => { const r = document.getElementById(g).getBoundingClientRect();
+        return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }""", grid)
+    out = Image.new('RGB', (round(box['w']), round(box['h'])))
+    y = 0
+    while y < box['h']:
+        h = min(VIEW_H, box['h'] - y)
+        await page.evaluate('y => window.scrollTo(0, y)', box['y'] + y)
+        top = box['y'] + y - await page.evaluate('scrollY')   # 画面の 中での 帯の 上（いちばん 下まで スクロールした ときは 0 より 大きい）
+        clip = {'x': box['x'], 'y': top, 'width': box['w'], 'height': h}
+        prev = await page.screenshot(clip=clip)
+        for _ in range(4):
+            cur = await page.screenshot(clip=clip)
+            if cur == prev:
+                break
+            prev = cur
+        out.paste(Image.open(io.BytesIO(prev)).convert('RGB'), (0, round(y)))
+        y += h
+    buf = io.BytesIO()
+    out.save(buf, 'PNG')
+    return buf.getvalue()
 
 
 def diff(a, b):
@@ -248,9 +269,6 @@ async def main(a):
     errors, problems = [], []
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=CHROMIUM_ARGS)
-        # 画面の 高さは 一覧 1つ（187こ ÷ 12れつ ＝ 16行 × 136px ＋ 16 ＝ 2192px）より 高く：一覧が まるごと 画面の 中に 入る。
-        # 2026-12-05：高さ 1000 の ときに、画面の 外に なる ところ（一覧の 1100px より 下）で、ぼうし・目・口・足・ラベルの かききれて いない 絵が
-        # とれる ことが あった（同じ CSS・同じ 絵の ファイルで 109 とおりの うち 7 とおりが「ちがう」。その 7つ だけを やりなおすと ぜんぶ おなじ）
         ctx = await browser.new_context(viewport={'width': 1500, 'height': VIEW_H}, device_scale_factor=1,
                                         color_scheme='dark' if a.dark else 'light', reduced_motion='no-preference')
 
@@ -261,13 +279,15 @@ async def main(a):
             await pg.wait_for_function('window.psx && psx.n > 0')
             return pg
 
+        ref = None if a.self_ else a.ref   # --self：いまの src/ どうし（道具の たしかめ）
+        ref_name = 'いまの src/ どうし（--self）' if a.self_ else a.ref
         new = await open_page(None)
-        old = None if a.no_ref else await open_page(a.ref)
+        old = None if a.no_ref else await open_page(ref)
         n = await new.evaluate('psx.n')
         if old is not None and n != await old.evaluate('psx.n'):
             problems.append('場面の 数が ちがう（ためしの 作り方の まちがい）')
-        print(f'場面：{n} こ × {sum(len(s[2]) for s in states)} とおり（{a.ref if old else "くらべない"}）')
-        ref_css = '' if a.no_ref else read_src('head.html', a.ref)
+        print(f'場面：{n} こ × {sum(len(s[2]) for s in states)} とおり（{ref_name if old else "くらべない"}）')
+        ref_css = '' if a.no_ref else read_src('head.html', ref)
         same = total = fresh_n = 0
         retaken = []
         changed = set((a.changed or '').split(',')) - {''}
@@ -295,8 +315,8 @@ async def main(a):
                 elif old is not None:
                     total += 1
                     n_px, d = diff(await shoot(old, cls, t, grid), img)
-                    # ちがったら 2回まで とりなおす：アニメは 同じ 時刻で とめて あるので、ほんとうの ちがいは とりなおしても のこる。
-                    # かききれて いない 絵が とれた だけなら とりなおすと おなじに なる（そのときは「とりなおして おなじ」と 出して 数える＝だまって 通さない）
+                    # ちがったら 2回まで とりなおす（念のため）：アニメは 同じ 時刻で とめて あるので、ほんとうの ちがいは とりなおしても のこる。
+                    # とる ときの ゆらぎ だけなら とりなおすと おなじに なる（そのときは「とりなおして おなじ」と 出して 数える＝だまって 通さない）
                     again = 0
                     while n_px != 0 and again < 2:
                         again += 1
@@ -323,7 +343,7 @@ async def main(a):
         # CSS なし（うちのこカードと 同じ。ページの CSS が 効かない ところ）
         if old is not None and not a.only:
             for label, extra in (('nocss', ''), ('card', CARD_CSS)):
-                pn, po = await open_page(None, False, extra), await open_page(a.ref, False, extra)
+                pn, po = await open_page(None, False, extra), await open_page(ref, False, extra)
                 n_px, d = diff(await steady(po), await steady(pn))
                 total += 1
                 if n_px == 0:
@@ -349,6 +369,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--ref', default='HEAD', help='くらべる 版（git の コミット。既定 HEAD）')
     ap.add_argument('--no-ref', action='store_true', help='くらべない')
+    ap.add_argument('--self', dest='self_', action='store_true',
+                    help='いまの src/ どうしを くらべる（道具の たしかめ：同じ 中身の ページ 2まいで ぜんぶ「おなじ」に なる はず。ならなければ とり方が ゆらいで いる）')
     ap.add_argument('--out', default=os.path.join(ROOT, 'smoke-out', 'poses'))
     ap.add_argument('--dark', action='store_true')
     ap.add_argument('--only', help='場面の 名前（カンマで いくつも）')
