@@ -18,6 +18,9 @@
      オーナーの ゆるしを もらって 読んだ＝耳・毛・色の 値だけ）で 2D と 3D を 出す。この 版を はじめて ひらいた ときは、見本の 子を じどうで だいずに する。
      **わけ**：種類の 見本（小さい 耳の ポメラニアン）だけで ためして もらったので、アプリで だいず 本人（立ち耳・まいた しっぽ）に 出た 3D が、ためしで 見た 形と ちがった。
      ためしは「アプリで その 子に 出る 絵」を 見て もらう ための もの＝**オーナーの 子は いつも 本人の みためで 出す**（docs/PROJECT.md 5章「3D の おへや」）
+     **オーナーが みためを かえたら**（2026-12-05：耳・しっぽを えらびなおして 小さい 耳・ふさふさに）looks.json の 1こめを 直して 出しなおす。
+     その 版を はじめて ひらいた ときも、じどうで いまの みための だいずに そろえる（2026-12-10：端末の しるし uchinoko-biyori:try-own の 値を
+     みための 指紋〈own_tag〉に した。前は '1' だけで、前の みための だいずが のこって いる 端末では そろわなかった）
 ラン・ぼうけんの ファイルは 入れない（「あそぶ」の シートに タイルを 出さない）。src/ は かえない。
 """
 import base64, hashlib, json, os, re, shutil
@@ -70,8 +73,8 @@ AFTER = '''<style>
   /* ためし版だけ：しゅるいを えらぶ（41種。その 種類の 見本の 色に なる。きせかえ・なかよしは そのまま）。アプリの「みための へんこう」と 同じ 道（S.pet を 入れかえて Game.start） */
   var lab = document.createElement('label'), cap = document.createElement('span'), sel = document.createElement('select');
   lab.className = 'tryrow'; cap.textContent = 'しゅるい'; lab.appendChild(cap); sel.setAttribute('aria-label', 'しゅるい');
-  /* オーナーの 子（だいず 本人の みため）：種類の 見本とは ちがう 値（立ち耳・まいた しっぽ・白い 足先）。アプリで だいずに 出る 絵を ここで 見られる ように */
-  var OWN = normalizeLook(__OWN_LOOK__), OWN_KEY = JSON.stringify(OWN), isOwn = function(){ return !!S && JSON.stringify(normalizeLook(S.pet.look)) === OWN_KEY; };
+  /* オーナーの 子（だいず 本人の みため）：種類の 見本とは ちがう 値（からだの 色・白い 足先。2026-12-05 までは 耳・しっぽも＝立ち耳・まいた しっぽ）。アプリで だいずに 出る 絵を ここで 見られる ように */
+  var OWN = normalizeLook(__OWN_LOOK__), OWN_KEY = JSON.stringify(OWN), OWN_TAG = '__OWN_TAG__', isOwn = function(){ return !!S && JSON.stringify(normalizeLook(S.pet.look)) === OWN_KEY; };
   (function(){ var og = document.createElement('optgroup'), o = document.createElement('option'); og.label = 'オーナーの 子'; o.value = '@own'; o.textContent = 'だいず（本人の みため）'; og.appendChild(o); sel.appendChild(og); })();
   [['dog', '犬'], ['cat', 'ねこ']].forEach(function(g){ var og = document.createElement('optgroup'); og.label = g[1];
     BREEDS.forEach(function(b){ if (b.sp !== g[0]) return; var o = document.createElement('option'); o.value = b.id; o.textContent = b.ja; og.appendChild(o); });
@@ -87,13 +90,20 @@ AFTER = '''<style>
     S.pet = { name:S.pet.name === 'だいず' ? 'ためしのこ' : S.pet.name, species:look.species, breedId:look.breedId, look:look, photo:null, colorName:'', wear:wearFrom(S.pet) };
     Persist.saveLocal(); Game.start('どうかな？'); mark(); });
   var mark0 = mark; mark = function(){ mark0(); if (!S || document.activeElement === sel) return; var v = isOwn() ? '@own' : S.pet.breedId; if (sel.value !== v) sel.value = v; };
-  /* この 版を はじめて ひらいた ときは、見本の 子を じどうで だいず（本人の みため）に する（前の 版の 見本の 子＝小さい 耳の ポメラニアンの セーブが のこって いても） */
+  /* この 版を はじめて ひらいた ときは、見本の 子を じどうで だいず（本人の みため）に する（前の 版の 見本の 子＝小さい 耳の ポメラニアンの セーブが のこって いても）。
+     しるしは オーナーの 子の みためごと（OWN_TAG）＝オーナーが みためを かえて ためし版を 出しなおしたら、前の みための だいずが のこって いる 端末でも
+     もう いちど そろえる（2026-12-10。その 前の しるしは '1'） */
   (function once(){ if (!S){ setTimeout(once, 200); return; }
-    try { if (localStorage.getItem('uchinoko-biyori:try-own') === '1') return; localStorage.setItem('uchinoko-biyori:try-own', '1'); } catch(e){ return; }
+    try { if (localStorage.getItem('uchinoko-biyori:try-own') === OWN_TAG) return; localStorage.setItem('uchinoko-biyori:try-own', OWN_TAG); } catch(e){ return; }
     if (!isOwn()) setOwn('どうかな？'); mark(); })();
   setInterval(function(){ mark(); }, 1000); mark();
 })();</script>
 '''
+
+
+def own_tag(look):
+    """オーナーの 子の みための 指紋（端末の しるし uchinoko-biyori:try-own の 値）。みためが かわると 値も かわる＝つぎに ひらいた ときに もう いちど そろえる"""
+    return 'own:' + hashlib.sha256(json.dumps(look, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:12]
 
 
 def main():
@@ -118,8 +128,8 @@ def main():
     main_js = max(scripts, key=lambda m: len(m.group(0)))
     own = json.load(open(LOOKS, encoding='utf-8'))[0]
     assert own['name'].startswith('daizu') and own['look'].get('breedId') == 'pomeranian', 'tools/room3d/looks.json の 1こめが オーナーの 子（daizu）で ない'
-    after = AFTER.replace('__OWN_LOOK__', json.dumps(own['look'], ensure_ascii=False))
-    assert '__OWN_LOOK__' not in after and '</script' not in json.dumps(own['look'])
+    after = AFTER.replace('__OWN_LOOK__', json.dumps(own['look'], ensure_ascii=False)).replace('__OWN_TAG__', own_tag(own['look']))
+    assert '__OWN_LOOK__' not in after and '__OWN_TAG__' not in after and '</script' not in json.dumps(own['look'])
     out = s[:main_js.start()] + (BEFORE % json.dumps(SEED, ensure_ascii=False)) + s[main_js.start():main_js.end()] + '\n' + room3d + after + s[main_js.end():]
     if os.path.isdir(OUT):
         for f in os.listdir(OUT):

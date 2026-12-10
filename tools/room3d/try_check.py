@@ -18,6 +18,8 @@
      オーナーの 子の みためを じかに わたして 作った うちのこの 指紋（＝tools/room3d/same.py が 出て いる 版と くらべる 絵は、アプリに 出る 形）
   7. 前の 版の ためし版の セーブ（見本の 子「ためしのこ」・3D に した まま）が のこって いる 端末で この 版を はじめて ひらいても、オーナーの 子に なり
      （きせかえは そのまま）、3D の 形の 指紋も 2〜4 と 同じ（オーナーの 端末は 前の 版を ひらいた ことが ある）
+  8. オーナーが みためを かえる 前の 版で オーナーの 子（前の みため＝looks.json の「daizu before …」）を 見て いた 端末（しるしは 前の 形 '1'・3D に した まま）で
+     この 版を ひらいても、いまの みための オーナーの 子に なり、3D の 形の 指紋も 同じ（2026-12-10。しるしが '1' だけの ときは 前の みための まま だった）
 
 LINE版は ゲストで ひらく（LIFF は 読ませない＝tools/smoke.py と 同じ）。3D は SwiftShader（重い）＝smoke.py の 3D の ためし・view.py・same.py と 同時に 走らせない。
 必要なもの：pip install playwright。"""
@@ -112,7 +114,10 @@ async def on3d(pg):
 async def main():
     fails = []
     ng = lambda *a: (fails.append(' '.join(str(x) for x in a)), print('  NG：', *a))
-    own = json.load(open(LOOKS, encoding='utf-8'))[0]
+    looks = json.load(open(LOOKS, encoding='utf-8'))
+    own = looks[0]
+    T = importlib.import_module('try')
+    tag_js = "() => { try { return localStorage.getItem('uchinoko-biyori:try-own') === %s; } catch(e){ return false; } }" % json.dumps(T.own_tag(own['look']))   # ためし版が「この みために そろえた」と 書く しるし
     sub = smoke.room3d_sub()
     if sub is None: sys.exit('LINE版に 3D の おへやが 入って いません（sh src/build.sh の ROOM3D_LINE が 0）')
     if not os.path.isfile(os.path.join(TRY, 'index.html')): sys.exit('ためし版が ありません：python3 tools/room3d/try.py')
@@ -143,7 +148,7 @@ async def main():
             c1 = await mk(); await c1.add_init_script(smoke.NO_TITLE_JS)
             t = await c1.new_page(); t.on('pageerror', lambda e: errs.append(f'ためし版: {e}'))
             await t.goto(f'http://127.0.0.1:{p_try}/'); await ready(t)
-            await smoke.poll(t, "() => { try { return localStorage.getItem('uchinoko-biyori:try-own') === '1'; } catch(e){ return false; } }", 8000)
+            await smoke.poll(t, tag_js, 8000)
             await t.wait_for_timeout(600); await ready(t)
             a_try = await t.evaluate(ART_JS)
             want = await t.evaluate('o => JSON.stringify(normalizeLook(o))', own['look'])
@@ -180,13 +185,13 @@ async def main():
             if not f_lib or not f_line or f_lib != f_line: ng('アプリ（LINE版）の 3D の うちのこが、3D の 部品に オーナーの 子の みためを じかに わたして 作った 形と ちがう（js_room3d.js が みためを かえて いる？）：', brief(f_line), brief(f_lib), differ(f_line, f_lib))
             else: print('6. アプリ（LINE版）の 3D の うちのこ ＝ 3D の 部品に オーナーの 子の みためを じかに わたして 作った 形（アプリは みためを かえずに わたして いる）')
             # 7. 前の 版の セーブ（見本の 子・3D に した まま）が のこって いる 端末で、この 版を はじめて ひらく
-            old = json.loads(json.dumps(importlib.import_module('try').SEED)); ms = int(time.time() * 1000)   # try.py が はじめに 入れる 見本の 子（前の 版でも 同じ 形）
+            old = json.loads(json.dumps(T.SEED)); ms = int(time.time() * 1000)   # try.py が はじめに 入れる 見本の 子（前の 版でも 同じ 形）
             old['stats']['love'] = sum(20 + (lv - 1) * 5 for lv in range(1, 12)); old['last'] = old['updated'] = ms; old['created'] = ms - 10 * 86400000
             c3 = await mk(); await c3.add_init_script(smoke.NO_TITLE_JS)
             await c3.add_init_script("if(!sessionStorage.getItem('smoke')){localStorage.setItem('uchinoko-biyori:v1', %s);localStorage.setItem('uchinoko-biyori:room3d','1');localStorage.setItem('uchinoko-biyori:room3d-hint','2');localStorage.setItem('uchinoko-biyori:room3d-gl','1');sessionStorage.setItem('smoke','1')}" % json.dumps(json.dumps(old)))
             r = await c3.new_page(); r.on('pageerror', lambda e: errs.append(f'ためし版（前の セーブ）: {e}'))
             await r.goto(f'http://127.0.0.1:{p_try}/'); await ready(r)
-            await smoke.poll(r, "() => { try { return localStorage.getItem('uchinoko-biyori:try-own') === '1'; } catch(e){ return false; } }", 8000)
+            await smoke.poll(r, tag_js, 8000)
             await r.wait_for_timeout(600); await ready(r)
             a_old = await r.evaluate(ART_JS)
             wear = await r.evaluate("() => JSON.stringify([S.pet.wear.head, S.pet.wear.face, S.pet.wear.neck])")
@@ -197,6 +202,28 @@ async def main():
             if a_old['look'] != want or a_old['name'] != 'だいず' or sel != '@own' or wear != '["beret_red",null,"scarf_tri"]' or not f_old or f_old != f_try:
                 ng('前の 版の セーブが のこって いる 端末で ひらいた ときの 子が オーナーの 子で ない／3D の 形が ちがう：', a_old['name'], sel, wear, brief(f_old), differ(f_old, f_try), a_old['look'][:120])
             else: print('7. 前の 版の セーブ（見本の 子・3D の まま）が のこって いても：はじめて ひらくと', a_old['name'], '（きせかえは そのまま', wear, '）・3D の 形も 同じ')
+            # 8. オーナーが みためを かえる 前の 版で オーナーの 子（前の みため）を 見て いた 端末（しるし '1'・3D の まま）で、この 版を ひらく
+            prev = [o for o in looks[1:] if o['name'].startswith('daizu before')]
+            if not prev: print('8. 前の みための オーナーの 子（looks.json の「daizu before …」）は ない＝とばす')
+            else:
+                was = json.loads(json.dumps(old)); was['pet'].update({'name': 'だいず', 'look': prev[-1]['look'], 'colorName': 'クリーム'})
+                c4 = await mk(); await c4.add_init_script(smoke.NO_TITLE_JS)
+                await c4.add_init_script("if(!sessionStorage.getItem('smoke')){localStorage.setItem('uchinoko-biyori:v1', %s);localStorage.setItem('uchinoko-biyori:try-own','1');localStorage.setItem('uchinoko-biyori:room3d','1');localStorage.setItem('uchinoko-biyori:room3d-hint','2');localStorage.setItem('uchinoko-biyori:room3d-gl','1');sessionStorage.setItem('smoke','1')}" % json.dumps(json.dumps(was)))
+                q = await c4.new_page(); q.on('pageerror', lambda e: errs.append(f'ためし版（前の みため）: {e}'))
+                await q.goto(f'http://127.0.0.1:{p_try}/'); await ready(q)
+                await smoke.poll(q, tag_js, 8000)
+                await q.wait_for_timeout(600); await ready(q)
+                a_was = await q.evaluate(ART_JS)
+                wear = await q.evaluate("() => JSON.stringify([S.pet.wear.head, S.pet.wear.face, S.pet.wear.neck])")
+                sel = await q.evaluate("() => { const s = document.querySelector('.trybar select'); return s ? s.value : null; }")
+                await smoke.poll(q, "() => Room3D.on", 40000)
+                await q.evaluate(NO_WEAR_JS); await q.wait_for_timeout(400)
+                f_was = await q.evaluate(FINGER_JS)
+                same_look = await q.evaluate('o => JSON.stringify(normalizeLook(o))', prev[-1]['look']) == want
+                if same_look: ng('looks.json の「daizu before …」が いまの みためと 同じ（たしかめが きいて いない）')
+                elif a_was['look'] != want or a_was['name'] != 'だいず' or sel != '@own' or wear != '["beret_red",null,"scarf_tri"]' or not f_was or f_was != f_try or a_was['front'] != a_try['front']:
+                    ng('前の みための オーナーの 子が のこって いる 端末で ひらいた ときに、いまの みために そろわない：', a_was['name'], sel, wear, brief(f_was), differ(f_was, f_try), a_was['look'][:160])
+                else: print('8. 前の みための オーナーの 子（', prev[-1]['name'], '・しるし 1・3D の まま）が のこって いても：ひらくと いまの みために そろう（2D の 絵・3D の 形も 同じ）')
             await b.close()
     finally:
         h_try.shutdown(); h_line.shutdown(); shutil.rmtree(tmp, ignore_errors=True)

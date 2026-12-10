@@ -42,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, 'smoke-out', 'room3d-same')
 TOOLS = ['tools/smoke.py', 'tools/room3d/view.py', 'tools/room3d/view.html', 'tools/room3d/build_room3d.mjs']   # 絵を 描く 道具（これが かわると 絵が かわる かもしれない）
-LOOKS = os.path.join(HERE, 'looks.json')   # 種類の 見本に ない みため（はじめの 7こ＝1まい目は ポメラニアン）
+LOOKS = os.path.join(HERE, 'looks.json')   # 種類の 見本に ない みため（はじめの 8こは ポメラニアン＝1まい目の 7こと 2まい目の 1こめ。2026-12-10 に だいずの 前の みためを 足した）
 STAMP = os.path.join(OUT, 'ok.json')       # くらべた しるし（tools/smoke.py が 見る）
 
 
