@@ -1356,23 +1356,26 @@ async def title_checks(browser, port, args, errors, shots, init=None, label=''):
 
 
 # ひらいた ときの タイトル画面と 3D の おへや（title3d_checks）：できごとを 時刻と こまの 数つきで おぼえる（ページの はじめに 入れる）。
-# title.on・title.r3dw・title.out（その ときに 3D か・出て いる あしあとの 数）／script（3D の ファイルを 読みはじめた。fin＝タイトルの 中身の アニメが ぜんぶ おわって いる）／
-# paw2・paw3（あしあと）／gl（WebGL の 入れもの＝3D の じゅんびの はじまり）／stage.r3d（3D に なった）／toast・say（文つき）・jump
+# title.on・title.r3dw・title.out（その ときに 3D か・あしあと 3つの こさ paws・あしあとの アニメの 名前と はじまる 時刻 anim）／
+# script（3D の ファイルを 読みはじめた。fin＝タイトルの 中身〈ロゴ・わ・ひとこと・あしあと 3つ〉の アニメが ぜんぶ おわって いる・paws）／
+# gl（WebGL の 入れもの＝画面を とめる じゅんびの はじまり。fin・paws）／stage.r3d（3D に なった）／toast・say（文つき）・jump
 T3D_JS = r"""(() => {
   const T = window.__t3 = { ev: [], n: 0 };
   const mark = (name, x) => T.ev.push(Object.assign({ name, t: Math.round(performance.now()), n: T.n }, x || {}));
   const tick = () => { T.n++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   const title = () => document.getElementById('title'), stage = () => document.getElementById('stage');
   const on = () => { try { return Title.on; } catch(e){ return null; } };
-  const fin = () => { try { return ['.title-logo', '.title-ring', '.title-sub', '.title-paws svg'].every(q => { const a = title().querySelector(q).getAnimations(); return a.length > 0 && a.every(x => x.playState === 'finished'); }); } catch(e){ return null; } };
+  const pawEls = () => [...title().querySelectorAll('.title-paws svg')];
+  const fin = () => { try { return [...['.title-logo', '.title-ring', '.title-sub'].map(q => title().querySelector(q)), ...pawEls()].every(el => { const a = el.getAnimations(); return a.length > 0 && a.every(x => x.playState === 'finished'); }) && pawEls().length === 3; } catch(e){ return null; } };
+  const paws = () => { try { return pawEls().map(p => +(+getComputedStyle(p).opacity).toFixed(2)); } catch(e){ return null; } };
+  const anim = () => { try { return pawEls().map(p => { const cs = getComputedStyle(p); return cs.animationName + ' ' + cs.animationDelay; }); } catch(e){ return null; } };
   const add = DOMTokenList.prototype.add;
   DOMTokenList.prototype.add = function(...a){
     try {
       const t = title(), s = stage(), is = id => { const e = document.getElementById(id); return !!e && e.classList === this; };
       for (const c of a){
-        if (t && t.classList === this && (c === 'on' || c === 'out' || c === 'r3dw')) mark('title.' + c, c === 'out' ? { r3d: !!s && s.classList.contains('r3d'), paws: t.querySelectorAll('.title-paws svg.go').length } : null);
+        if (t && t.classList === this && (c === 'on' || c === 'out' || c === 'r3dw')) mark('title.' + c, c === 'out' ? { r3d: !!s && s.classList.contains('r3d'), paws: paws(), anim: anim() } : null);
         else if (s && s.classList === this && c === 'r3d') mark('stage.r3d', { title: on() });
-        else if (c === 'go' && t) t.querySelectorAll('.title-paws svg').forEach((p, i) => { if (p.classList === this && !p.classList.contains('go')) mark('paw' + (i + 1)); });
         else if (c === 'show' && (is('toast') || is('bubble'))) mark(is('toast') ? 'toast' : 'say', { text: document.getElementById(is('toast') ? 'toast' : 'bubble').textContent });
         else if (c === 'jump' && is('pet')) mark('jump');
       }
@@ -1380,21 +1383,23 @@ T3D_JS = r"""(() => {
     return add.apply(this, a);
   };
   const ap = Node.prototype.appendChild;
-  Node.prototype.appendChild = function(n){ try { if (n && n.tagName === 'SCRIPT' && /room3d-/.test(n.src || '')) mark('script', { fin: fin(), title: on() }); } catch(e){} return ap.call(this, n); };
+  Node.prototype.appendChild = function(n){ try { if (n && n.tagName === 'SCRIPT' && /room3d-/.test(n.src || '')) mark('script', { fin: fin(), title: on(), paws: paws() }); } catch(e){} return ap.call(this, n); };
   const g = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function(k, ...a){ try { if (/webgl/i.test(String(k))) mark('gl', { title: on(), fin: fin() }); } catch(e){} return g.call(this, k, ...a); };
+  HTMLCanvasElement.prototype.getContext = function(k, ...a){ try { if (/webgl/i.test(String(k))) mark('gl', { title: on(), fin: fin(), paws: paws() }); } catch(e){} return g.call(this, k, ...a); };
 })();"""
 
 
 async def title3d_checks(browser, port, args, errors, shots):
     """ひらいた ときの タイトル画面と 3D の おへや（2026-12-10。LINE版で 3D が 入って いる ページ。オーナーの 写真：3D を えらんで ある 端末で、タイトルが
     「ロゴだけ・うちのこは うっすら」の まま とまって 見えた＝出はじめた すぐ あとに 3D の じゅんびが 画面を とめて いた）。3D を えらんで ある 端末の まねで：
-    A. 3D の じゅんび（ファイルを 読む・WebGL の 入れもの）は タイトルの 中身が 出おわって から。2つめの あしあとが 出て 数こま たって から 画面を とめる。
+    A. 3D の じゅんび（ファイルを 読む・WebGL の 入れもの）は タイトルの 中身（ロゴ・うちのこ・ひとこと・あしあと 3つ）が ぜんぶ 出おわって から
+       （2026-12-11 オーナーの 写真「あしあとが 1つ だけ」：のこり 2つを すすみぐあいで 出して いたので、じゅんびの あいだ 1つの まま とまって 見えた＝
+       あしあとは 3つ とも 時間で 出す。3D を えらんで ある 端末は つめて 1.0秒で 3つ・えらんで いない 端末は いつもの 1.5秒）。
        3D が できて から タイトルが きえる（2D の おへやを はさまない）・いつもの ながさ（1.6秒）より みじかく ならない・あいさつは きえて から。
     B. 中身が 出おわる 前の タップ：すぐ おわる。3D の じゅんびは きえおわって から。
     C. こわれた ファイル：タイトルは いつもの ように おわり、2D の おへや。ひとことは タイトルが きえて から。えらんだ 見え方は そのまま。
-    D. おそい ファイル：まつのは きまった ながさ まで（2.6秒）。こえたら 2D の おへやを 見せて、できたら 3D。
-    E. 3D を えらんで いない 端末：なにも かわらない（しるしの クラスが つかない・いつもの ながさ）。
+    D. おそい ファイル：まつのは きまった ながさ まで（2.6秒）。こえたら 2D の おへやを 見せて、できたら 3D。まって いる あいだ、あしあとは 3つ とも 出て いる。
+    E. 3D を えらんで いない 端末：なにも かわらない（しるしの クラスが つかない・いつもの ながさ・あしあとは いつもの 時刻に）。
     F. よるの ひとこと（21時から。ひらいて 3.5秒 あと）：タイトルを のこして いる あいだ・またせた あいさつの 前には 言わない（あいさつ → ひとこと の じゅん）。
     A〜E は ひるの 時刻に して ためす（よるに 走らせても よるの ひとことが まじらない）。F は ポップアップの 列を 空に して ためす（季節の イベントの 日でも 同じ）。
     iPhone の Safari の うごき（まだ はじまって いない アニメを 画面が とまって いる あいだ はじめない）は ここ（Chromium）では おこせない＝じゅんばんと 時刻を 見る"""
@@ -1427,7 +1432,7 @@ async def title3d_checks(browser, port, args, errors, shots):
         pg.on('console', lambda m: errors.append('CSP: ' + m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
         await pg.add_init_script(T3D_JS)
         await pg.add_init_script(seed)
-        # load は またない：3D の ファイルを ページに 足すのは ひらいて 0.7秒ほど あと。その ときに まだ load の 前（フォントが おそい とき）だと、
+        # load は またない：3D の ファイルを ページに 足すのは ひらいて 1.0秒ほど あと。その ときに まだ load の 前（フォントが おそい とき）だと、
         # その ファイルが とどく まで goto が もどらず（D は 4.5秒）、この あとの「タイトルが 出て から ◯秒 あと」の たしかめが ぜんぶ おくれる（2026-12-10 ダークの 回で 1回 おきた）
         await pg.goto(url, wait_until='domcontentloaded')
         await poll(pg, "() => typeof Title !== 'undefined' && typeof Game !== 'undefined' && (Title.on || !!Game.started)", 10000, step=20)
@@ -1449,7 +1454,7 @@ async def title3d_checks(browser, port, args, errors, shots):
 
     gone = "() => document.getElementById('title').hidden"
     st_js = ("() => ({ on: Room3D.on, busy: Room3D.busy, title: Title.on, hidden: document.getElementById('title').hidden, r3d: document.getElementById('stage').classList.contains('r3d'),"
-             " mark: document.getElementById('title').classList.contains('r3dw'), go: document.querySelectorAll('#title .go').length, pref: localStorage.getItem('uchinoko-biyori:room3d'),"
+             " mark: document.getElementById('title').classList.contains('r3dw'), pref: localStorage.getItem('uchinoko-biyori:room3d'),"
              " hold: !!Room3D.hold, late: Room3D.late.length, wide: document.documentElement.scrollWidth > innerWidth })")
 
     # A. ふつう：タイトルの うしろで 3D に なって から きえる
@@ -1461,18 +1466,23 @@ async def title3d_checks(browser, port, args, errors, shots):
     px = await pg.evaluate(R3D_PIXELS_JS) if a['on'] else None
     path = os.path.join(args.out, f'{len(shots) + 1:02d}_title3d_room.png')
     await pg.screenshot(path=path); shots.append(path)
-    order = ['title.on', 'title.r3dw', 'script', 'paw2', 'gl', 'stage.r3d', 'paw3', 'title.out']
+    order = ['title.on', 'title.r3dw', 'script', 'gl', 'stage.r3d', 'title.out']
     seq = [at(k) for k in order]
     inorder = all(x is not None for x in seq) and all(seq[i] <= seq[i + 1] for i in range(len(seq) - 1))
-    frames = f['gl']['n'] - f['paw2']['n'] if 'gl' in f and 'paw2' in f else -1
     greet = [at('jump'), at('say')]
-    if not (ok and inorder and f['script']['fin'] is True and f['script']['title'] is True and seq[2] >= 500 and f['gl']['title'] is True and frames >= 3
-            and f['stage.r3d']['title'] is True and f['title.out']['r3d'] is True and f['title.out']['paws'] == 2 and seq[7] >= 1550 and seq[7] - seq[5] >= 150
-            and all(g is not None and g >= seq[7] + 600 for g in greet) and f.get('say', {}).get('text') == 'おかえり！' and 'toast' not in f
-            and a['on'] and not a['title'] and a['hidden'] and a['r3d'] and not a['mark'] and a['go'] == 0 and not a['hold'] and a['late'] == 0 and a['pref'] == '1' and not a['wide']
+    full = [.8, .8, .8]   # あしあと 3つ とも 出おわって いる
+    anim_a = (f.get('title.out') or {}).get('anim')
+    script_a = (f.get('script') or {}).get('paws')
+    # ファイルを 読みはじめる・画面を とめはじめる（gl）とき：中身の アニメは ぜんぶ おわり、あしあとは 3つ とも 出て いる。0.9秒より 前には はじめない（3つめは 0.65〜1.0秒）
+    if not (ok and inorder and f['script']['fin'] is True and f['script']['title'] is True and f['script']['paws'] == full and seq[2] >= 900
+            and f['gl']['title'] is True and f['gl']['fin'] is True and f['gl']['paws'] == full
+            and f['stage.r3d']['title'] is True and f['title.out']['r3d'] is True and f['title.out']['paws'] == full and seq[5] >= 1550 and seq[5] - seq[4] >= 150
+            and anim_a == ['titlePaw 0.35s', 'r3dPaw2 0.5s', 'r3dPaw3 0.65s']
+            and all(g is not None and g >= seq[5] + 600 for g in greet) and f.get('say', {}).get('text') == 'おかえり！' and 'toast' not in f
+            and a['on'] and not a['title'] and a['hidden'] and a['r3d'] and not a['mark'] and not a['hold'] and a['late'] == 0 and a['pref'] == '1' and not a['wide']
             and px and px['n'] >= 4):
-        bad.append(f'A ふつう：じゅんばん {dict(zip(order, seq))} こま {frames} あいさつ {greet} できごと {[(e["name"], e["t"] - (f.get("title.on") or e)["t"]) for e in ev]} {f.get("script")} {f.get("gl")} {f.get("title.out")} ようす {a} 画素 {px}')
-    took_a = seq[7]
+        bad.append(f'A ふつう：じゅんばん {dict(zip(order, seq))} あいさつ {greet} できごと {[(e["name"], e["t"] - (f.get("title.on") or e)["t"]) for e in ev]} {f.get("script")} {f.get("gl")} {f.get("title.out")} ようす {a} 画素 {px}')
+    took_a = seq[5]
     await ctx.close()
 
     # B. 中身が 出おわる 前に タップ：すぐ おわる・3D の じゅんびは きえおわって から・できたら 3D
@@ -1502,7 +1512,8 @@ async def title3d_checks(browser, port, args, errors, shots):
         bad.append(f'C こわれた ファイル：{[(e["name"], e["t"] - f["title.on"]["t"], e.get("text")) for e in ev] if "title.on" in f else ev} ようす {c}')
     await ctx.close()
 
-    # D. おそい ファイル（4.5秒）：まつのは 2.6秒まで → 2D の おへや → できたら 3D。まって いる あいだ タイトルは ぜんぶ 出て いる（あしあとは 1つ）
+    # D. おそい ファイル（4.5秒）：まつのは 2.6秒まで → 2D の おへや → できたら 3D。まって いる あいだ タイトルは ぜんぶ 出て いる（あしあとも 3つ とも。
+    #    2026-12-11 オーナーの 写真＝まって いる あいだ あしあとが 1つ だけ だった）
     ctx, pg = await open_page(file=4500)
     await poll(pg, "() => typeof Title !== 'undefined' && Title.on", 10000, step=20)
     await pg.wait_for_timeout(1500)
@@ -1515,7 +1526,7 @@ async def title3d_checks(browser, port, args, errors, shots):
     on3d = await poll(pg, '() => Room3D.on', 40000)
     ev, f, at = await events(pg)
     d = await pg.evaluate(st_js)
-    if not (w['on'] and w['ops'] == [1, 1, 1, .8, 0, 0] and ok and at('title.out') is not None and 2500 <= at('title.out') <= 4200 and f['title.out']['r3d'] is False and f['title.out']['paws'] == 2
+    if not (w['on'] and w['ops'] == [1, 1, 1, .8, .8, .8] and ok and at('title.out') is not None and 2500 <= at('title.out') <= 4200 and f['title.out']['r3d'] is False and f['title.out']['paws'] == full
             and not d0['on'] and not d0['r3d'] and on3d and at('gl') > at('title.out') and d['on'] and d['r3d'] and 'toast' not in f):
         bad.append(f'D おそい ファイル：まって いる あいだ {w} {[(e["name"], e["t"] - f["title.on"]["t"]) for e in ev] if "title.on" in f else ev} きえた とき {d0} さいご {d}')
     await ctx.close()
@@ -1525,13 +1536,16 @@ async def title3d_checks(browser, port, args, errors, shots):
     ok = await poll(pg, gone, 15000, step=50)
     ev, f, at = await events(pg)
     e = await pg.evaluate(st_js)
-    if not (ok and 'title.r3dw' not in f and 'script' not in f and 'paw2' not in f and at('title.out') is not None and 1550 <= at('title.out') <= 3200 and not e['on'] and not e['mark'] and e['pref'] is None):
-        bad.append(f'E 2D の まま：{[(x["name"], x["t"] - f["title.on"]["t"]) for x in ev] if "title.on" in f else ev} ようす {e}')
+    anim_e = (f.get('title.out') or {}).get('anim')
+    if not (ok and 'title.r3dw' not in f and 'script' not in f and anim_e == ['titlePaw 0.35s', 'titlePaw 0.75s', 'titlePaw 1.15s'] and at('title.out') is not None and 1550 <= at('title.out') <= 3200
+            and not e['on'] and not e['mark'] and e['pref'] is None):
+        bad.append(f'E 2D の まま：{[(x["name"], x["t"] - f["title.on"]["t"]) for x in ev] if "title.on" in f else ev} あしあと {anim_e} ようす {e}')
     await ctx.close()
 
-    # F. よるの ひとこと：タイトルを のこして いる あいだ（ファイルを 1.2秒 おくらせて、ひらいて 3.5秒 あとに まだ タイトルか きえた すぐ あとに なる ように）は またせる。
+    # F. よるの ひとこと：タイトルを のこして いる あいだ（ファイルを 0.9秒 おくらせて、ひらいて 3.5秒 あとに まだ タイトルか きえた すぐ あとに なる ように。
+    #    ファイルを 読みはじめるのは ひらいて 1.0秒ほど あと＝とどくのは 1.9秒ごろ・まつ 上限の 2.6秒より 前）は またせる。
     #    あいさつ（おかえり！）が 先・その あと ひと息 おいて「もうすぐ きょうが おわるよ」。どちらも タイトルが きえて から
-    ctx, pg = await open_page(file=1200, hour=21, nopop=True)
+    ctx, pg = await open_page(file=900, hour=21, nopop=True)
     ok = await poll(pg, gone, 40000, step=50)
     line = 'もうすぐ きょうが おわるよ'
     said = await poll(pg, "() => window.__t3.ev.some(e => e.name === 'say' && e.text === %s)" % json.dumps(line), 30000, step=100)
@@ -1548,7 +1562,7 @@ async def title3d_checks(browser, port, args, errors, shots):
 
     if bad:
         errors.append('ひらいた ときの タイトル画面と 3D の おへやが ちがいます：' + ' / '.join(bad))
-    print('タイトル画面と 3D：', {'じゅんばん': dict(zip(order, seq)), '2つめの あしあと → じゅんびまでの こま': frames, 'タイトルが きえはじめる': took_a, 'あいさつ': greet},
+    print('タイトル画面と 3D：', {'じゅんばん': dict(zip(order, seq)), 'ファイルを 読みはじめる ときの あしあと': script_a, 'あしあとの アニメ': anim_a, 'タイトルが きえはじめる': took_a, 'あいさつ': greet},
           '／ よるの ひとこと（タイトルが きえはじめる・あいさつ・ひとこと）', night, '／ タップ・こわれた ファイル・おそい ファイル・2D の まま・よるの ひとこと', 'NG' if bad else 'OK')
 
 

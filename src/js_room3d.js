@@ -18,7 +18,7 @@
  * - かるさ：うごいている あいだは 毎こま、とまっている あいだは 2こまに 1回。画面が かくれている・あそびの ページや タイトルの うしろでは 描かない。
  *   うちのこランの あいだは 3D の 入れもの（WebGL）を 手ばなす（2つ 同時に 持たない）。おそい 端末では きめ → かげ の じゅんに さげる。
  * - だめな とき（読めない・WebGL が つくれない・とちゅうで 止まった）：2D に もどして ひとこと。データには なにも おこらない。
- * - ひらいた とき（タイトル画面。2026-12-10）：3D を えらんで ある 端末では、タイトルの 中身が 出おわって から 3D の じゅんびを はじめ、できる まで タイトルを のこす
+ * - ひらいた とき（タイトル画面。2026-12-10）：3D を えらんで ある 端末では、タイトルの 中身（あしあと 3つ まで）が 出おわって から 3D の じゅんびを はじめ、できる まで タイトルを のこす
  *   （open。じゅんびは 画面を とめる＝出はじめた ばかりの タイトルが とまって「一部しか 出ない」ように 見えた）。包む ものに Title.hide・Pet.jump・Pet.wag・Nudge.busy も。 */
 const R3D_KEY = 'uchinoko-biyori:room3d';             /* '1'＝3D・'0'＝2D（えらんだ 見え方。ない ときは 2D） */
 const R3D_HINT_KEY = 'uchinoko-biyori:room3d-hint';   /* 見た ひとこと：'1'＝メニューの スイッチの ひとこと・'2'＝指で まわせる ひとことも（端末に 1回ずつ） */
@@ -26,9 +26,9 @@ const R3D_GL_KEY = 'uchinoko-biyori:room3d-gl';       /* '1'＝この 端末で 
 const R3D_WAIT_MS = 20000;   /* 3D の ファイル（約 600KB）を まつ ながさ。こえたら「よみこめませんでした」 */
 const R3D_PROBE_MS = 2600;   /* WebGL 2 を ためす までの ま（タイトル画面が おわって ひと息 ついてから＝はじまりを またせない） */
 const R3D_REPROBE_MS = 30000;   /* だめだった あと、また ためして よく なる までの ま（たまたま つくれなかった だけかも） */
-const R3D_TITLE_IN_MS = 1500;   /* ひらいた とき：タイトル画面の 中身が 出おわるのを まつ 上限（ふつうは アニメの おわりで わかる＝0.7秒ほど） */
+const R3D_TITLE_IN_MS = 1500;   /* ひらいた とき：タイトル画面の 中身が 出おわるのを まつ 上限（ふつうは アニメの おわりで わかる＝1.0秒ほど） */
 const R3D_TITLE_MAX_MS = 2600;  /* ひらいた とき：タイトル画面を のこして 3D の ファイルを まつのは ここまで（ひらいて から）。こえたら いつもの とおり おへや（2D）を 見せて、3D は できた ときに */
-const R3D_TITLE_DONE_MS = 160;  /* 3D が できて（はじめの 絵が 出て）から タイトル画面を けしはじめる までの ま（3つめの あしあとを 見せる） */
+const R3D_TITLE_DONE_MS = 160;  /* 3D が できて（はじめの 絵が 出て）から タイトル画面を けしはじめる までの ま（3D の はじめの こまが おちつく ま） */
 const R3D_GREET_MS = 500;       /* タイトル画面が きえて から、またせて いた あいさつ（ジャンプ・ふきだし）までの ま（Game.start の 500 と 同じ） */
 const R3D_QUIET_MS = 1100;      /* またせた あいさつの あと、よるの ひとこと（Nudge）を またせる ま（あいさつの ふきだしを 読める ように。ふだんは 1.5秒ほど あく） */
 const R3D_IDLE_MS = 2500;       /* タイトル画面が きえて から、ひまな ときの うごき（idleTick）を はじめる までの ま（Game.start の 2500 と 同じ） */
@@ -175,9 +175,8 @@ const Room3D = {
       lib = await Promise.race([this.load(), new Promise((_, ng) => setTimeout(() => ng(new Error('slow')), R3D_WAIT_MS))]);
     } catch(e){ why = 'load'; }
     if (tok !== this.tok) return;   /* まっている あいだに やめた（子が かわった・ランを ひらいた） */
-    /* ひらいた とき（タイトル画面の うしろ。open）：2つめの あしあとを 出して、それが 画面に 出てから つづける（この 先の start は 画面を とめる） */
-    if (lib && this.hold && Title.on){ this.paw(2); await this.frames(); if (tok !== this.tok) return; }
-    /* タイトル画面が きえて いく とちゅう（タップで おわらせた すぐ あと など）：きえおわって から（とちゅうで 画面を とめない） */
+    /* ひらいた とき（タイトル画面の うしろ。open）：タイトルの 中身は もう ぜんぶ 出おわって いる（titleIn）＝この 先の start が 画面を とめても、見えて いる 絵は かわらない。
+       タイトル画面が きえて いく とちゅう（タップで おわらせた すぐ あと など）：きえおわって から（とちゅうで 画面を とめない） */
     if (lib && this.fading()){ await new Promise(ok => setTimeout(ok, TITLE_FADE + 60)); if (tok !== this.tok) return; }
     this.busy = false;
     if (lib){
@@ -276,9 +275,11 @@ const Room3D = {
      じゅんびの あいだは 画面が とまる（スマホでは 1秒より 長い ことも ある）。タイトル画面が 出はじめた すぐ あとに とまるので、iPhone では「ロゴだけ・うちのこは
      うっすら・ひとことと あしあとは なし・下の はしは 地の 色」の まま とまって 見えた（2026-12-10 オーナーの 写真。iPhone の Safari は、まだ はじまって いない
      アニメを、画面が とまって いる あいだは はじめない＝はじまって いた ロゴだけが さいごまで 出た）。そこで：
-     ① タイトルの 中身（ロゴ・うちのこ・ひとこと・1つめの あしあと）が 出おわるのを まって から、3D の じゅんびを はじめる（titleIn）。
+     ① タイトルの 中身（ロゴ・うちのこ・ひとこと・あしあと 3つ）が ぜんぶ 出おわるのを まって から、3D の じゅんびを はじめる（titleIn）。
      ② 3D が できる まで タイトルを のこす（タイトル → 2D の おへや → 3D と ならない）。じどうで きえる タイマー（Title.t）を ここで あずかる（holdTick）。
-     ③ あしあとの 2つめ・3つめは 時間では なく すすみぐあいで 出す（paw。2つめ＝3D の ファイルが 読めた・3つめ＝3D の おへやが できた。room3d.css の .r3dw・.go）。
+     ③ あしあとは 3つ とも 時間で 出す（room3d.css の .r3dw：2つめ・3つめは つめて、ひらいて 1.0秒で 3つ）＝じゅんびの あいだは、もう ぜんぶ 出た 絵の まま
+        （うごいて いる ものが ない ときに 画面が とまっても 見た目は かわらない）。2026-12-10 の 版は 2つめ・3つめを すすみぐあいで 出して いた（2つめ＝ファイルが 読めた・
+        3つめ＝3D が できた）：じゅんびの あいだ あしあとが 1つの まま とまって 見えた（2026-12-11 オーナーの 写真）ので やめた。**すすみぐあいで 出す 形に もどさない**
      タップ・キーで すぐ おわるのは そのまま（その ときは おへや〈2D〉が 先に 出て、できたら 3D）。ファイルが なかなか こない ときは R3D_TITLE_MAX_MS で まつのを やめて
      いつもの とおり（2D → できたら 3D）。だめだった ときの ひとことは タイトルが きえて から（after）。3D を えらんで いない 端末は なにも かわらない */
   open(){
@@ -289,16 +290,17 @@ const Room3D = {
     /* Game.start の とちゅうで よばれる：ひと息 おいて から（アニメが 作られた あとに）中身が 出おわるのを まつ */
     setTimeout(() => this.titleIn().then(() => this.holdGo(h)), 0);
   },
-  /* タイトルの 中身（ロゴ・うちのこの わ・ひとこと・1つめの あしあと）が 出おわるのを まつ。アニメの おわりで わかる（うごきを へらす 設定でも・おそい 端末でも）。
-     わからない ブラウザは 時間で（0.8秒）。どちらも R3D_TITLE_IN_MS まで */
+  /* タイトルの 中身（ロゴ・うちのこの わ・ひとこと・あしあと 3つ）が ぜんぶ 出おわるのを まつ。アニメの おわりで わかる（うごきを へらす 設定でも・おそい 端末でも）。
+     わからない ブラウザは 時間で（1.1秒）。どちらも R3D_TITLE_IN_MS まで。わの まわりの ほし（.title-star。ずっと くりかえす＝おわらない）は 数えない */
   titleIn(){
     const el = $('#title'), list = [];
     try {
       for (const q of ['.title-logo', '.title-ring', '.title-sub', '.title-paws svg'])
-        for (const a of el.querySelector(q).getAnimations()) list.push(a.finished.then(() => {}, () => {}));
+        for (const n of el.querySelectorAll(q))
+          for (const a of n.getAnimations()) list.push(a.finished.then(() => {}, () => {}));
     } catch(e){ list.length = 0; }
     const wait = ms => new Promise(ok => setTimeout(ok, ms));
-    return Promise.race([list.length ? Promise.all(list) : wait(800), wait(R3D_TITLE_IN_MS)]);
+    return Promise.race([list.length ? Promise.all(list) : wait(1100), wait(R3D_TITLE_IN_MS)]);
   },
   /* かえた ものが 画面に 出るのを まつ：4こま と ひと息（1こまめで アニメが 作られ、2こまめで はじまり、その あとの こまで 画面の 側に わたる。
      時間では なく こまの 数で＝おそい 端末でも 同じ。かくれて いて こまが こない ときは 0.3秒で） */
@@ -311,7 +313,6 @@ const Room3D = {
       setTimeout(end, 300);
     });
   },
-  paw(n){ const p = $('#title').querySelectorAll('.title-paws svg')[n - 1]; if (p) p.classList.add('go'); },
   /* タイトル画面が きえて いく とちゅうか（.out が ついて、まだ かくれて いない） */
   fading(){ const el = $('#title'); return !el.hidden && el.classList.contains('out'); },
   /* 中身が 出おわった：3D の じゅんびを はじめる（もう できない・いらない ときは そのまま おわりへ） */
@@ -322,11 +323,10 @@ const Room3D = {
     if (Title.on && this.can() && this.pref() && !this.on && !this.busy && !this.held()) this.enter(false).then(end, end);
     else end();
   },
-  /* 3D が できた・だめだった・まつのを やめた：のこりの あしあとを 出して、3D の はじめの 絵が 画面に 出てから（数こま あと）タイトルを けす 時刻を きめる */
+  /* 3D が できた・だめだった・まつのを やめた：3D の はじめの 絵が 画面に 出てから（数こま あと）タイトルを けす 時刻を きめる */
   holdEnd(h){
     if (this.hold !== h || h.done) return;
     h.done = true;
-    this.paw(2); this.paw(3);
     this.frames().then(() => { if (this.hold === h){ h.end = performance.now(); this.holdTick(); } });
   },
   /* タイトルを けす とき：いつもの ながさ（TITLE_MS）は 出す。3D が できたら その すこし あと（R3D_TITLE_DONE_MS）。まだなら R3D_TITLE_MAX_MS まで まつ */
@@ -337,7 +337,7 @@ const Room3D = {
     if (!Title.on){ this.hold = null; return; }
     /* ひまな ときの うごき（あるく・ねに いく・ひとりごと。Game.start は いつもの ながさで かけて いる＝ひらいて 4.4秒 あと）は、タイトルが きえて から（titleEnd が かけなおす） */
     idleTick(R3D_IDLE_PARK_MS);
-    if (h.done && !h.end) return;   /* あしあとを 出した ところ：すぐ holdEnd の つづきが よぶ */
+    if (h.done && !h.end) return;   /* 3D の はじめの 絵が 画面に 出るのを まって いる ところ：すぐ holdEnd の つづきが よぶ */
     const now = performance.now();
     if (!h.done && now - h.t0 >= R3D_TITLE_MAX_MS) return this.holdEnd(h);   /* ファイルが まだ こない：まつのを やめて おへやを 見せる（3D は できた ときに） */
     const due = h.end ? Math.max(h.t0 + TITLE_MS, h.end + R3D_TITLE_DONE_MS) : h.t0 + R3D_TITLE_MAX_MS;
@@ -361,8 +361,8 @@ const Room3D = {
     if (h) this.quietT = now + TITLE_FADE + R3D_GREET_MS + (late ? R3D_QUIET_MS : 0);
     /* ひまな ときの うごきは、タイトルが きえて から R3D_IDLE_MS あとに（いつもの ながさで おわった・タップで 早く おわった ときは、Game.start が かけた 時刻と 同じに なる） */
     if (h) idleTick(Math.max(h.t0 + TITLE_MS, now) + TITLE_FADE + R3D_IDLE_MS - now);
-    /* あしあとの しるしを かたづける（きえた あとに＝見えて いる あいだに はずすと あしあとが 出なおす） */
-    if (h) setTimeout(() => { if (el.hidden){ el.classList.remove('r3dw'); el.querySelectorAll('.go').forEach(p => p.classList.remove('go')); } }, TITLE_FADE + 400);
+    /* しるしの クラスを かたづける（きえた あとに＝見えて いる あいだに はずすと あしあとが 出なおす） */
+    if (h) setTimeout(() => { if (el.hidden) el.classList.remove('r3dw'); }, TITLE_FADE + 400);
   },
   /* タイトル画面を いつもより 長く のこした ときの あいさつ（ひらいた ときの「おかえり！」＝ジャンプ・しっぽ・ふきだし）は、きえて から。Game.start は いつもの
      ながさ（TITLE_MS）で あいさつの タイマーを かけて いるので、そのままだと タイトルの うしろ・きえて いく とちゅうで ジャンプして しまう。
