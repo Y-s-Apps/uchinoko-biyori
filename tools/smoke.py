@@ -491,6 +491,7 @@ async def main(args):
             await ctx.set_offline(False)
         if args.line and not args.fresh:
             await room3d_checks(browser, port, args, errors, shots)   # 3D の おへや（ROOM3D_LINE。入っていなければ なにも しない）
+            await title3d_checks(browser, port, args, errors, shots)   # ひらいた ときの タイトル画面と 3D（3D を えらんで ある 端末。2026-12-10）
         if not args.fresh:
             await title_checks(browser, port, args, errors, shots)
         await browser.close()
@@ -1352,6 +1353,203 @@ async def title_checks(browser, port, args, errors, shots, init=None, label=''):
     print(f'タイトル画面{label}：', {'ロゴ': a['logo'], 'ひとこと': a['sub'], 'うちのこ': a['pet'], 'わく': a['box']}, f'／じどうで {took}秒 ／ 読みなおし',
           '出ない' if c['hidden'] else '出た', '／ タップ', 'おわる' if d['hidden'] else 'のこる', '／ はじめて', '出ない' if e['hidden'] else '出た', '／ スクリプトの 前', 'おおう' if f0['top'] and f0['inner'] == 'hidden' else 'おおわない', '→ 5秒で', 'きえる' if f1['vis'] == 'hidden' else 'のこる')
     await ctx.close()
+
+
+# ひらいた ときの タイトル画面と 3D の おへや（title3d_checks）：できごとを 時刻と こまの 数つきで おぼえる（ページの はじめに 入れる）。
+# title.on・title.r3dw・title.out（その ときに 3D か・出て いる あしあとの 数）／script（3D の ファイルを 読みはじめた。fin＝タイトルの 中身の アニメが ぜんぶ おわって いる）／
+# paw2・paw3（あしあと）／gl（WebGL の 入れもの＝3D の じゅんびの はじまり）／stage.r3d（3D に なった）／toast・say（文つき）・jump
+T3D_JS = r"""(() => {
+  const T = window.__t3 = { ev: [], n: 0 };
+  const mark = (name, x) => T.ev.push(Object.assign({ name, t: Math.round(performance.now()), n: T.n }, x || {}));
+  const tick = () => { T.n++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  const title = () => document.getElementById('title'), stage = () => document.getElementById('stage');
+  const on = () => { try { return Title.on; } catch(e){ return null; } };
+  const fin = () => { try { return ['.title-logo', '.title-ring', '.title-sub', '.title-paws svg'].every(q => { const a = title().querySelector(q).getAnimations(); return a.length > 0 && a.every(x => x.playState === 'finished'); }); } catch(e){ return null; } };
+  const add = DOMTokenList.prototype.add;
+  DOMTokenList.prototype.add = function(...a){
+    try {
+      const t = title(), s = stage(), is = id => { const e = document.getElementById(id); return !!e && e.classList === this; };
+      for (const c of a){
+        if (t && t.classList === this && (c === 'on' || c === 'out' || c === 'r3dw')) mark('title.' + c, c === 'out' ? { r3d: !!s && s.classList.contains('r3d'), paws: t.querySelectorAll('.title-paws svg.go').length } : null);
+        else if (s && s.classList === this && c === 'r3d') mark('stage.r3d', { title: on() });
+        else if (c === 'go' && t) t.querySelectorAll('.title-paws svg').forEach((p, i) => { if (p.classList === this && !p.classList.contains('go')) mark('paw' + (i + 1)); });
+        else if (c === 'show' && (is('toast') || is('bubble'))) mark(is('toast') ? 'toast' : 'say', { text: document.getElementById(is('toast') ? 'toast' : 'bubble').textContent });
+        else if (c === 'jump' && is('pet')) mark('jump');
+      }
+    } catch(e){}
+    return add.apply(this, a);
+  };
+  const ap = Node.prototype.appendChild;
+  Node.prototype.appendChild = function(n){ try { if (n && n.tagName === 'SCRIPT' && /room3d-/.test(n.src || '')) mark('script', { fin: fin(), title: on() }); } catch(e){} return ap.call(this, n); };
+  const g = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(k, ...a){ try { if (/webgl/i.test(String(k))) mark('gl', { title: on(), fin: fin() }); } catch(e){} return g.call(this, k, ...a); };
+})();"""
+
+
+async def title3d_checks(browser, port, args, errors, shots):
+    """ひらいた ときの タイトル画面と 3D の おへや（2026-12-10。LINE版で 3D が 入って いる ページ。オーナーの 写真：3D を えらんで ある 端末で、タイトルが
+    「ロゴだけ・うちのこは うっすら」の まま とまって 見えた＝出はじめた すぐ あとに 3D の じゅんびが 画面を とめて いた）。3D を えらんで ある 端末の まねで：
+    A. 3D の じゅんび（ファイルを 読む・WebGL の 入れもの）は タイトルの 中身が 出おわって から。2つめの あしあとが 出て 数こま たって から 画面を とめる。
+       3D が できて から タイトルが きえる（2D の おへやを はさまない）・いつもの ながさ（1.6秒）より みじかく ならない・あいさつは きえて から。
+    B. 中身が 出おわる 前の タップ：すぐ おわる。3D の じゅんびは きえおわって から。
+    C. こわれた ファイル：タイトルは いつもの ように おわり、2D の おへや。ひとことは タイトルが きえて から。えらんだ 見え方は そのまま。
+    D. おそい ファイル：まつのは きまった ながさ まで（2.6秒）。こえたら 2D の おへやを 見せて、できたら 3D。
+    E. 3D を えらんで いない 端末：なにも かわらない（しるしの クラスが つかない・いつもの ながさ）。
+    F. よるの ひとこと（21時から。ひらいて 3.5秒 あと）：タイトルを のこして いる あいだ・またせた あいさつの 前には 言わない（あいさつ → ひとこと の じゅん）。
+    A〜E は ひるの 時刻に して ためす（よるに 走らせても よるの ひとことが まじらない）。F は ポップアップの 列を 空に して ためす（季節の イベントの 日でも 同じ）。
+    iPhone の Safari の うごき（まだ はじまって いない アニメを 画面が とまって いる あいだ はじめない）は ここ（Chromium）では おこせない＝じゅんばんと 時刻を 見る"""
+    sub = room3d_sub()
+    if sub is None:
+        return
+    vw, vh = (int(x) for x in args.size.lower().split('x'))
+    url = f'http://127.0.0.1:{port}/{sub}'
+    bad = []
+
+    async def open_page(pref=True, file=None, tap=None, hour=12, nopop=False):
+        """file：None＝そのまま・'broken'＝こわれた 中身・数＝その ms だけ おくらせる。tap：タイトルが 出て から その ms あとに タップ。
+        hour：アプリの 時計の 時（よるの ひとことは 21時から）。nopop：まって いる ポップアップを すてる"""
+        ctx = await browser.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                        timezone_id='Asia/Tokyo', locale='ja-JP', color_scheme='dark' if args.dark else 'light', service_workers='block')
+        await ctx.route('https://static.line-scdn.net/**', lambda r: r.abort())
+        if file is not None:
+            async def late(route):
+                if file == 'broken':
+                    return await route.fulfill(status=200, content_type='text/javascript', body='window.nope = 1;')
+                await asyncio.sleep(file / 1000)
+                await route.continue_()
+            await ctx.route('**/room3d-*.js', late)
+        keys = {'uchinoko-biyori:v1': json.dumps(sample_state()), 'uchinoko-biyori:room3d-gl': '1', 'uchinoko-biyori:room3d-hint': '2'}
+        if pref:
+            keys['uchinoko-biyori:room3d'] = '1'
+        seed = "if(!sessionStorage.getItem('smoke')){const k=%s;for(const n in k)localStorage.setItem(n,k[n]);sessionStorage.setItem('smoke','1')}" % json.dumps(keys)
+        pg = await ctx.new_page()
+        pg.on('pageerror', lambda e: errors.append(f'タイトル画面と 3D: {e}'))
+        pg.on('console', lambda m: errors.append('CSP: ' + m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
+        await pg.add_init_script(T3D_JS)
+        await pg.add_init_script(seed)
+        # load は またない：3D の ファイルを ページに 足すのは ひらいて 0.7秒ほど あと。その ときに まだ load の 前（フォントが おそい とき）だと、
+        # その ファイルが とどく まで goto が もどらず（D は 4.5秒）、この あとの「タイトルが 出て から ◯秒 あと」の たしかめが ぜんぶ おくれる（2026-12-10 ダークの 回で 1回 おきた）
+        await pg.goto(url, wait_until='domcontentloaded')
+        await poll(pg, "() => typeof Title !== 'undefined' && typeof Game !== 'undefined' && (Title.on || !!Game.started)", 10000, step=20)
+        await pg.evaluate("([h, nopop]) => { Clock.hour = () => h; if (nopop) Modal.q.length = 0; }", [hour, nopop])
+        if tap is not None:
+            await poll(pg, "() => typeof Title !== 'undefined' && Title.on", 10000, step=20)
+            await pg.wait_for_timeout(tap)
+            await pg.touchscreen.tap(vw / 2, vh * .45)
+        return ctx, pg
+
+    async def events(pg):
+        ev = await pg.evaluate('window.__t3.ev')
+        first = {}
+        for e in ev:
+            first.setdefault(e['name'], e)
+        t0 = first.get('title.on', {}).get('t')
+        at = lambda name: first[name]['t'] - t0 if name in first and t0 is not None else None
+        return ev, first, at
+
+    gone = "() => document.getElementById('title').hidden"
+    st_js = ("() => ({ on: Room3D.on, busy: Room3D.busy, title: Title.on, hidden: document.getElementById('title').hidden, r3d: document.getElementById('stage').classList.contains('r3d'),"
+             " mark: document.getElementById('title').classList.contains('r3dw'), go: document.querySelectorAll('#title .go').length, pref: localStorage.getItem('uchinoko-biyori:room3d'),"
+             " hold: !!Room3D.hold, late: Room3D.late.length, wide: document.documentElement.scrollWidth > innerWidth })")
+
+    # A. ふつう：タイトルの うしろで 3D に なって から きえる
+    ctx, pg = await open_page()
+    ok = await poll(pg, gone, 40000, step=50)
+    await pg.wait_for_timeout(1800)   # あいさつ（きえて から 0.82秒）と、しるしの かたづけ
+    ev, f, at = await events(pg)
+    a = await pg.evaluate(st_js)
+    px = await pg.evaluate(R3D_PIXELS_JS) if a['on'] else None
+    path = os.path.join(args.out, f'{len(shots) + 1:02d}_title3d_room.png')
+    await pg.screenshot(path=path); shots.append(path)
+    order = ['title.on', 'title.r3dw', 'script', 'paw2', 'gl', 'stage.r3d', 'paw3', 'title.out']
+    seq = [at(k) for k in order]
+    inorder = all(x is not None for x in seq) and all(seq[i] <= seq[i + 1] for i in range(len(seq) - 1))
+    frames = f['gl']['n'] - f['paw2']['n'] if 'gl' in f and 'paw2' in f else -1
+    greet = [at('jump'), at('say')]
+    if not (ok and inorder and f['script']['fin'] is True and f['script']['title'] is True and seq[2] >= 500 and f['gl']['title'] is True and frames >= 3
+            and f['stage.r3d']['title'] is True and f['title.out']['r3d'] is True and f['title.out']['paws'] == 2 and seq[7] >= 1550 and seq[7] - seq[5] >= 150
+            and all(g is not None and g >= seq[7] + 600 for g in greet) and f.get('say', {}).get('text') == 'おかえり！' and 'toast' not in f
+            and a['on'] and not a['title'] and a['hidden'] and a['r3d'] and not a['mark'] and a['go'] == 0 and not a['hold'] and a['late'] == 0 and a['pref'] == '1' and not a['wide']
+            and px and px['n'] >= 4):
+        bad.append(f'A ふつう：じゅんばん {dict(zip(order, seq))} こま {frames} あいさつ {greet} できごと {[(e["name"], e["t"] - (f.get("title.on") or e)["t"]) for e in ev]} {f.get("script")} {f.get("gl")} {f.get("title.out")} ようす {a} 画素 {px}')
+    took_a = seq[7]
+    await ctx.close()
+
+    # B. 中身が 出おわる 前に タップ：すぐ おわる・3D の じゅんびは きえおわって から・できたら 3D
+    ctx, pg = await open_page(tap=150)
+    ok = await poll(pg, gone, 10000, step=50)
+    on3d = await poll(pg, '() => Room3D.on', 40000)
+    ev, f, at = await events(pg)
+    b = await pg.evaluate(st_js)
+    if not (ok and on3d and at('title.out') is not None and at('title.out') <= 1200 and at('script') is not None and at('script') >= at('title.out') + 300
+            and at('gl') >= at('script') and f['gl']['title'] is False and b['on'] and b['r3d'] and b['hidden'] and 'toast' not in f):
+        bad.append(f'B タップ：{[(e["name"], e["t"] - f["title.on"]["t"]) for e in ev] if "title.on" in f else ev} ようす {b}')
+    await ctx.close()
+
+    # C. こわれた ファイル：タイトルは いつもの ように おわる・2D の おへや・ひとことは きえて から・えらんだ 見え方は そのまま
+    ctx, pg = await open_page(file='broken')
+    ok = await poll(pg, gone, 15000, step=50)
+    await pg.wait_for_timeout(900)
+    ev, f, at = await events(pg)
+    c = await pg.evaluate(st_js)
+    path = os.path.join(args.out, f'{len(shots) + 1:02d}_title3d_broken.png')
+    await pg.screenshot(path=path); shots.append(path)
+    for x in await pg.evaluate(LOOKS_JS):
+        errors.append(f'見た目（title3d_broken）：{x}')
+    if not (ok and at('title.out') is not None and 1550 <= at('title.out') <= 3200 and 'stage.r3d' not in f and 'gl' not in f and f['title.out']['r3d'] is False
+            and f.get('toast', {}).get('text') == '3D の おへやを よみこめませんでした' and at('toast') >= at('title.out') + 300
+            and not c['on'] and not c['r3d'] and c['hidden'] and c['pref'] == '1' and not c['hold']):
+        bad.append(f'C こわれた ファイル：{[(e["name"], e["t"] - f["title.on"]["t"], e.get("text")) for e in ev] if "title.on" in f else ev} ようす {c}')
+    await ctx.close()
+
+    # D. おそい ファイル（4.5秒）：まつのは 2.6秒まで → 2D の おへや → できたら 3D。まって いる あいだ タイトルは ぜんぶ 出て いる（あしあとは 1つ）
+    ctx, pg = await open_page(file=4500)
+    await poll(pg, "() => typeof Title !== 'undefined' && Title.on", 10000, step=20)
+    await pg.wait_for_timeout(1500)
+    w = await pg.evaluate("() => ({ on: Title.on, ops: ['.title-logo', '.title-ring', '.title-sub', '.title-paws svg:nth-child(1)', '.title-paws svg:nth-child(2)', '.title-paws svg:nth-child(3)']"
+                          ".map(q => +(+getComputedStyle(document.querySelector('#title ' + q)).opacity).toFixed(2)) })")
+    path = os.path.join(args.out, f'{len(shots) + 1:02d}_title3d_wait.png')
+    await pg.screenshot(path=path); shots.append(path)
+    ok = await poll(pg, gone, 15000, step=50)
+    d0 = await pg.evaluate(st_js)
+    on3d = await poll(pg, '() => Room3D.on', 40000)
+    ev, f, at = await events(pg)
+    d = await pg.evaluate(st_js)
+    if not (w['on'] and w['ops'] == [1, 1, 1, .8, 0, 0] and ok and at('title.out') is not None and 2500 <= at('title.out') <= 4200 and f['title.out']['r3d'] is False and f['title.out']['paws'] == 2
+            and not d0['on'] and not d0['r3d'] and on3d and at('gl') > at('title.out') and d['on'] and d['r3d'] and 'toast' not in f):
+        bad.append(f'D おそい ファイル：まって いる あいだ {w} {[(e["name"], e["t"] - f["title.on"]["t"]) for e in ev] if "title.on" in f else ev} きえた とき {d0} さいご {d}')
+    await ctx.close()
+
+    # E. 3D を えらんで いない 端末：しるしの クラスは つかない・いつもの ながさ・3D の ファイルを 読まない
+    ctx, pg = await open_page(pref=False)
+    ok = await poll(pg, gone, 15000, step=50)
+    ev, f, at = await events(pg)
+    e = await pg.evaluate(st_js)
+    if not (ok and 'title.r3dw' not in f and 'script' not in f and 'paw2' not in f and at('title.out') is not None and 1550 <= at('title.out') <= 3200 and not e['on'] and not e['mark'] and e['pref'] is None):
+        bad.append(f'E 2D の まま：{[(x["name"], x["t"] - f["title.on"]["t"]) for x in ev] if "title.on" in f else ev} ようす {e}')
+    await ctx.close()
+
+    # F. よるの ひとこと：タイトルを のこして いる あいだ（ファイルを 1.2秒 おくらせて、ひらいて 3.5秒 あとに まだ タイトルか きえた すぐ あとに なる ように）は またせる。
+    #    あいさつ（おかえり！）が 先・その あと ひと息 おいて「もうすぐ きょうが おわるよ」。どちらも タイトルが きえて から
+    ctx, pg = await open_page(file=1200, hour=21, nopop=True)
+    ok = await poll(pg, gone, 40000, step=50)
+    line = 'もうすぐ きょうが おわるよ'
+    said = await poll(pg, "() => window.__t3.ev.some(e => e.name === 'say' && e.text === %s)" % json.dumps(line), 30000, step=100)
+    ev, f, at = await events(pg)
+    t0 = f['title.on']['t'] if 'title.on' in f else 0
+    says = [(e.get('text'), e['t'] - t0) for e in ev if e['name'] == 'say']
+    out = at('title.out')
+    nudge = next((x for x in says if x[0] == line), None)
+    if not (ok and said and out is not None and nudge and says[0][0] == 'おかえり！' and says[0][1] >= out + 600
+            and nudge[1] >= says[0][1] + 1000 and at('jump') is not None and at('jump') >= out + 600):
+        bad.append(f'F よるの ひとこと：タイトルが きえはじめる {out} ふきだし {says} ジャンプ {at("jump")} できごと {[(e["name"], e["t"] - t0) for e in ev]}')
+    night = [out] + says[:1] + [nudge]
+    await ctx.close()
+
+    if bad:
+        errors.append('ひらいた ときの タイトル画面と 3D の おへやが ちがいます：' + ' / '.join(bad))
+    print('タイトル画面と 3D：', {'じゅんばん': dict(zip(order, seq)), '2つめの あしあと → じゅんびまでの こま': frames, 'タイトルが きえはじめる': took_a, 'あいさつ': greet},
+          '／ よるの ひとこと（タイトルが きえはじめる・あいさつ・ひとこと）', night, '／ タップ・こわれた ファイル・おそい ファイル・2D の まま・よるの ひとこと', 'NG' if bad else 'OK')
 
 
 def room3d_sub():

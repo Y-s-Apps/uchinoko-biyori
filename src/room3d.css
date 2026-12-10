@@ -14,3 +14,11 @@
 .r3dhint{top:14px;bottom:auto;right:6px}
 .r3dhint::after{top:-6px;bottom:auto;right:var(--r3d-tail,9px);border-radius:3px 0 0 0}
 .stage.editing .r3dhint{display:none}
+/* ひらいた ときに 3D を えらんで ある 端末の タイトル画面（js_room3d.js の open。2026-12-10）：3D の じゅんびは タイトルの 中身が 出おわって から はじめ、できる まで
+   タイトルを のこす。その あいだ、あしあとの 2つめ・3つめは 時間では なく すすみぐあいで 出す（.go＝2つめ：3D の ファイルが 読めた・3つめ：3D の おへやが できた）。
+   うごきは 1つめ（head.html の titlePaw）と 同じ 見え方を transform と opacity で（じゅんびの あいだ 画面が とまっても、はじまって いる アニメは さいごまで うごく） */
+.title.on.r3dw .title-paws svg:nth-child(n+2){animation:none}
+.title.on.r3dw .title-paws svg.go:nth-child(2){animation:r3dPaw2 .35s ease both}
+.title.on.r3dw .title-paws svg.go:nth-child(3){animation:r3dPaw3 .35s ease both}
+@keyframes r3dPaw2{0%{opacity:0;transform:translateY(-3px) scale(.5)}100%{opacity:.8;transform:translateY(-3px) scale(1)}}
+@keyframes r3dPaw3{0%{opacity:0;transform:scale(.5)}100%{opacity:.8;transform:scale(1)}}

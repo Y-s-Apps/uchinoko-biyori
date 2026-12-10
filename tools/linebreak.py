@@ -125,7 +125,10 @@ def puzzle_lines():
 
 
 def toast_texts():
-    """src の toast(...) に出す文を あつめる（${…} は ためしの値に）"""
+    """src の toast(...) に出す文を あつめる（${…} は ためしの値に）。
+    文を いちど 名前に 入れて から 出す 形（const say = '…'; の すぐ 下の 行で toast(say)）も あつめる（2026-12-10：js_room3d.js が、タイトル画面の うしろでは
+    あとで 出す ために この 形に した とき、3つの 文〈3D の おへやを よみこめませんでした ほか〉が ここから もれて いた＝場面が 443 → 440 に へって 気づいた）"""
+    lit = r"'([^'\n]*[ぁ-んァ-ン一-龥][^'\n]*)'|`([^`\n]*[ぁ-んァ-ン一-龥][^`\n]*)`"
     texts = []
     for name in sorted(os.listdir(os.path.join(ROOT, 'src'))):
         if not name.endswith('.js'):
@@ -133,7 +136,10 @@ def toast_texts():
         src = open(os.path.join(ROOT, 'src', name), encoding='utf-8').read()
         src = re.sub(r"\$\{per \? `([^`]*)` : ''\}", lambda m: m.group(1).replace('${per}', '3'), src)   # 入れ子の `…`
         for m in re.finditer(r'(?:toast|this\.reload)\((.*?)\);', src, re.S):
-            for s in re.findall(r"'([^'\n]*[ぁ-んァ-ン一-龥][^'\n]*)'|`([^`\n]*[ぁ-んァ-ン一-龥][^`\n]*)`", m.group(1)):
+            for s in re.findall(lit, m.group(1)):
+                texts.append(s[0] or s[1])
+        for m in re.finditer(r'\bconst (\w+) = ([^;\n]*);[^\n]*\n[^\n]*\btoast\(\1\)', src):
+            for s in re.findall(lit, m.group(2)):
                 texts.append(s[0] or s[1])
     sub = lambda t: re.sub(r'\$\{[^}]*\}', '30', re.sub(r'\$\{(?:S|g)\.pet\.name\}', 'だいず', t)).replace('\\n', '\n')   # \n は 改行（トーストは pre-line）
     out = []
