@@ -10,6 +10,7 @@
  *   つけねと ひざが なめらかに まがる（べつの 部品を くっつけた 形では ない）。
  * - くびまわりの 毛は、くびを ぐるっと かこむ えり（かたの 上では もりあがり、むねでは 下へ ふくらむ）。マフラー・くびの きせかえは その 上を ひとまわり する わ。
  *   どこから 見ても とぎれない。なめらかな 毛の 子は えりが なく、わは 頭の すぐ 下の くびを かこむ。
+ *   くびに なにも つけて いない ときは、えりの 毛が 頭の 下まで もり上がる（2026-12-11。わの 下の くびの つつが 見えない＝2D の 絵と 同じ、頭の すぐ 下から えりの 毛）。
  * - 足は 地面に ついた 足が すべらない（からだが すすむ ぶん うしろへ のこり、はなれると 前へ ふみ出す）。足の むきは 2本の ほねの IK。
  * - ぬり：2D の 絵（src/js_pet.js）と 同じ 色の 決め方（むね・おなか・足先・せなかだけ〈backOnly〉・くら〈saddle〉・ぶち・しま・はんてん）を 頂点の 色で。
  *
@@ -101,7 +102,9 @@ export function makePet3D(look, wear){
   const { head, eyes, ears, tongue, mouthW, mouthO, blush, brow } = Hd;
 
   /* ----- えりの 毛（くびを かこむ。くびの 入れものに つく）。毛の ない 子は わの 中の くび だけ ----- */
-  const maneGeo = sdfMesh(Z.manePuff, Z.maneSmooth, [-.52, .2 + UP, -.32], [.52, .8 + UP, .62], CELL.mane, Z.COL
+  // くびに なにも つけて いない ときは、えりの 毛を 頭の 下まで もり上げた 形（shape3d.js の BARE。2026-12-11）＝きせかえの わの 下の くびの つつが 見えない。つけて いる ときは いままでの 形
+  const bare = !neckWear && !!Z.COL;
+  const maneGeo = sdfMesh(bare ? Z.manePuffBare : Z.manePuff, bare ? Z.maneSmoothBare : Z.maneSmooth, [-.52, .2 + UP, -.32], [.52, .8 + UP, .62], CELL.mane, Z.COL
     // うしろは からだの 色へ。ふつうの えり（mid）は 2D の うしろすがたと 同じ（からだの 色に むねの 色を すこし＝頭と からだの さかいが 見える）
     ? (x, y, z, nx, ny, nz, c) => { c.copy(col.body).lerp(col.ruff, (Z.ruff === 'big' ? 0 : .7) + (Z.ruff === 'big' ? 1 : .3) * SS(z, -.05, .25)); if (Z.maneV) c.multiplyScalar(Z.maneV(x, y, z)); }
     : (x, y, z, nx, ny, nz, c) => { c.copy(jk ? col.main : col.body).lerp(col.chest, .9 * SS(nz, .45, .85) * (1 - SS(Math.abs(x), .11, .2))); });

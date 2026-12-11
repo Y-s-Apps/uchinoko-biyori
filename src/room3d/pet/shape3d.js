@@ -7,6 +7,8 @@
  * ポメラニアン（犬・ふつうの 足・ふわふわ・小さい 耳）の 数は だんかい 2 まで（r4）と 同じ（見た目を かえない＝tools/room3d/same.py で くらべる）。
  * ポメラニアンは、みための 値が 見本と ちがう 子も この 形で 作る（下の look3D。2026-12-04）。
  *
+ * くびに なにも つけて いない ときの えりの 毛（maneSmoothBare・manePuffBare）は、頭の 下まで もり上げる（2026-12-11。下の BARE。オーナーの 声「マフラーを外した時の首が気になるね」から。ポメラニアンも＝「r4 の 形」の きまりの、ここだけの れいがい）。
+ *
  *   makeShape(look) → Z：{ cat, short, coat, ruff, UP, HR, HEAD, BC, BR, S0, MID, LEGS, RING, …（形）, coreD・torsoPuff・maneSmooth …（SDF）, lieDrop・STRIDE …（ポーズ） }
  * 座標：y が 上、あたまは +z、足の うらが y = 0、+x は うちのこの 左。 */
 import * as T from 'three';
@@ -141,13 +143,36 @@ export function makeShape(L){
   // tr・t2＝太さ、st・sb＝下への のび（うしろは 長い）、amp＝もこもこの 高さ
   const COL = ruff === 'big' ? { rx: .318, rz: .295, cz: .155, cy: .435, dy: .115, d2: .035, bk: .03, tr: .097, t2: .004, st: 1.3, sb: .65, amp: .085 }
     : ruff === 'mid' ? { rx: .272, rz: .262, cz: .16, cy: .45, dy: .1, d2: .03, bk: .03, tr: .08, t2: .003, st: 1.3, sb: .5, amp: .065 } : null;
+  /* くびに なにも つけて いない ときの えりの 毛（2026-12-11 オーナーから「マフラーを外した時の首が気になるね」）。
+   * くびの きせかえが のる わの 下には、くびの つつ（下の plugD）が ある。きせかえを つけて いる あいだは かくれるが、なにも つけて いないと、頭と えりの 毛の あいだに
+   * まっすぐな つつが 見えて いた（タートルネックの ような くび。前からも うしろからも）。2D の 絵は、頭の すぐ 下から えりの 毛。
+   * なにも つけて いない ときだけ、えりの 毛の 上がわを のばして 頭の 下まで もり上げる：k＝上への のび（前 kf・よこ ks・うしろ kb）、l＝のびた ぶんを くびの ほうへ かたむける（lf・ls・lb）。
+   * のばした えりの てっぺんは、頭の だ円の 中に 入れる（inq＝頭の まんなかからの きょりの わりあいの 2乗。1 が 頭の 表面）：外に のこる ところ（うしろ がわ）は、
+   * くびの つつの 上の ほうへ よせる。頭の うしろで てっぺんが 外に のこると、うしろから 見た えりあしに、たいらな でっぱりが 見える。
+   * thin＝えりの 中の くびの つつを 細く する ぶん（つつの 上の ふちが 頭の うしろから のぞかない）。
+   * もこもこも わの まわりで けさない（きせかえを のせる なめらかな おびが いらない）。**きせかえを つけて いる ときの 形は かえない**（collarD の bare なし・plugD の thin なし・maneSmooth・manePuff は そのまま） */
+  const BARE = { kf: 1.8, ks: 2.4, kb: 1.9, lf: .26, ls: .26, lb: .65, inq: .92, thin: .06 };
+  const headQ = (x, y, z) => ((x - HEAD[0]) / HR[0]) ** 2 + ((y - HEAD[1]) / HR[1]) ** 2 + ((z - HEAD[2]) / HR[2]) ** 2;   // 頭の だ円の 中なら 1 より 小さい
+  const NQ = [0, RING.c[1] + RING.U[1] * .07, RING.c[2] + RING.U[2] * .07];   // くびの つつの 上の まんなか（頭の 中）
   const COLLAR = [];
   if (COL) for (let i = 0, N = 32; i < N; i++){
     const th = i / N * Math.PI * 2, bk = SS(-Math.cos(th), .15, .95);   // うしろ がわ（0〜1）
+    // なにも つけて いない とき（BARE）：前（cf）・よこ（cs）・うしろ（cb）の わりあいで、上への のび [5] と、くびの ほうへの かたむき [6]・[7]（外むきの 向き × l）
+    const cf = Math.max(0, Math.cos(th)) ** 2, cb = Math.max(0, -Math.cos(th)) ** 2, cs = Math.sin(th) ** 2, ln = BARE.lf * cf + BARE.ls * cs + BARE.lb * cb, rl = Math.hypot(COL.rx * Math.sin(th), COL.rz * Math.cos(th));
     // うしろは すこし ひくく、下へ 長く たらす（うしろから 見て、えりの すそが かたの 高さで そろう＝りょうわきだけ うでの ように たれて 見えない）
-    COLLAR.push([COL.rx * Math.sin(th), COL.cy + UP - COL.dy * Math.cos(th) + COL.d2 * Math.cos(2 * th) - COL.bk * bk, COL.cz + COL.rz * Math.cos(th), COL.tr - COL.t2 * Math.cos(2 * th), COL.st + COL.sb * bk]);
+    const x0 = COL.rx * Math.sin(th), y0 = COL.cy + UP - COL.dy * Math.cos(th) + COL.d2 * Math.cos(2 * th) - COL.bk * bk, z0 = COL.cz + COL.rz * Math.cos(th), r0 = COL.tr - COL.t2 * Math.cos(2 * th);
+    let k = 1 + (BARE.kf - 1) * cf + (BARE.ks - 1) * cs + (BARE.kb - 1) * cb, lx = ln * COL.rx * Math.sin(th) / rl, lz = ln * COL.rz * Math.cos(th) / rl;
+    // えりの てっぺん（tx・ty・tz）が 頭の 中に 入って いなければ、くびの つつの 上（NQ）へ むかって、入る ところまで よせる（のび k と かたむき lx・lz を そこから きめなおす）
+    let ey = r0 * k, hh = ey * ey / (ey + .06), tx = x0 - lx * hh, ty = y0 + ey, tz = z0 - lz * hh;
+    if (headQ(tx, ty, tz) > BARE.inq){
+      let lo = 0, hi = 1;
+      for (let n = 0; n < 24; n++){ const m = (lo + hi) / 2; if (headQ(tx + (NQ[0] - tx) * m, ty + (NQ[1] - ty) * m, tz + (NQ[2] - tz) * m) > BARE.inq) lo = m; else hi = m; }
+      const ux = tx + (NQ[0] - tx) * hi, uy = ty + (NQ[1] - ty) * hi, uz = tz + (NQ[2] - tz) * hi;
+      if (uy - y0 > r0 * .8){ ey = uy - y0; k = ey / r0; hh = ey * ey / (ey + .06); lx = (x0 - ux) / hh; lz = (z0 - uz) / hh; }
+    }
+    COLLAR.push([x0, y0, z0, r0, COL.st + COL.sb * bk, k, lx, lz]);
   }
-  function collarD(x, y, z){
+  function collarD(x, y, z, bare){
     // まわりの 角から 近い 区間（前後 3つずつ）だけ 見る
     const N = COLLAR.length, i0 = Math.round(Math.atan2(x / COL.rx, (z - COL.cz) / COL.rz) / (Math.PI * 2) * N);
     let best = 1e9;
@@ -156,16 +181,19 @@ export function makeShape(L){
       const bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], ax = x - A[0], ay = y - A[1], az = z - A[2];
       const t = clamp((ax * bx + ay * by + az * bz) / (bx * bx + by * by + bz * bz), 0, 1);
       let ey = ay - by * t; if (ey < 0) ey /= A[4] + (B[4] - A[4]) * t;   // 下へは 1.3ばい（うしろは 2ばい ちかく）長い（毛が かたに かぶさる）
-      const ex = ax - bx * t, ez = az - bz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez) - (A[3] + (B[3] - A[3]) * t);
+      let ex = ax - bx * t, ez = az - bz * t;
+      // なにも つけて いない とき：上がわを のばして（ey を わる）、くびの ほうへ かたむける（高い ほど 外へ ずらして はかる。はじまりは なめらかに＝えりの いちばん 太い 線に かどが 出ない）
+      if (bare && ey > 0){ const h = ey * ey / (ey + .06); ex += (A[6] + (B[6] - A[6]) * t) * h; ez += (A[7] + (B[7] - A[7]) * t) * h; ey /= A[5] + (B[5] - A[5]) * t; }
+      const d = Math.sqrt(ex * ex + ey * ey + ez * ez) - (A[3] + (B[3] - A[3]) * t);
       if (d < best) best = d;
     }
     return best;
   }
   // わの 下の くび（わの 内がわの つつ。上は 頭の 中、下は えりの 毛・からだの 中）
   const plugOff = .03, plugLen = .1;
-  function plugD(x, y, z){
+  function plugD(x, y, z, thin){
     const dy = y - RING.c[1], dz = z - RING.c[2], u = dy * RING.U[1] + dz * RING.U[2], f = dy * RING.F[1] + dz * RING.F[2];
-    const ra = RING.a - .037, rb = RING.b - .037, ax = x / ra, af = f / rb, k0 = Math.sqrt(ax * ax + af * af), k1 = Math.sqrt(ax * ax / (ra * ra) + af * af / (rb * rb)) || 1e-6;
+    const ra = RING.a - .037 - (thin || 0), rb = RING.b - .037 - (thin || 0), ax = x / ra, af = f / rb, k0 = Math.sqrt(ax * ax + af * af), k1 = Math.sqrt(ax * ax / (ra * ra) + af * af / (rb * rb)) || 1e-6;
     const dr = k0 * (k0 - 1) / k1, du = Math.abs(u + plugOff) - plugLen, ox = Math.max(dr, 0), ou = Math.max(du, 0);
     return Math.min(Math.max(dr, du), 0) + Math.sqrt(ox * ox + ou * ou) - .02;
   }
@@ -190,6 +218,16 @@ export function makeShape(L){
     maneDir(x, y, z, _md);
     if (maneFleece) return d - .3 * fade * (maneFleece(_md[0], _md[1], _md[2]).r - 1);
     return d - COL.amp * fade * (manePuffF(_md[0], _md[1], _md[2]) - .8);
+  };
+  // なにも つけて いない ときの えりの 毛（上の BARE）：頭の 下まで もり上がった えり＋細い くびの つつ（えりの 中に かくれる。頭が かたむいた ときの すき間を うめる）。もこもこは えりの ぜんたいに（わの まわりで けさない）
+  const maneSmoothBare = COL ? (x, y, z) => smin(collarD(x, y, z, true), plugD(x, y, z, BARE.thin), .05) : null;
+  const manePuffBare = !COL ? null : (x, y, z) => {
+    let d = collarD(x, y, z, true);
+    if (d < .09 && d > -.09){   // もこもこは えりの 毛だけ（くびの つつは なめらかな まま）
+      maneDir(x, y, z, _md);
+      d -= maneFleece ? .3 * (maneFleece(_md[0], _md[1], _md[2]).r - 1) : COL.amp * (manePuffF(_md[0], _md[1], _md[2]) - .8);
+    }
+    return smin(d, plugD(x, y, z, BARE.thin), .05);
   };
   const maneV = maneFleece ? (x, y, z) => { maneDir(x, y, z, _md); return maneFleece(_md[0], _md[1], _md[2]).v; } : null;
   // きせかえの 布が のる 面：えりの 毛（毛の ない 子は くびと むね）
@@ -218,7 +256,7 @@ export function makeShape(L){
   });
   const Z = {
     cat, short, coat, ruff, UP, HR, HEAD, BC, BR, back, zb, kx, kleg, S0, MID, HN_R, SH, SH_R, LEGS, RING, RU, WEAR, COL, TAIL_PIVOT, TAIL_PIVOT0, UP0,
-    coreD, legParts, legD, torsoSmooth, torsoPuff, coatV, ringPt, ringOut, ringTan, collarD, plugD, maneSmooth, manePuff, maneV, drapeD, tailSmooth, tailPuff,
+    coreD, legParts, legD, torsoSmooth, torsoPuff, coatV, ringPt, ringOut, ringTan, collarD, plugD, maneSmooth, manePuff, maneSmoothBare, manePuffBare, maneV, drapeD, tailSmooth, tailPuff,
     lieDrop, LIE_FOOT, lenF, lenH, reach,
     fit: HEAD[1] - UP + .34 + .1,                                          // 大きさの もと（頭の てっぺんまでの 高さから 足の 長さを のぞいた もの＝1.275）＝どの子も 頭と からだは 同じ 大きさ・足の ぶんだけ 高さが ちがう
     // おねだり：前足の 先（むねに ついて うごく 点）と ひじの むき。大きな えりの 毛の 子は 毛の 下・おなかの 前（線が 出る ところ）。ほかの 子は、ひじを 前へ 出して 足先を むねの 前に たらす（2D の 絵の おねだり）
