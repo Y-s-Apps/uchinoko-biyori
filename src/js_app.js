@@ -17,18 +17,42 @@ const CL = window.claude && typeof window.claude.use === 'function' ? window.cla
 const useCap = name => CL ? CL.use(name).catch(() => null) : Promise.resolve(null);
 
 /* ----- state (the rules themselves are in js_rules.js) ----- */
-function decay(t = now()){ if (S) Rules.decay(S, t); }
-function petWear(){ return Rules.wear(S); }
+/* 多頭飼い（2026-12-14。docs/TATOU_DESIGN.md 6章）：いま えらんで いる 子の 番号（1＝1ぴきめ）。おへやの まんなかの うちのこ（Pet）・名前・メーター・
+   おせわ・きせかえ・げい・おやつ・プロフィールは この子。端末の メモリだけ（セーブ・サーバーに 書かない）。1ぴきだけなら いつも 1 */
+const Kids = { sel:1 };
+/* その子の 見かた（js_rules.js の kidView。いない 番号・1 は セーブ そのもの）。見かたの プリミティブ（last など）を かえる ルールは onPet で */
+function petOf(who){ return (S && who > 1 && kidView(S, who)) || S; }
+function me(){
+  if (S && Kids.sel > 1){ const v = kidView(S, Kids.sel); if (v) return v; Kids.sel = 1; }
+  return S;
+}
+/* ルールを その子の 見かたで よび、かわった ものを もどす（treatCheck・trickCheck・strokeEnd など、Rules.act を とおらない もの） */
+function onPet(fn, v = me()){ const r = fn(v); kidBack(v); return r; }
+/* おうちの みんなの 名前（1ぴき「◯◯」・2ひき「◯◯と◯◯」・3びき「◯◯たち」。サーバーの よるの おしらせと 同じ） */
+function homeName(){
+  if (!S) return '';
+  const ps = petsOf(S);
+  return ps.length === 1 ? S.pet.name : ps.length === 2 ? ps[0].pet.name + 'と' + ps[1].pet.name : S.pet.name + 'たち';
+}
+function decay(t = now()){
+  if (!S) return;
+  Rules.decay(S, t);
+  for (const k of kidsOf(S)) Rules.decay(k, t);   /* 2ひきめ・3びきめも（ルールの decayAll と 同じ） */
+}
+function petWear(){ return Rules.wear(me()); }
 function nextupHtml(nx){
   return `<p class="nextup"><span class="nx-head">つぎのごほうび</span><span class="nx-body"><b>Lv.${nx.lv}</b> <span class="nx-item">${esc(nx.ja)}</span></span></p>`;
 }
-function nextReward(lv){
-  const items = [];
-  (TREATS[S.pet.species] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'おやつ「' + t.ja + '」' }); });
-  WEAR.forEach(w => { if (w.lv > lv) items.push({ lv:w.lv, ja:'きせかえ「' + w.ja + '」' }); });
-  DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > lv) items.push({ lv:d.lv, ja:'もようがえ「' + d.ja + '」' }); }));
-  (TRICKS[S.pet.species] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'げい「' + t.ja + '」' }); });
-  ROOM_SIZES.forEach(([l, n]) => { if (l > lv) items.push({ lv:l, ja:'ひろい おへや（' + n + '×' + n + 'マス）' }); });
+/* つぎの ごほうび：おやつ・げいは その子の Lv（lv）、きせかえ・もようがえ・おへやの ひろさ・2ひきめ／3びきめは おうちの Lv（hl。1ぴきだけなら 同じ）。
+   出す Lv は その子の Lv で かぞえた もの（おうちの ものは その子が その Lv に なると ひらく）＝おうちで もう ひらいて いる ものは 出さない */
+function nextReward(lv, hl = lv, sp = me().pet.species){
+  const items = [], h = Math.max(lv, hl);
+  (TREATS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'おやつ「' + t.ja + '」' }); });
+  WEAR.forEach(w => { if (w.lv > h) items.push({ lv:w.lv, ja:'きせかえ「' + w.ja + '」' }); });
+  DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > h) items.push({ lv:d.lv, ja:'もようがえ「' + d.ja + '」' }); }));
+  (TRICKS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'げい「' + t.ja + '」' }); });
+  ROOM_SIZES.forEach(([l, n]) => { if (l > h) items.push({ lv:l, ja:'ひろい おへや（' + n + '×' + n + 'マス）' }); });
+  KID_LV.forEach((l, i) => { if (l > h) items.push({ lv:l, ja:(i + 2) + 'ひきめの 子を むかえられる' }); });
   items.sort((a, b) => a.lv - b.lv);
   return items[0] || null;
 }
@@ -87,7 +111,7 @@ const Persist = {
     Modal.show({
       label:'ほぞんできませんでした',
       html:() => `${petCard('', 'ex-sad')}<h3>この端末に<br>ほぞんできませんでした</h3>
-        <p>端末の空きが すくないのかも しれません。${esc(S.pet.name)}を なくさないように、引っこしファイルを 保存しておいてね。</p>
+        <p>端末の空きが すくないのかも しれません。${esc(homeName())}を なくさないように、引っこしファイルを 保存しておいてね。</p>
         ${moveSaveHtml('fn', 'ファイルが あれば、あとで「引っこし・バックアップ」から もどせます。')}
         <button class="btn" type="button" data-close>とじる</button>`,
       ready:box => moveSaveWire(box, 'fn', () => encodeMoveCode()),
@@ -100,7 +124,7 @@ const Persist = {
     Modal.show({
       label:'ひかえから もどしました',
       html:() => `${petCard()}<h3>ひかえから<br>もどしたよ</h3>
-        <p>この端末の セーブが 読めなかったので、${when}ひかえから ${esc(S.pet.name)}を もどしました。</p>
+        <p>この端末の セーブが 読めなかったので、${when}ひかえから ${esc(homeName())}を もどしました。</p>
         <button class="btn primary" type="button" data-close>OK</button>`,
     });
   },
@@ -168,7 +192,7 @@ const Persist = {
         S = JSON.parse(JSON.stringify(remote));
         this.base = remoteT;
         this.saveLocal();
-        if (met){ Onboard.close(); Game.start('ただいま！'); toast(`クラウドに いた ${S.pet.name}と あえたよ`); }
+        if (met){ Onboard.close(); Game.start('ただいま！'); toast(`クラウドに いた ${homeName()}と あえたよ`); }
         else Game.onStateReplaced();
       } else if (S && (!remote || (Number(S.updated) || 0) > remoteT)){
         this.flush();
@@ -272,7 +296,7 @@ const Room = {
     const go = () => {
       this.turnT = null;
       if (Pet.busy) return;
-      const c = this.cell(Pet.x, Pet.y), n = this.n;
+      const c = this.cell(Pet.x, Pet.y), n = this.n, mc = Mates.cells();   /* なかまも 同じ マスの まま（多頭飼い） */
       this.r = (this.r + (d > 0 ? 1 : 3)) % 4;
       try { localStorage.setItem(ROT_KEY, String(this.r)); } catch(e){}
       /* あるいている とちゅうなら その場で とまる（moveTo の つづきを やめる）。うしろすがた（まどの 外を 見る）も すわりなおす */
@@ -281,6 +305,7 @@ const Room = {
       this.walls(); this.spots(); this.place();
       const p = this.pt(clamp(c.u, .35, n - .35), clamp(c.v, .35, n - .35));
       Pet.x = p.x; Pet.y = p.y; Pet.apply();
+      Mates.turned(mc);
     };
     if (calmMotion()){ go(); return true; }
     this.fade(300);
@@ -532,18 +557,22 @@ const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-mo
 const Pet = {
   el: $('#pet'), x:50, y:80, busy:false, sleeping:false, expr:null, tok:0, sayT:null, wakeUntil:0, pose:'sit', gest:null, gtok:0, ateAt:0, playedAt:0,
   view:'front', dir:'r', ttok:0, ptok:0, rub:null, stok:0,
+  /* 多頭飼い（2026-12-14）：おへやの なかまの 子（Mates）も 同じ うごきを つかう（PET_BASE）。art＝絵の 入れもの・bub＝ふきだし（なかまは なし）・
+     cam＝カメラが おいかける（えらんで いる 子だけ）・data()＝その子の 見かた（えらんで いる 子は me()） */
+  art: $('#petArt'), bub: $('#bubble'), cam:true,
+  data(){ return me(); },
   /* 場所（#world の %）と 奥ゆきの かさなり。ななめの おへやは 奥でも 大きさを かえない（--s は 1 の まま）。
      ms は あるく 長さ：カメラが 同じ 長さで いっしょに うごく（Room.camera） */
   apply(ms){
     this.el.style.left = this.x + '%';
     this.el.style.top = this.y + '%';
     this.el.style.zIndex = String(Room.zi(this.y) + 1);
-    Room.camera(ms || 0);
+    if (this.cam) Room.camera(ms || 0);
   },
   /* 絵は 3まい：正面（renderPet）・よこむき（renderPetSide）・うしろ（renderPetBack。だんかい 4）。見せるのは どれか 1つ（.pet の view-side・view-back。head.html） */
   mount(){
-    const wear = petWear();
-    $('#petArt').innerHTML = `<div class="pet-turn"><div class="view-f">${renderPet(S.pet.look, { wear })}</div><div class="view-s"></div><div class="view-b"></div></div>`;
+    const d = this.data(), wear = Rules.wear(d);
+    this.art.innerHTML = `<div class="pet-turn"><div class="view-f">${renderPet(d.pet.look, { wear })}</div><div class="view-s"></div><div class="view-b"></div></div>`;
     this.apply();
     this.applyView();
     this.setExpr(this.expr);
@@ -554,8 +583,8 @@ const Pet = {
     if ((v !== 'side' && v !== 'back') || !S) return;
     const box = this.el.querySelector(v === 'side' ? '.view-s' : '.view-b');
     if (!box || box.firstChild) return;
-    const wear = petWear();
-    box.innerHTML = v === 'side' ? renderPetSide(S.pet.look, { wear }) : renderPetBack(S.pet.look, { wear });
+    const d = this.data(), wear = Rules.wear(d);
+    box.innerHTML = v === 'side' ? renderPetSide(d.pet.look, { wear }) : renderPetBack(d.pet.look, { wear });
   },
   poseAt(){ return hasId(POSE, this.pose) ? POSE[this.pose] : POSE.sit; },
   /* 頭の よこの 位置（わくの 左から の 割合）。よこむきは 頭が 前に ある */
@@ -628,7 +657,7 @@ const Pet = {
   canGesture(id){
     const g = hasId(GESTURE, id) ? GESTURE[id] : null;
     if (!g || !S || this.busy || this.gest) return false;
-    if (g.sp && g.sp !== 'both' && g.sp !== (S.pet.species === 'cat' ? 'cat' : 'dog')) return false;
+    if (g.sp && g.sp !== 'both' && g.sp !== (this.data().pet.species === 'cat' ? 'cat' : 'dog')) return false;
     if (this.sleeping && !g.calm) return false;
     if (g.poses && g.poses.indexOf(this.pose) < 0) return false;
     if (PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className)) return false;
@@ -668,7 +697,8 @@ const Pet = {
   },
   baseExpr(){
     if (this.sleeping) return 'sleep';
-    if (S && (S.stats.full < 25 || S.stats.mood < 28)) return 'sad';
+    const d = S && this.data();
+    if (d && (d.stats.full < 25 || d.stats.mood < 28)) return 'sad';
     return null;
   },
   setExpr(e){
@@ -679,7 +709,8 @@ const Pet = {
   },
   flash(e, ms){ this.setExpr(e); clearTimeout(this.flashT); this.flashT = setTimeout(() => this.setExpr(null), ms); },
   say(text, ms = 2400){
-    const b = $('#bubble');
+    const b = this.bub;
+    if (!b) return;
     b.textContent = text; b.style.removeProperty('--bx'); b.style.removeProperty('--bt'); b.classList.add('show');
     /* ふきだしは 頭の 上（よこむきは 頭が 前に ある）。おへやの はしで 切れないように、ふきだしだけ 内がわへ ずらす
        （しっぽ〈--bt〉は 頭を さしたまま）。ふきだしは ズームしても 同じ 大きさ（--ik＝1/倍率 で もどす）：
@@ -769,6 +800,159 @@ const Pet = {
   },
 };
 
+/* ----- 多頭飼い：おへやの なかま（2026-12-14。docs/TATOU_DESIGN.md 6章）-----
+   えらんで いない 子を おへやに 出す（見た目と ひまな ときの うごき だけ。おせわ・ふきだし・カメラは えらんで いる 子＝Pet）。
+   うごきは Pet と 同じ もの（PET_BASE＝ここで 写した もの。あとから js_room3d.js が Pet を 包んでも なかまには かからない）。
+   なかまを タップすると その子を えらぶ（Kids.pick）。ひまな ときの うごきは 見た目だけ（Math.random で よい。ルール・セーブに さわらない） */
+const PET_BASE = Object.assign({}, Pet);
+const Mates = {
+  list:[],
+  make(no){
+    const el = document.createElement('div');
+    el.className = 'pet mate';
+    el.setAttribute('role', 'button'); el.tabIndex = 0;
+    el.innerHTML = '<div class="pet-floor" aria-hidden="true"><i></i></div><div class="mate-art"></div>';
+    const m = Object.assign(Object.create(PET_BASE), { el, art:el.querySelector('.mate-art'), bub:null, cam:false, no,
+      x:50, y:80, busy:false, sleeping:false, expr:null, tok:0, wakeUntil:0, pose:'sit', gest:null, gtok:0, ateAt:0, playedAt:0,
+      view:'front', dir:'r', ttok:0, ptok:0, rub:null, stok:0, zz:null, idleT:null });
+    m.data = function(){ return petOf(this.no); };
+    el.addEventListener('click', () => Kids.pick(m.no));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); Kids.pick(m.no); } });
+    const still = e => { if (e.cancelable) e.preventDefault(); };   /* LINE の 中で ページごと 引っぱられない ように（Pet と 同じ） */
+    el.addEventListener('touchstart', still, { passive:false });
+    el.addEventListener('touchmove', still, { passive:false });
+    world.insertBefore(el, Pet.el);
+    return m;
+  },
+  drop(m){ clearTimeout(m.idleT); clearInterval(m.zz); m.tok++; m.gtok++; m.el.remove(); },
+  label(m){ const d = m.data(); m.el.setAttribute('aria-label', d ? d.pet.name + 'を えらぶ' : 'えらぶ'); },
+  /* えらんで いない 子 ぜんぶに なかまを 1つずつ（いない 子の なかまは けす）。fresh＝場所を はじめから（Game.start） */
+  sync(fresh){
+    const want = S ? petsOf(S).map(noOf).filter(no => no !== Kids.sel) : [];
+    this.list = this.list.filter(m => { if (want.indexOf(m.no) >= 0) return true; this.drop(m); return false; });
+    want.forEach((no, i) => {
+      let m = this.list.find(x => x.no === no);
+      const made = !m;
+      if (made){ m = this.make(no); this.list.push(m); }
+      if (made || fresh){
+        const p = this.spot(i);
+        m.tok++; m.el.style.transition = ''; m.sleeping = false; clearInterval(m.zz); m.stopGesture();
+        m.x = p.x; m.y = p.y; m.pose = 'sit'; m.view = 'front'; m.dir = i ? 'l' : 'r';
+        m.mount(); m.setPose('sit');
+        this.tick(m, 3000 + i * 1500 + Math.random() * 3000);
+      } else m.mount();
+      this.label(m);
+    });
+    this.list.sort((a, b) => a.no - b.no);
+  },
+  /* はじめの 場所：まんなかの うちのこの うしろ 左・右（見た目の 場所。おへやの 向きに よらない） */
+  spot(i){
+    const dx = Room.len(46 * 1.15) * (i ? 1 : -1);
+    return { x:OUTFIT_SPOT.x + dx, y:OUTFIT_SPOT.y - Room.len(10) };
+  },
+  /* 見た目が かわった（きせかえ・名前・みため・おへやの ひろさ）＝かきなおす */
+  mountAll(){ this.list.forEach(m => { m.mount(); this.label(m); }); },
+  /* おへやを まわす：同じ マスに いる まま（Room.turn） */
+  cells(){ return this.list.map(m => Room.cell(m.x, m.y)); },
+  turned(cs){
+    const n = Room.n;
+    this.list.forEach((m, i) => {
+      const c = cs[i]; if (!c) return;
+      m.tok++; m.el.style.transition = '';
+      if (!m.sleeping && (m.pose === 'walk' || (POSE[m.pose] && POSE[m.pose].back))) m.setPose('sit', true);
+      const p = Room.pt(clamp(c.u, .35, n - .35), clamp(c.v, .35, n - .35));
+      m.x = p.x; m.y = p.y; m.apply();
+    });
+  },
+  tick(m, delay){ clearTimeout(m.idleT); m.idleT = setTimeout(() => this.step(m), delay != null ? delay : 4000 + Math.random() * 7000); },
+  /* ゆかの でたらめな 場所（えらんで いる 子・ほかの なかまの すぐ よこは さける） */
+  free(){
+    const near = (p, q) => Room.old(Math.hypot(p.x - q.x, (p.y - q.y) * 2)) < 34;
+    let p = null;
+    for (let i = 0; i < 6; i++){
+      p = Room.rand(Math.random(), Math.random());
+      if (!near(p, Pet) && this.list.every(o => !near(p, o))) break;
+    }
+    return p;
+  },
+  async step(m){
+    if (this.list.indexOf(m) < 0) return;
+    if (!S || document.hidden || PuzzleUI.page || /\b(run|pome)-open\b/.test(document.documentElement.className) || Room.turnT) return this.tick(m);
+    const night = stage.dataset.tod === 'night', d = m.data(), cat = d && d.pet.species === 'cat';
+    if (m.sleeping){
+      if (!night && Math.random() < .35){ m.wake(); m.setPose('sit', true); }
+      else if (Math.random() < .3) m.gesture(cat && Math.random() < .5 ? 'sway' : 'ear');
+      return this.tick(m);
+    }
+    if (night && Math.random() < .5){
+      /* よるは ベッドの そばか ラグで ふせて ねる（ベッドは えらんで いる 子の ばしょ） */
+      const at = Math.random() < .5 ? { x:BED.x + Room.len(30) * (m.x < BED.x ? -1 : 1), y:BED.y + Room.len(4) } : { x:RUG.x, y:RUG.y + Room.len(2) };
+      await m.moveTo(at.x, at.y, .7, 'down');
+      if (m.pose === 'down') await sleep(900);
+      if (m.pose === 'down' && this.list.indexOf(m) >= 0) m.sleep();
+      return this.tick(m, 20000);
+    }
+    const r = Math.random();
+    if (r < .3){ const p = this.free(); await m.moveTo(p.x, p.y, .6 + Math.random() * .4, Math.random() < .6 ? 'sit' : 'stand'); }
+    else if (r < .45){ if (m.pose !== 'sit') m.setPose('sit', true); else m.tilt(); }
+    else if (r < .55){ if (m.pose === 'sit') m.setPose('down', true); }
+    else if (r < .6 && cat){ await m.moveTo(RUG.x + Room.len(14) * (Math.random() < .5 ? -1 : 1), RUG.y + Room.len(2), .7, 'side'); }
+    else {
+      const gs = ['look', 'ear', 'yawn', 'scratch', 'tailup', 'sniff', 'stretch', 'groom', 'sway'].filter(g => m.canGesture(g));
+      if (gs.length) await m.gesture(pick(gs));
+    }
+    this.tick(m);
+  },
+  /* パズル・ラン・ぼうけんの ページを とじた・子が 入れかわった：つぎの うごきを まちなおす */
+  stopAll(){ this.list.forEach(m => { clearTimeout(m.idleT); m.tok++; m.gtok++; m.gest = null; }); },
+};
+/* いま えらんで いる 子を かえる（なかまを タップ・上の 子の 丸）。Pet（#pet）と その なかまの 中身・場所・体勢を 入れかえる＝
+   見た目は その場の まま、えらんだ 子が ぴょんと へんじ、カメラが その子へ。おせわ・なでている とちゅう・はじめての 画面では かえない */
+Kids.pick = function(no){
+  if (!S || no === this.sel || Pet.busy || dragging || Onboard.busy || !(no === 1 || kidView(S, no))) return false;
+  const m = Mates.list.find(x => x.no === no);
+  if (!m) return false;
+  clearTimeout(idleT); clearTimeout(m.idleT);
+  Pet.stopGesture(); Pet.lean(null); Pet.rub = null; m.stopGesture();
+  Pet.tok++; Pet.el.style.transition = ''; m.tok++; m.el.style.transition = '';
+  const was = { x:Pet.x, y:Pet.y, pose:Pet.pose === 'walk' ? 'stand' : Pet.pose === 'bwalk' ? 'bsit' : Pet.pose, dir:Pet.dir, sleeping:Pet.sleeping, ateAt:Pet.ateAt, playedAt:Pet.playedAt };
+  if (Pet.sleeping){ Pet.sleeping = false; clearInterval(Pet.zz); }
+  const mx = m.x, my = m.y, mAte = m.ateAt, mPlayed = m.playedAt;
+  if (m.sleeping){ m.sleeping = false; clearInterval(m.zz); }
+  m.no = this.sel; this.sel = no;
+  /* えらんだ 子（Pet）：なかまの いた ところで すわって へんじ */
+  Pet.x = mx; Pet.y = my; Pet.ateAt = mAte; Pet.playedAt = mPlayed; Pet.expr = null;
+  Pet.mount(); Pet.setPose('sit'); Pet.apply(360);
+  /* 前の 子（なかま）：Pet の いた ところで その 体勢の まま */
+  m.x = was.x; m.y = was.y; m.ateAt = was.ateAt; m.playedAt = was.playedAt; m.expr = null; m.dir = was.dir;
+  m.mount(); m.setPose(was.pose); m.applyView(); m.apply();
+  if (was.sleeping) m.sleep();
+  Mates.label(m);
+  Pet.wakeUntil = now() + 25000;
+  renderHeader(); setPlayIcon(); renderStats(); renderReqBadge();
+  Game.drawn = Game.keys();
+  const cat = me().pet.species === 'cat';
+  Pet.jump(); Pet.wag(1400); Pet.say(pick(cat ? ['にゃ？','なあに？'] : ['ワン！','なあに？']), 1400);
+  Mates.tick(m);
+  idleTick(4000);
+  return true;
+};
+/* 上の 子の 丸（2ひき いじょう いる ときだけ。えらんで いる 子は aria-pressed）。顔は 正面の 絵を 大きく して 頭だけ */
+Kids.paint = function(){
+  const box = $('#kidPick');
+  if (!box) return;
+  const ps = S ? petsOf(S) : [];
+  box.hidden = ps.length < 2;
+  if (ps.length < 2){ box.innerHTML = ''; return; }
+  box.innerHTML = ps.map(v => { const no = noOf(v);
+    return `<button class="kp" type="button" data-no="${no}" aria-pressed="${no === this.sel}" aria-label="${esc(v.pet.name)}">${renderPet(v.pet.look, { wear:Rules.wear(v) })}</button>`; }).join('');
+  box.querySelectorAll('[data-no]').forEach(b => b.addEventListener('click', () => {
+    const no = Number(b.dataset.no);
+    if (no === this.sel){ Pet.wake(); Pet.jump(); return; }
+    this.pick(no);
+  }));
+};
+
 /* ----- idle life ----- */
 let idleT = null, lastChat = 0, dragging = false, idleLast = [];
 function idleTick(delay){
@@ -852,8 +1036,8 @@ const IDLE = [
 const IDLE_WALKS = ['walk','bowl','bed','win','rug','sniffwalk','rainwin'];
 function idlePick(){
   const t = now();
-  const c = { tod:stage.dataset.tod, full:S.stats.full, mood:S.stats.mood, chat:t - lastChat > 30000, ate:t - Pet.ateAt < 60000, played:t - Pet.playedAt < 60000,
-              pose:Pet.pose, cat:S.pet.species === 'cat', weather:S.room && S.room.season ? weatherOf() : null };
+  const c = { tod:stage.dataset.tod, full:me().stats.full, mood:me().stats.mood, chat:t - lastChat > 30000, ate:t - Pet.ateAt < 60000, played:t - Pet.playedAt < 60000,
+              pose:Pet.pose, cat:me().pet.species === 'cat', weather:S.room && S.room.season ? weatherOf() : null };
   const list = IDLE.filter(a => idleLast.indexOf(a.g || a.id) < 0 && (!a.g || Pet.canGesture(a.g)));
   const calm = calmMotion();
   const ws = list.map(a => Math.max(0, a.w(c) || 0) * (calm && IDLE_WALKS.indexOf(a.id) >= 0 ? .25 : 1));
@@ -868,7 +1052,7 @@ async function idleStep(){
   const night = stage.dataset.tod === 'night';
   if (Pet.sleeping){
     if (!night && Math.random() < .35){ Pet.wake(); Pet.say(pick(['ふぁ〜あ','よくねた〜'])); }
-    else if (Math.random() < .3) Pet.gesture(S.pet.species === 'cat' && Math.random() < .5 ? 'sway' : 'ear');   /* ねたまま 耳ぴく・しっぽ ゆらり */
+    else if (Math.random() < .3) Pet.gesture(me().pet.species === 'cat' && Math.random() < .5 ? 'sway' : 'ear');   /* ねたまま 耳ぴく・しっぽ ゆらり */
     return idleTick();
   }
   if (now() > Pet.wakeUntil && (night ? Math.random() < .55 : Math.random() < .05)){
@@ -886,7 +1070,7 @@ async function idleStep(){
   idleTick();
 }
 function ambientLine(){
-  const s = S.stats, cat = S.pet.species === 'cat', t = stage.dataset.tod;
+  const s = me().stats, cat = me().pet.species === 'cat', t = stage.dataset.tod;
   if (s.full < 25) return pick(['おなかすいたな…','ごはん、まだかな','ぐぅ〜']);
   if (s.mood < 30) return pick(['かまってほしいな','なでてほしいな…','あそぼ？']);
   const h = Features.hint(); if (h) return h;
@@ -899,7 +1083,7 @@ function ambientLine(){
 /* ----- stats ui ----- */
 function renderStats(){
   if (!S) return;
-  const s = S.stats;
+  const s = me().stats;
   const full = Math.round(s.full), mood = Math.round(s.mood);
   $('#bFull').style.width = full + '%';
   $('#bMood').style.width = mood + '%';
@@ -911,16 +1095,20 @@ function renderStats(){
   $('#lvNum').textContent = 'Lv' + L.lv;
   $('#bLove').style.width = Math.round(L.into / L.need * 100) + '%';
   $('#sLove').textContent = L.max ? 'なかよしMAX' : 'つぎのLvまで あと' + Math.ceil(L.need - L.into);
-  Room.setLevel(L.lv);   /* なかよしLv が 上がって おへやが ひろがる とき（かわらなければ なにも しない） */
+  Room.setLevel(homeLv(S));   /* なかよしLv が 上がって おへやが ひろがる とき（かわらなければ なにも しない）。ひろさは おうちの Lv（多頭飼い） */
   if (!Pet.busy) Pet.setExpr(Pet.expr);
 }
+/* 写真立ての 写真：えらんで いる 子の 写真（なければ 写真の ある いちばん はじめの 子。1ぴきだけなら その子の 写真。多頭飼い） */
+function framePhoto(){ return S ? [me()].concat(petsOf(S)).map(v => v.pet.photo).find(Boolean) || null : null; }
 function renderHeader(){
-  $('#petName').textContent = S.pet.name;
-  $('#petBreed').textContent = breedLabel(S.pet);
-  /* むかえた日だけ、右上の ボタンに 名前を出す */
+  const d = me();
+  $('#petName').textContent = d.pet.name;
+  $('#petBreed').textContent = breedLabel(d.pet);
+  /* むかえた日だけ、右上の ボタンに 名前を出す（はじめての 子を むかえた日。2ひきめ・3びきめの 日は 出さない＝もう なれて いる） */
   $('.top').classList.toggle('newday', !!S.created && dayKey(S.created) === dayKey());
-  const f = $('#frame');
-  if (S.pet.photo){ $('#frameImg').src = S.pet.photo; f.hidden = false; } else f.hidden = true;
+  const f = $('#frame'), ph = framePhoto();
+  if (ph){ $('#frameImg').src = ph; f.hidden = false; } else f.hidden = true;
+  Kids.paint();
 }
 function lockDock(on){ document.querySelectorAll('.act').forEach(b => b.setAttribute('aria-disabled', on ? 'true' : 'false')); }
 
@@ -934,6 +1122,8 @@ const Act = {
   lock:null,     /* js_line.js: () => a reason, while this child can only change through the server and it is not reached */
   onWait:null,   /* js_line.js: shows that reason */
   budget:{ left:STROKE_MAX, t:now() },   /* なでなで on this device (the LINE server keeps its own) */
+  kb:{},                                 /* 2ひきめ・3びきめの なでなでの たまり（その子の 番号ごと。多頭飼い） */
+  budgetOf(who){ return who > 1 ? (this.kb[who] || (this.kb[who] = { left:STROKE_MAX, t:now() })) : this.budget; },
   opening:null,
   blocked(){ return this.lock ? this.lock() : null; },
   /* true (and a notice) when nothing can change right now */
@@ -943,9 +1133,11 @@ const Act = {
     if (this.onWait) this.onWait(why, quiet);
     return true;
   },
+  /* おせわは えらんで いる 子（多頭飼い：2ひきめ・3びきめは who を つける。1ぴきめは つけない＝前と 同じ）。むかえる（kid）・ひらく（open）は おうち ぜんたい */
   run(type, p, ctx){
+    if (Kids.sel > 1 && type !== 'open' && type !== 'kid' && !(p && p.who != null)) p = Object.assign({}, p, { who:Kids.sel });
     if (this.remote) return this.remote(type, p || {});
-    return Promise.resolve(Rules.act(S, type, p, Object.assign({ budget:this.budget }, ctx)));
+    return Promise.resolve(Rules.act(S, type, p, Object.assign({ budget:this.budgetOf(p && p.who) }, ctx)));
   },
   /* opening or coming back: milestones, the season's event, a souvenir, the streak notices */
   open(away){
@@ -965,7 +1157,7 @@ const Act = {
 };
 /* the pet says why an action could not happen */
 function careRefused(r){
-  const cat = S && S.pet.species === 'cat';
+  const cat = S && me().pet.species === 'cat';
   switch (r && r.why){
     case 'offline': Act.waiting(); break;
     case 'limit': toast('おやつは 少し 時間を あけてね'); break;
@@ -978,9 +1170,12 @@ function careRefused(r){
 }
 /* what the rules said happened, as popups and words (the same order and timing as always) */
 function playEvents(ev){
+  /* 2ひきめ・3びきめを むかえられるように なった（kidOpen）は 1つの ポップアップに まとめる（アップデートの あとに はじめて ひらいた 子は 2つ いっしょ） */
+  const ko = (ev || []).filter(e => e.k === 'kidOpen');
   for (const e of ev || []){
     switch (e.k){
-      case 'lv': setTimeout(() => celebrate(e.lv, e.before), 900); break;
+      case 'lv': setTimeout(() => celebrate(e.lv, e.before, e.who), 900); break;
+      case 'kidOpen': if (e === ko[ko.length - 1]) setTimeout(() => kidOpenModal(ko.map(x => x.n)), 1000); break;
       case 'req':
         toast('おねがいを かなえた！ ♥+4');
         setTimeout(() => { if (!Pet.sleeping){ Pet.say('ありがとう！ うれしい！'); Pet.wag(1500); } hearts(3); }, 300);
@@ -993,7 +1188,7 @@ function playEvents(ev){
           setTimeout(() => { if (!Pet.sleeping) Pet.say('あとは きょうのおねがいを ぜんぶ かなえよう！', 2600); }, 300);
         }
         break;
-      case 'days': toast(`${S.pet.name}が うちにきて ${e.n}日！`); break;
+      case 'days': toast(`${petOf(e.who).pet.name}が うちにきて ${e.n}日！`); break;
       case 'anniv': annivModal(e); break;
       case 'event': eventModal(e); break;
       case 'souv': souvenirModal(e); break;
@@ -1021,16 +1216,16 @@ function finish(){
 async function feed(){
   if (Pet.busy || !S || Act.waiting()) return;
   decay();
-  if (S.stats.full >= 92){
+  if (me().stats.full >= 92){
     Pet.wake(); Pet.tilt();
-    Pet.say(S.pet.species === 'cat' ? 'もう入らないにゃ…' : 'おなかいっぱい！');
+    Pet.say(me().pet.species === 'cat' ? 'もう入らないにゃ…' : 'おなかいっぱい！');
     return;
   }
   begin();
   const job = Act.run('feed');
   $('#bowl').classList.add('filled');
   await sleep(300);
-  Pet.say(S.pet.species === 'cat' ? 'ごはんだ！' : 'ごはん！ごはん！', 1400);
+  Pet.say(me().pet.species === 'cat' ? 'ごはんだ！' : 'ごはん！ごはん！', 1400);
   Pet.wag(4000);
   /* お皿の 前で おねだり（前あしを ふって まつ）してから すわって たべる（だんかい 3。おねだりは 1.2秒＝オーナー「もう少し 長く」。
      たべる 長さ・かけらの 数は 前と 同じ） */
@@ -1055,7 +1250,7 @@ async function feed(){
 async function giveTreat(t){
   closeSheet();
   if (Pet.busy || !S || Act.waiting()) return;
-  const why = Rules.treatCheck(S, t.id);
+  const why = onPet(v => Rules.treatCheck(v, t.id));
   if (why){ careRefused({ why }); return; }
   begin();
   const job = Act.run('treat', { id:t.id });
@@ -1098,13 +1293,13 @@ function setPlayIcon(){
   const svg = document.querySelector('#actPlay svg');
   if (!svg || !S) return;
   if (!SOCCER_ICON) SOCCER_ICON = svg.outerHTML;
-  const want = S.pet.species === 'cat' ? YARN_ICON : SOCCER_ICON;
+  const want = me().pet.species === 'cat' ? YARN_ICON : SOCCER_ICON;
   if (svg.outerHTML !== want) svg.outerHTML = want;
 }
 /* あそぶ：ボール（猫は 毛糸玉）か パズル「おやつならべ」を えらぶ（2026-11-15 オーナー決定）。パズルの あそびかたは ここと、パズルの 画面の「？」に */
 function openPlay(){
   if (Pet.busy || !S) return;
-  const cat = S.pet.species === 'cat', left = Rules.puzzleLeft(S), best = S.puzzle && S.puzzle.best;
+  const cat = me().pet.species === 'cat', left = Rules.puzzleLeft(S), best = S.puzzle && S.puzzle.best;
   const toy = document.querySelector('#actPlay svg');
   const html = `<div class="tiles playpick">
       <button class="tile" type="button" data-play="ball">${toy ? toy.outerHTML : ''}<span class="tname">${cat ? '毛糸玉' : 'ボール'}</span><span class="gain"><b>♥+3</b> ごきげん+12</span></button>
@@ -1119,12 +1314,12 @@ function openPlay(){
 async function play(){
   if (Pet.busy || !S || Act.waiting()) return;
   decay();
-  if (S.stats.full < 12){ Pet.wake(); Pet.flash('sad', 2200); Pet.say('おなかがすいて動けない…'); return; }
+  if (me().stats.full < 12){ Pet.wake(); Pet.flash('sad', 2200); Pet.say('おなかがすいて動けない…'); return; }
   begin();
   const job = Act.run('play');
   const toy = document.createElement('div');
   toy.className = 'toy';
-  toy.innerHTML = TOY[S.pet.species] || TOY.dog;
+  toy.innerHTML = TOY[me().pet.species] || TOY.dog;
   toy.style.left = Pet.x + '%'; toy.style.top = (Room.Y0 + 52) + '%'; toy.style.zIndex = '399';
   world.appendChild(toy);
   Pet.setExpr('happy'); Pet.wag(9000);
@@ -1161,14 +1356,14 @@ async function play(){
   if (!r.ok){ Pet.setExpr(null); careRefused(r); finish(); return; }
   playEvents(r.ev);
   Pet.playedAt = now();   /* このあと しばらく ひまな ときに はぁはぁ（いぬ） */
-  Pet.say(pick(S.pet.species === 'cat' ? ['たのしかった！','もっかい！','ふんふん♪'] : ['たのしかった！','もっとあそぼ！','わんわん♪']));
+  Pet.say(pick(me().pet.species === 'cat' ? ['たのしかった！','もっかい！','ふんふん♪'] : ['たのしかった！','もっとあそぼ！','わんわん♪']));
   await sleep(1400);
   Pet.setExpr(null);
   finish();
 }
 
 /* ----- stroking & tapping ----- */
-let drag = null, strokeT = null, strokeN = 0;
+let drag = null, strokeT = null, strokeN = 0, strokeWho = 1;   /* strokeWho：なでて いる 子（手が とまる 前に ほかの 子を えらんでも その子に 数える） */
 function onStroke(e){
   if (!S) return;
   const p = stageXY(e.clientX, e.clientY);
@@ -1178,11 +1373,14 @@ function onStroke(e){
   if (Act.remote){
     /* the gauge moves now; the server counts the strokes when the hand stops */
     decay();
-    S.stats.mood = clamp(S.stats.mood + 1.5, 0, 100);
+    if (!strokeN) strokeWho = Kids.sel;
+    const v = petOf(strokeWho);
+    v.stats.mood = clamp(v.stats.mood + 1.5, 0, 100);
     strokeN++;
   } else {
     decay();
-    playEvents(Rules.act(S, 'pet', { n:1, end:false }, { budget:Act.budget }).ev);
+    const who = strokeWho = Kids.sel;
+    playEvents(Rules.act(S, 'pet', who > 1 ? { n:1, end:false, who } : { n:1, end:false }, { budget:Act.budgetOf(who) }).ev);
   }
   if (!Pet.sleeping && !Pet.busy){ Pet.setExpr('happy'); Pet.wag(1600); }
   rubbed();
@@ -1191,12 +1389,12 @@ function onStroke(e){
   strokeT = setTimeout(() => {
     if (!Pet.busy && !Pet.sleeping){
       Pet.setExpr(null);
-      Pet.say(pick(S.pet.species === 'cat' ? ['ゴロゴロ…','きもちいい〜','もっとなでて'] : ['うれしい！','きもちいい〜','もっとなでて！']));
+      Pet.say(pick(me().pet.species === 'cat' ? ['ゴロゴロ…','きもちいい〜','もっとなでて'] : ['うれしい！','きもちいい〜','もっとなでて！']));
     }
     if (Act.remote){
       const n = strokeN; strokeN = 0;
-      if (n) Act.run('pet', { n }).then(r => { if (r.ok) playEvents(r.ev); else careRefused(r); renderStats(); });
-    } else Rules.strokeEnd(S);
+      if (n) Act.run('pet', strokeWho > 1 ? { n, who:strokeWho } : Kids.sel > 1 ? { n, who:1 } : { n }).then(r => { if (r.ok) playEvents(r.ev); else careRefused(r); renderStats(); });
+    } else onPet(v => Rules.strokeEnd(v), petOf(strokeWho));
     commit();
   }, 700);
 }
@@ -1210,7 +1408,7 @@ function rubbed(){
     if (++rubN < 8) return;
     rubN = 0;
     Pet.stopGesture(); Pet.lean(null);
-    Pet.rub = S.pet.species === 'cat' ? 'side' : 'down';
+    Pet.rub = me().pet.species === 'cat' ? 'side' : 'down';
     Pet.setPose(Pet.rub, true);
   }
   if (Pet.rub === 'down') Pet.wag(3600);
@@ -1253,7 +1451,7 @@ function onTap(){
   else if (r === 'tailup'){ Pet.gesture('tailup'); Pet.tilt(); }
   else if (r === 'beg'){ Pet.poseFor('beg', 1700); Pet.wag(1600); }
   else { Pet.jump(); Pet.tilt(); Pet.wag(1200); }
-  Pet.say(pick(S.pet.species === 'cat' ? ['にゃ？','にゃーん','なあに？'] : ['ワン！','わふっ','なあに？']), 1600);
+  Pet.say(pick(me().pet.species === 'cat' ? ['にゃ？','にゃーん','なあに？'] : ['ワン！','わふっ','なあに？']), 1600);
   if (backWas){
     const pt = Pet.ptok;
     setTimeout(() => { if (pt === Pet.ptok && !Pet.busy && !Pet.sleeping && !Pet.rub) Pet.setPose(backWas, true); }, 2200);
@@ -1330,26 +1528,32 @@ Pet.el.addEventListener('keydown', e => {
 });
 
 /* ----- level up ----- */
-function unlocksBetween(from, to){
-  const list = [];
-  (TREATS[S.pet.species] || []).forEach(t => { if (t.lv > from && t.lv <= to) list.push('おやつ「' + t.ja + '」'); });
-  WEAR.forEach(w => { if (w.lv > from && w.lv <= to) list.push('きせかえ「' + w.ja + '」'); });
-  DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > from && d.lv <= to && d.lv > 1) list.push('もようがえ「' + d.ja + '」'); }));
-  (TRICKS[S.pet.species] || []).forEach(t => { if (t.lv > from && t.lv <= to && t.lv > 1) list.push('げい「' + t.ja + '」'); });
-  ROOM_SIZES.forEach(([l, n]) => { if (l > from && l <= to && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
+/* Lv が from → to に 上がって ひらいた もの。おやつ・げいは その子（sp）の もの、きせかえ・もようがえ・おへやは おうちで はじめて ひらいた ものだけ
+   （other＝ほかの 子の いちばん 高い Lv。1ぴきだけなら 0＝前と 同じ） */
+function unlocksBetween(from, to, sp = me().pet.species, other = 0){
+  const list = [], f = Math.max(from, other), t2 = Math.max(to, other);
+  (TREATS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to) list.push('おやつ「' + t.ja + '」'); });
+  WEAR.forEach(w => { if (w.lv > f && w.lv <= t2) list.push('きせかえ「' + w.ja + '」'); });
+  DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > f && d.lv <= t2 && d.lv > 1) list.push('もようがえ「' + d.ja + '」'); }));
+  (TRICKS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to && t.lv > 1) list.push('げい「' + t.ja + '」'); });
+  ROOM_SIZES.forEach(([l, n]) => { if (l > f && l <= t2 && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
   return list;
 }
-function celebrate(lv, before){
-  const items = unlocksBetween(before == null ? lv - 1 : before, lv);
+/* なかよしレベルアップ（who：上がった 子。なし＝1ぴきめ） */
+function celebrate(lv, before, who){
+  const no = who > 1 ? who : 1, v = petOf(no);
+  const other = petsOf(S).filter(x => noOf(x) !== no).reduce((m, x) => Math.max(m, levelInfo(x.stats.love).lv), 0);
+  const items = unlocksBetween(before == null ? lv - 1 : before, lv, v.pet.species, other);
   const newTitle = TITLES.some(([l]) => l === lv || (before != null && l > before && l <= lv));
-  const nx = lv < MAX_LV ? nextReward(lv) : null;
+  const nx = lv < MAX_LV ? nextReward(lv, Math.max(lv, other), v.pet.species) : null;
   Modal.show({
     label:'なかよしレベルアップ', confetti:true,
-    html:() => `<div class="mpet ${MPET.joy}">${renderPet(S.pet.look, { wear:petWear() })}</div>
-    <h3>${lv >= MAX_LV ? 'なかよしMAX！' : 'なかよしLv ' + lv}</h3><p>${esc(S.pet.name)}と さらに なかよく なりました${newTitle ? `<br>あたらしい関係「${esc(titleFor(lv))}」` : ''}</p>
+    html:() => { const d = petOf(no);
+      return `<div class="mpet ${MPET.joy}">${renderPet(d.pet.look, { wear:Rules.wear(d) })}</div>
+    <h3>${lv >= MAX_LV ? 'なかよしMAX！' : 'なかよしLv ' + lv}</h3><p>${esc(d.pet.name)}と さらに なかよく なりました${newTitle ? `<br>あたらしい関係「${esc(titleFor(lv))}」` : ''}</p>
     ${items.length ? `<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
     ${nx ? nextupHtml(nx) : ''}
-    <button class="btn primary" type="button" data-close>やったね</button>`,
+    <button class="btn primary" type="button" data-close>やったね</button>`; },
   });
 }
 
@@ -1401,8 +1605,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet()
 
 function openTreats(){
   if (Pet.busy || !S) return;
-  const lv = levelInfo(S.stats.love).lv;
-  const base = TREATS[S.pet.species] || TREATS.dog;
+  const d = me(), lv = levelInfo(d.stats.love).lv;   /* おやつは その子の Lv（多頭飼い） */
+  const base = TREATS[d.pet.species] || TREATS.dog;
   const ev = activeEvent();
   const list = ev ? [eventTreat(ev)].concat(base) : base;
   const open = base.filter(t => t.lv <= lv).length;
@@ -1425,7 +1629,7 @@ let dressSlot = 'head';
 function wearOwned(w, lv){ return Rules.wearOwned(S, w, lv); }
 function openDress(){
   if (!S) return;
-  const lv = levelInfo(S.stats.love).lv;
+  const lv = homeLv(S);   /* きせかえは おうちで いちばん なかよしの 子の Lv（多頭飼い。1ぴきだけなら その子の Lv） */
   const tabs = () => `<div class="seg" role="tablist">${SLOTS.map(([k, ja]) => {
     const items = WEAR.filter(w => w.slot === k && (!w.ev || wearOwned(w, lv))), got = items.filter(w => wearOwned(w, lv)).length;
     return `<button type="button" role="tab" data-slot="${k}" aria-pressed="${k === dressSlot}">${ja}<small>${got}/${items.length}</small></button>`;
@@ -1438,7 +1642,7 @@ function openDress(){
       const locked = it.id && !wearOwned(it, lv);
       const trial = Object.assign({}, W, { [dressSlot]:it.id });
       return `<button class="tile" type="button" data-w="${it.id || ''}" aria-pressed="${(W[dressSlot] || null) === it.id}" ${locked ? 'aria-disabled="true"' : ''}>
-        ${renderPet(S.pet.look, { wear:trial })}<span class="tname">${softName(it.ja)}</span>${locked ? `<span class="lockpill">Lv${it.lv}で解放</span>` : ''}${it.ev ? '<span class="evpill">季節の限定</span>' : ''}</button>`;
+        ${renderPet(me().pet.look, { wear:trial })}<span class="tname">${softName(it.ja)}</span>${locked ? `<span class="lockpill">Lv${it.lv}で解放</span>` : ''}${it.ev ? '<span class="evpill">季節の限定</span>' : ''}</button>`;
     }).join('')}</div><p class="note">あたま・かお・くびを 1つずつ 組み合わせられます。季節の イベントでは、限定の きせかえが もらえます。</p>`;
   };
   openSheet('きせかえ・もようがえ', `${tabs()}<div id="dressTiles">${tiles()}</div>`, sh => {
@@ -1471,17 +1675,20 @@ function openDress(){
 
 function openMenu(){
   if (!S) return;
-  const p = S.pet, c = S.counts, L = levelInfo(S.stats.love);
+  /* プロフィールは えらんで いる 子（多頭飼い）。おみやげ・スタンプは おうちで 1つ。日は その子が うちに きてから */
+  const d = me(), p = d.pet, c = d.counts, L = levelInfo(d.stats.love);
+  const room = 1 + kidsOf(S).length < kidSlots(homeLv(S));   /* いっしょに くらす 子を むかえられる */
   const html = `<div class="profile">
       <div class="ph">${renderPet(p.look, { wear:petWear() })}${safePhoto(p.photo) ? `<img src="${esc(p.photo)}" alt="">` : ''}</div>
       <div style="min-width:0"><h3>${esc(p.name)}</h3><p>${esc(breedLabel(p))}</p><p>なかよしLv ${L.lv}${L.max ? '（MAX）' : ''}・${esc(titleFor(L.lv))}</p></div>
     </div>
     <div class="counts">
       <div><b>${c.meals}</b>ごはん</div><div><b>${c.treats}</b>おやつ</div><div><b>${c.pets}</b>なでなで</div><div><b>${c.plays}</b>あそび</div>
-      <div><b>${(TRICKS[p.species] || []).filter(t => S.tricks[t.id] && S.tricks[t.id].ok).length}</b>げい</div><div><b>${SOUVENIRS.filter(x => S.souv.have[x.id]).length}</b>おみやげ</div><div><b>${S.stamps.length}</b>スタンプ</div><div><b>${Math.max(1, daysBetween(S.created || now(), now()) + 1)}</b>日</div>
+      <div><b>${(TRICKS[p.species] || []).filter(t => d.tricks[t.id] && d.tricks[t.id].ok).length}</b>げい</div><div><b>${SOUVENIRS.filter(x => S.souv.have[x.id]).length}</b>おみやげ</div><div><b>${S.stamps.length}</b>スタンプ</div><div><b>${Math.max(1, daysBetween(arrivedAt(d) || now(), now()) + 1)}</b>日</div>
     </div>
-    ${(() => { const nx = nextReward(L.lv); return nx ? nextupHtml(nx) : '<p class="nextup">すべての ごほうびを 集めました</p>'; })()}
+    ${(() => { const nx = nextReward(L.lv, homeLv(S)); return nx ? nextupHtml(nx) : '<p class="nextup">すべての ごほうびを 集めました</p>'; })()}
     <div class="btnstack" id="menuBtns">
+      ${room ? `<button class="btn primary" type="button" id="mKid">いっしょに くらす 子を むかえる</button>` : ''}
       <button class="btn" type="button" id="mAlbum">おもいでアルバム</button>
       <button class="btn" type="button" id="mEdit">名前・みためを変える</button>
       <button class="btn" type="button" id="mMove">引っこし・バックアップ</button>
@@ -1492,10 +1699,12 @@ function openMenu(){
     sh.querySelector('#mEdit').addEventListener('click', () => { if (Act.waiting()) return; closeSheet(); Onboard.openEdit(); });
     sh.querySelector('#mMove').addEventListener('click', () => openMove());
     sh.querySelector('#mAlbum').addEventListener('click', () => openAlbum('diary'));
+    const kid = sh.querySelector('#mKid');
+    if (kid) kid.addEventListener('click', () => { if (Act.waiting()) return; closeSheet(); Onboard.openKid(); });
     sh.querySelector('#mNew').addEventListener('click', () => {
       if (Act.waiting()) return;
       const box = sh.querySelector('#menuBtns');
-      box.innerHTML = `<div class="confirm"><p>新しい子を むかえると、${esc(p.name)}の なかよし度や 記録は 新しい子の ものに 置きかわります。</p>
+      box.innerHTML = `<div class="confirm"><p>新しい子を むかえると、${esc(homeName())}の なかよし度や 記録は 新しい子の ものに 置きかわります。</p>
         <div class="row"><button class="btn" type="button" id="mNo">やめる</button><button class="btn warn" type="button" id="mYes">むかえる</button></div></div>`;
       box.querySelector('#mNo').addEventListener('click', () => { closeSheet(); });
       box.querySelector('#mYes').addEventListener('click', () => { closeSheet(); Onboard.openNew(true); });
@@ -1647,7 +1856,7 @@ async function readMoveFile(input){
 }
 function openMove(){
   if (!S) return;
-  const html = `<p class="sheet-sub">${esc(S.pet.name)}を、ほかの 場所（ホーム画面の アプリや 別の 端末）へ つれていけます。</p>
+  const html = `<p class="sheet-sub">${esc(homeName())}を、ほかの 場所（ホーム画面の アプリや 別の 端末）へ つれていけます。</p>
     <div class="card movecard"><h3>この子をつれていく</h3>
       ${moveSaveHtml('mv', `引っこしファイル（${MOVE_FILE}）を 保存して、つれていく 先の「ファイルからえらぶ」で えらんでね。ときどき 保存しておくと、バックアップにも なります。`)}
     </div>
@@ -1662,10 +1871,10 @@ function openMove(){
       sh.querySelectorAll('.mverr').forEach(e => e.remove());
       if (!r.st){ box.insertAdjacentHTML('beforebegin', `<p class="oberr mverr" role="alert" style="margin:0">${esc(moveErrorText(r))}</p>`); return; }
       const st = r.st;
-      box.innerHTML = `<div class="confirm"><p>いまの ${esc(S.pet.name)}は、ファイルの ${esc(st.pet.name)}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
+      box.innerHTML = `<div class="confirm"><p>いまの ${esc(homeName())}は、ファイルの ${esc(st.pet.name)}${kidsOf(st).length ? 'たち' : ''}（なかよしLv ${levelInfo(st.stats.love).lv}）に 置きかわります。</p>
         <div class="row"><button class="btn" type="button" id="mvNo">やめる</button><button class="btn warn" type="button" id="mvYes">受け取る</button></div></div>`;
       box.querySelector('#mvNo').addEventListener('click', () => closeSheet());
-      box.querySelector('#mvYes').addEventListener('click', () => { S = st; closeSheet(); Persist.schedule(); Game.start('ただいま！'); });
+      box.querySelector('#mvYes').addEventListener('click', () => { S = st; Kids.sel = 1; closeSheet(); Persist.schedule(); Game.start('ただいま！'); });
     };
     sh.querySelector('#mvFile').addEventListener('change', async e => { const r = await readMoveFile(e.target); if (r) take(r); });
   });
@@ -1690,8 +1899,11 @@ const Title = {
     if (this.on || !S || this.seen()) return false;
     try { sessionStorage.setItem(TITLE_KEY, '1'); } catch(e){}
     const el = $('#title');
-    $('#titlePet').innerHTML = renderPet(S.pet.look, { wear:petWear() });
-    $('#titleSub').textContent = `${S.pet.name}が まっているよ`;
+    /* 多頭飼い：みんな ならべる（1ぴきめが まんなか。head.html の .title-pet.n2・n3） */
+    const ps = petsOf(S), tp = $('#titlePet'), order = ps.length === 3 ? [ps[1], ps[0], ps[2]] : ps;
+    tp.innerHTML = order.map(v => renderPet(v.pet.look, { wear:Rules.wear(v) })).join('');
+    tp.classList.toggle('n2', ps.length === 2); tp.classList.toggle('n3', ps.length === 3);
+    $('#titleSub').textContent = `${homeName()}が まっているよ`;
     const box = el.querySelector('.title-in'), ring = el.querySelector('.title-ring');
     el.classList.remove('out', 'lock'); box.style.marginTop = ''; ring.style.width = '';
     el.classList.add('on'); el.hidden = false;
@@ -1735,8 +1947,9 @@ const Game = {
     Pet.tok++; Pet.el.style.transition = '';
     Room.loadZoom();
     /* おへやの ひろさは なかよしLv から。ひろさが 同じでも、おぼえた 向き・ズームに 合わせて ならべなおす */
-    if (!Room.setLevel(levelInfo(S.stats.love).lv)) Room.layout();
+    if (!Room.setLevel(homeLv(S))) Room.layout();   /* ひろさは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
     Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.mount();
+    Mates.sync(true);   /* 2ひきめ・3びきめ：うしろの 左・右に（1ぴきだけなら なにも しない） */
     renderStats();
     updateClock();
     Persist.restoredNotice();   /* before the other popups, so it is read first */
@@ -1757,19 +1970,23 @@ const Game = {
     }
     Features.start(away || 0);
     this.drawn = this.keys();
-    if (S.counts.pets === 0) $('#hint').hidden = false;
+    if (me().counts.pets === 0) $('#hint').hidden = false;
     else setTimeout(() => Room.hint(), 1600 + hold);
     if (greet){ setTimeout(() => { Pet.jump(); Pet.wag(2000); Pet.say(greet); }, 500 + hold); }
     idleTick(2500 + hold);
   },
   onStateReplaced(){
     if (Onboard.busy) return;
+    Kids.sel = 1;   /* ちがう おうちの セーブ：1ぴきめから */
     this.start('ただいま！');
   },
   /* the same child, newer numbers (a reply from the LINE server): redraw only what changed */
+  /* 多頭飼い：えらんで いる 子が さき（1ぴきだけなら 前と 同じ 中身）。2ひきめ・3びきめが いれば その子たちの ぶんも */
   keys(){
-    return { hk:JSON.stringify([S.pet.name, S.pet.colorName, S.pet.breedId, S.pet.species, S.pet.photo]),
-             wk:JSON.stringify([S.pet.look, petWear()]), rk:JSON.stringify(S.room) };
+    const d = me(), ks = petsOf(S).filter(v => v !== d);
+    const h = v => [v.pet.name, v.pet.colorName, v.pet.breedId, v.pet.species, v.pet.photo], w = v => [v.pet.look, Rules.wear(v)];
+    return { hk:JSON.stringify(ks.length ? [h(d)].concat(ks.map(v => [noOf(v)].concat(h(v)))) : h(d)),
+             wk:JSON.stringify(ks.length ? [w(d)].concat(ks.map(v => [noOf(v)].concat(w(v)))) : w(d)), rk:JSON.stringify(S.room) };
   },
   refresh(){
     if (!S || Onboard.busy || !this.started) return;
@@ -1777,6 +1994,7 @@ const Game = {
     const k = this.keys(), o = this.drawn || {};
     if (k.hk !== o.hk){ renderHeader(); setPlayIcon(); }
     if (k.wk !== o.wk) Pet.mount();
+    if (k.hk !== o.hk || k.wk !== o.wk) Mates.sync();   /* 2ひきめ・3びきめが きた・名前や きせかえが かわった */
     if (k.rk !== o.rk) applyRoom();
     this.drawn = k;
     renderStats();

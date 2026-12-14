@@ -51,6 +51,53 @@ function breedLabel(p){
 }
 function eventTreat(e){ return Object.assign({ line:e.hello, ev:e.id, evJa:e.ja }, EVENT_TREAT_STATS, e.treat); }
 
+/* ----- 多頭飼い（2026-12-14。docs/TATOU_DESIGN.md）-----
+   セーブの いちばん上（pet・stats・counts・tricks…）は 1ぴきめ（はじめに むかえた 子。番号 no は 1）の まま。2ひきめ・3びきめは st.kids に
+   { no, pet, stats, counts, recentTreats, tricks, trickDay, last, since, milestones }（KID_KEYS。since は うちに きた 時刻）。
+   1ぴきだけの セーブは kids を 持たない＝前と 同じ 形・同じ ルール。
+   おせわは who（その子の no）で えらぶ：Rules.act が その子の「見かた」（kidView：KID_KEYS だけ その子の もの・ほかは おうちの もの）を
+   作って いつもの ルールに わたし、おわったら もどす（kidBack）。
+   なかよしLv・メーター・げい・おやつは その子ごと。きせかえ・もようがえ・おへやの ひろさ・2ひきめ／3びきめは おうちで いちばん なかよしの 子の Lv（homeLv）
+   （2026-12-14 オーナー決定「1ぴきずつ」）。おねがい・スタンプ・れんぞく・アルバム・おみやげ・季節・パズル・ランの 回数は おうちで 1つ */
+const KID_LV = [20, 50];   /* 2ひきめ・3びきめを むかえられる なかよしLv（なかよしコンビ・かぞく） */
+const KID_MAX = 3;         /* いっしょに くらせる 数（いちばん上の 子も 入れて） */
+const KID_KEYS = ['pet','stats','counts','recentTreats','tricks','trickDay','last','since','milestones'];
+const KID_STATS = { full:72, mood:78 };   /* 新しく きた 子の おなか・ごきげん（newState と 同じ） */
+const rootOf = st => (st && st._root) || st;
+const kidsOf = st => { const r = rootOf(st); return r && Array.isArray(r.kids) ? r.kids : []; };
+/* その子の 見かた。who が 1（なし）なら セーブ そのもの。いない 子なら null */
+function kidView(st, who){
+  const r = rootOf(st);
+  if (who == null || who === 1) return r;
+  const k = kidsOf(r).find(x => x.no === who);
+  if (!k) return null;
+  const v = {};
+  for (const key of Object.keys(r)) if (key !== 'kids' && KID_KEYS.indexOf(key) < 0) v[key] = r[key];
+  for (const key of KID_KEYS) if (key in k) v[key] = k[key];
+  Object.defineProperty(v, '_root', { value:r });
+  Object.defineProperty(v, '_kid', { value:k });
+  return v;
+}
+/* 見かたで かわった ものを もどす（その子の ものは その子へ、ほかは おうちへ。ルールが 入れかえた 配列〈アルバム・おねがい〉も） */
+function kidBack(v){
+  if (!v || !v._kid) return;
+  for (const key of Object.keys(v)) (KID_KEYS.indexOf(key) >= 0 ? v._kid : v._root)[key] = v[key];
+}
+/* うちに きた 時刻（いちばん上の 子は created） */
+const arrivedAt = st => (st && st._kid ? st.since : st && st.created) || 0;
+/* おうちで いちばん なかよしの 子の Lv（1ぴきだけなら その子の Lv） */
+function homeLv(st){
+  const r = rootOf(st);
+  let lv = levelInfo(r.stats.love).lv;
+  for (const k of kidsOf(r)) lv = Math.max(lv, levelInfo(k.stats.love).lv);
+  return lv;
+}
+/* いっしょに くらせる 数（homeLv から） */
+const kidSlots = lv => Math.min(KID_MAX, 1 + KID_LV.filter(l => lv >= l).length);
+/* みんな（いちばん上の 子が さき・あとは 番号の じゅん）：{ no, pet, stats, … } の 見かた */
+function petsOf(st){ const r = rootOf(st); return [r].concat(kidsOf(r).map(k => kidView(r, k.no))); }
+const noOf = st => st && st._kid ? st._kid.no : 1;
+
 const RESCUE_EVERY = 7;
 const TRICK_LOVE_A_DAY = 10;
 const STROKE_MAX = 12;       /* なでなでのなかよし：たまる上限（回分）と、1回分がたまる分数 */
@@ -210,7 +257,9 @@ const Rules = {
     }
     return st.pet.wear;
   },
-  wearOwned(st, w, lv = this.lv(st)){ return w.ev ? st.events.got.includes(w.id) : lv >= w.lv; },
+  /* きせかえ・もようがえ は おうちで いちばん なかよしの 子の Lv で ひらく（多頭飼い。1ぴきだけなら その子の Lv） */
+  homeLv(st){ return homeLv(st); },
+  wearOwned(st, w, lv = homeLv(st)){ return w.ev ? st.events.got.includes(w.id) : lv >= w.lv; },
   /* the treats that can be given today: this pet's, plus the season's own treat during an event */
   treatList(st){
     const base = TREATS[st.pet.species] || TREATS.dog;
@@ -240,13 +289,44 @@ const Rules = {
         if (lv <= 5 || lv % 5 === 0 || t) this.addAlbum(st, 'lv', `なかよしLv ${lv}`, t ? `あたらしい関係「${t[1]}」` : `${st.pet.name}と さらになかよくなった`, 'lv');
       }
       ev.push({ k:'lv', lv:after, before });
+      this.kidOpen(st, ev);
     }
+  },
+  /* 2ひきめ・3びきめを むかえられるように なった（おうちで いちばん なかよしの 子が Lv20・Lv50）ことを 1回だけ 知らせる。
+     しるしは firsts.k2・k3（おうちで 1つ）。もう その 数 いれば 知らせずに しるしだけ */
+  kidOpen(st, ev){
+    const r = rootOf(st);
+    if (!r.firsts || typeof r.firsts !== 'object') return;
+    const n = kidSlots(homeLv(r)), have = 1 + kidsOf(r).length;
+    for (let k = 2; k <= n; k++){
+      if (r.firsts['k' + k]) continue;
+      r.firsts['k' + k] = true;
+      if (have < k) ev.push({ k:'kidOpen', n:k });
+    }
+  },
+  /* 2ひきめ・3びきめを むかえる（p.pet：名前・みため。サーバーは cleanPet を とおした もの）。新しい 子は おなか・ごきげん 72・78、なかよし 0。
+     番号は いままでで いちばん 大きい 番号の つぎ。アルバムに「うちのこになった日」 */
+  kid(st, p, ev){
+    const r = rootOf(st), ks = kidsOf(r);
+    if (1 + ks.length >= kidSlots(homeLv(r))) return { ok:false, why:'locked' };
+    const pet = p.pet && typeof p.pet === 'object' && !Array.isArray(p.pet) ? JSON.parse(JSON.stringify(p.pet)) : null;
+    if (!pet) return { ok:false, why:'bad' };
+    const t = now(), no = ks.reduce((m, k) => Math.max(m, k.no), 1) + 1;
+    const k = fixKid({ no, pet:Object.assign(pet, { wear:pet.wear || { head:null, face:null, neck:null } }), stats:{ full:KID_STATS.full, mood:KID_STATS.mood, love:0 },
+      counts:{}, recentTreats:[], tricks:{}, trickDay:{ day:null, love:0 }, last:t, since:t, milestones:{} });
+    if (!k) return { ok:false, why:'bad' };
+    r.kids = ks.concat([k]);
+    this.addAlbum(r, 'home', `${k.pet.name}が うちのこになった日`, breedLabel(k.pet), 'home', t);
+    ev.push({ k:'kid', no, who:no });
+    return { ok:true, no };
   },
 
   /* ----- きょうのおねがい ----- */
   genDaily(st, day){
+    /* おねがいは おうちで 1つ（だれの おせわでも かなう）。おやつは いちばん上の 子の 種類と Lv、きせかえ・もようがえは おうちの Lv（1ぴきだけなら 前と 同じ） */
+    st = rootOf(st);
     const r = rng(hashStr(day + ':' + (st.created || 0)));
-    const lv = this.lv(st);
+    const lv = this.lv(st), hl = homeLv(st);
     const unlocked = (TREATS[st.pet.species] || []).filter(t => t.lv <= lv);
     const pool = [
       () => ({ type:'meal', n:2 }),
@@ -255,8 +335,8 @@ const Rules = {
       () => ({ type:'pet', n:[10, 12, 15, 20][Math.floor(r() * 4)] }),
       () => ({ type:'trick', n:2 + (r() < .3 ? 1 : 0) }),
     ];
-    if (lv >= 2) pool.push(() => ({ type:'dress', n:1 }));
-    if (lv >= 4) pool.push(() => ({ type:'room', n:1 }));
+    if (hl >= 2) pool.push(() => ({ type:'dress', n:1 }));
+    if (hl >= 4) pool.push(() => ({ type:'room', n:1 }));
     const list = [], used = new Set();
     let guard = 0;
     while (list.length < 3 && guard++ < 50){
@@ -385,24 +465,27 @@ const Rules = {
 
   /* ----- opening the app: milestones, the season's event, a souvenir, the streak notices ----- */
   checkMilestones(st, ev){
-    if (!st.created) return;
-    const days = daysBetween(st.created, now());
+    const at = arrivedAt(st);
+    if (!at) return;
+    /* 2ひき いじょう いる ときは、アルバムの 見出しに 名前を つける（1ぴきだけなら 前と 同じ） */
+    const who = kidsOf(st).length ? st.pet.name + 'が ' : '';
+    const days = daysBetween(at, now());
     for (const n of [7, 30, 100, 200, 300, 500, 1000]){
       const k = 'days' + n;
       if (days >= n && !st.milestones[k]){
         st.milestones[k] = true;
-        this.addAlbum(st, 'days', `うちにきて${n}日`, n >= 100 ? 'これからも ずっといっしょだよ' : 'まいにち ありがとう', 'days', st.created + n * 864e5);
+        this.addAlbum(st, 'days', `${who}うちにきて${n}日`, n >= 100 ? 'これからも ずっといっしょだよ' : 'まいにち ありがとう', 'days', at + n * 864e5);
         if (days - n < 3) ev.push({ k:'days', n });
       }
     }
-    const c = dateOfDay(dayKey(st.created)), d = clockDate();
+    const c = dateOfDay(dayKey(at)), d = clockDate();
     const years = d.getFullYear() - c.getFullYear();
     /* 2月29日に むかえた子は、うるう年でない年は 2月28日を 記念日にする（診断 3-5） */
     const Y = d.getFullYear(), leap = (Y % 4 === 0 && Y % 100 !== 0) || Y % 400 === 0;
     const cDate = c.getMonth() === 1 && c.getDate() === 29 && !leap ? 28 : c.getDate();
     if (years >= 1 && d.getMonth() === c.getMonth() && d.getDate() === cDate && !st.milestones['anniv' + years]){
       st.milestones['anniv' + years] = true;
-      this.addAlbum(st, 'days', `うちのこ記念日（${years}年）`, `${st.pet.name}がうちにきて ${years}年！`, 'days');
+      this.addAlbum(st, 'days', kidsOf(st).length ? `${st.pet.name}の 記念日（${years}年）` : `うちのこ記念日（${years}年）`, `${st.pet.name}がうちにきて ${years}年！`, 'days');
       ev.push({ k:'anniv', years });
     }
   },
@@ -434,9 +517,15 @@ const Rules = {
     st.souv.have[pickS.id] = (st.souv.have[pickS.id] || 0) + 1;
     const bonus = away >= 12 * 3600e3 ? 4 : 2;
     if (isNew) this.addAlbum(st, 'souv', `おみやげ「${pickS.ja}」`, pickS.line, 'souv:' + pickS.id);
+    /* 2ひき いじょう いる ときは、みつけてきた 子を くじで（なかよしは その子に）。1ぴきだけなら くじを ひかない＝前と 同じ */
+    const ks = kidsOf(st), all = [1].concat(ks.map(k => k.no));
+    const who = ks.length ? all[Math.floor(Clock.rand() * all.length)] : 1, by = kidView(st, who) || st;
     const after = [];
-    this.gainLove(st, bonus, after);
-    ev.push({ k:'souv', id:pickS.id, isNew, bonus, after });
+    this.gainLove(by, bonus, after);
+    kidBack(by);
+    const e = { k:'souv', id:pickS.id, isNew, bonus, after };
+    if (who > 1){ e.who = who; after.forEach(x => { if (x.who == null) x.who = who; }); }
+    ev.push(e);
   },
   rescueNotice(st, ev){
     if (!st.daily || st.daily.rescueNoticed) return;
@@ -457,10 +546,26 @@ const Rules = {
     if (!st.album.length) this.addAlbum(st, 'home', `${st.pet.name}が うちのこになった日`, breedLabel(st.pet), 'home', st.created || now());
     this.ensureDaily(st);
     this.checkMilestones(st, ev);
+    /* 2ひきめ・3びきめ：おなか・ごきげんを いままで へらして、うちに きて ◯日・記念日 */
+    for (const k of kidsOf(st)){
+      const v = kidView(st, k.no), kev = [];
+      this.decay(v);
+      this.checkMilestones(v, kev);
+      kidBack(v);
+      kev.forEach(e => { e.who = k.no; ev.push(e); });
+    }
     this.checkEvent(st, ev);
     this.souvenir(st, away, ev);
     this.rescueNotice(st, ev);
+    this.kidOpen(st, ev);
     return { ok:true };
+  },
+  /* 2ひき いじょう いる ときの おせわの 前：みんなの おなか・ごきげんを いままで へらす（どの 子の last も いまに なる＝
+     ひらいた ときの「るすの あいだ」は おうちの だれかを さいごに 見た ときから） */
+  decayAll(st){
+    const r = rootOf(st);
+    this.decay(r);
+    for (const k of kidsOf(r)) this.decay(k);
   },
 
   /* ----- care ----- */
@@ -565,7 +670,7 @@ const Rules = {
   room(st, p, ev){
     const cat = DECOR_CATS.some(([k]) => k === p.cat) ? p.cat : null;
     const d = cat && DECOR[cat].find(x => x.id === p.id);
-    if (!d || this.lv(st) < d.lv) return { ok:false, why:'locked' };
+    if (!d || homeLv(st) < d.lv) return { ok:false, why:'locked' };
     if (st.room[cat] === d.id) return { ok:false, why:'same' };
     st.room[cat] = d.id;
     this.track(st, 'room', { ja:d.ja }, ev);
@@ -575,7 +680,7 @@ const Rules = {
   /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
      p.id が 'reset' なら はじめの 置き方に もどす。おへやの ひろさは なかよしLv から（画面からは うけとらない）。
      はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。ほうび・記録は なし */
-  roomN(st){ return roomSize(this.lv(st)); },
+  roomN(st){ return roomSize(homeLv(st)); },
   furn(st){ const n = this.roomN(st); return furnPlace(st.room.place, n) || furnDefault(n); },
   place(st, p){
     if (p.id === 'reset'){
@@ -673,6 +778,18 @@ const Rules = {
     p = p || {}; ctx = ctx || {};
     const ev = [];
     let r;
+    /* 多頭飼い：だれの おせわか（p.who＝その子の no。なし・1 は いちばん上の 子）。むかえる（kid）は おうち ぜんたい */
+    const root = rootOf(st);
+    if (type === 'kid'){
+      if (kidsOf(root).length) this.decayAll(root);
+      r = this.kid(root, p, ev);
+      r.ev = ev;
+      return r;
+    }
+    const w = numOf(p.who), who = type !== 'open' && Number.isInteger(w) && w > 1 ? w : 1;   /* ひらいた ときは おうち ぜんたい */
+    st = kidView(root, who);
+    if (!st) return { ok:false, why:'who', ev };
+    if (type !== 'open' && kidsOf(root).length) this.decayAll(root);
     switch (type){
       case 'open': r = this.open(st, ctx.away || 0, ev); break;
       case 'feed': r = this.feed(st, p, ev); break;
@@ -694,6 +811,9 @@ const Rules = {
       case 'run': r = this.run(st, p, ev); break;
       default: r = { ok:false, why:'unknown' };
     }
+    kidBack(st);
+    /* 2ひきめ・3びきめの おせわで おきた こと（Lv・おねがい・おぼえた げい…）には その子の 番号を つける（いちばん上の 子は つけない＝前と 同じ） */
+    if (who > 1){ for (const e of ev.concat(Array.isArray(r.after) ? r.after : [])) if (e.who == null) e.who = who; r.who = who; }
     r.ev = ev;
     return r;
   },

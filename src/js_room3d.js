@@ -13,6 +13,8 @@
  *   ＝こまごとに、うちのこの わく（#pet。2マス ぶんの ましかく）の まんなかを 3D の うちのこの まんなかへ 合わせる。だから なでる・タップ（#pet）・ふきだし・ハート・
  *   おやつ（stageXY・fx）は 2D の コードの まま うごく。
  * - 包む もの（3D で ない ときは もとの まま）：Room.camera・Room.turn・Room.midZ・Room.winSeen・Pet.apply・Pet.mount・Pet.say・Pet.headPoint・Pet.mouthPoint・Pet.lean・Game.start。
+ * - 多頭飼い（2026-12-14）：なかまの 子（Mates）も 3D の うちのこで 出す（setMates。2D の なかまは かくす）。行き先は PET_BASE.apply を 包んで、えらぶ 子を かえる ときは
+ *   Kids.pick を 包んで 3D の なかまと 入れかえる（作りなおさない）。3D の なかまを タップすると その子を えらぶ（api.mateAt）。
  * - うごきの 合図：#pet の クラス（jump・tilt・g-pounce・tr-*）と #world の .toy（ボール）・#bowl の filled を MutationObserver で 見て 3D へ。
  * - 指：おへや（canvas）を 1本で なぞると カメラが まわる・2本で ひろげる／つまむと ズーム（虫めがね・回転ボタンは 2D と 同じ ボタン）。うちのこの 上は なでる・タップ。
  * - かるさ：うごいている あいだは 毎こま、とまっている あいだは 2こまに 1回。画面が かくれている・あそびの ページや タイトルの うしろでは 描かない。
@@ -40,7 +42,8 @@ const Room3D = {
   W:0, H:0, dpr:0, rkey:'', rkeyT:0, rn:0, pkey:'', tf:'', by:'', btext:null, bw:0, bh:0,
   drag:null, pinch:null, toy:null, toyAt:'', mos:[], moToy:null, q:0, qAcc:0, qN:0, qSkip:0, lostN:0, enterT:0, viewAt:null, hintT:null,
   hold:null, after:'', late:[], lateT:0, quietT:0, greetDue:0,
-  inp:{ pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false },
+  inp:{ pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false, mates:[] },
+  mkeys:[], mobs:null, picking:null, tap:null,   /* 多頭飼い（2026-12-14）：なかまの 子の 3D（作った みため・クラスを 見る しかけ・えらぶ 子を かえて いる とちゅう・おへやの タップ） */
 
   /* WebGL 2（Three.js r170 が つかう）が あるか：true・false・null（まだ わからない）。
      ほんとうに 入れものを 作って みるのは 重い ことが ある（ひらいた すぐに すると はじまりの 画面が おくれる）ので、ここでは 作らない：
@@ -85,7 +88,7 @@ const Room3D = {
     }, R3D_PROBE_MS);
   },
   /* 3D の 絵が ある 子か（だんかい 3 から：どの 子でも＝41種・写真から 作った 子・ねこ。だんかい 1・2 は ポメラニアン だけ。くわしくは 読みこんだ あとに UchinokoRoom3D.supports） */
-  fits(){ const L = S && S.pet && S.pet.look; return !!L && typeof L === 'object'; },
+  fits(){ const L = S && S.pet && me().pet.look; return !!L && typeof L === 'object'; },   /* えらんで いる 子（多頭飼い） */
   /* 3D に できるか：true・false・null（WebGL 2 を まだ ためして いない） */
   able(){ return typeof ROOM3D_SRC === 'string' && !!ROOM3D_SRC && this.fits() ? this.hasGL() : false; },
   can(){ return this.able() === true; },
@@ -180,7 +183,7 @@ const Room3D = {
     if (lib && this.fading()){ await new Promise(ok => setTimeout(ok, TITLE_FADE + 60)); if (tok !== this.tok) return; }
     this.busy = false;
     if (lib){
-      if (!this.can() || !lib.supports(S.pet.look) || this.held()) why = 'skip';
+      if (!this.can() || !lib.supports(me().pet.look) || this.held()) why = 'skip';
       else try { this.start(lib); } catch(e){ why = 'make'; this.leave(); }
     }
     this.mark();
@@ -204,10 +207,11 @@ const Room3D = {
     api.resize(this.W || 1, this.H || 1, this.dpr);
     this.q = 0; this.qAcc = this.qN = 0; this.qSkip = 40;
     this.on = true;   /* ここから Room.camera・Room.midZ などは 3D の もの */
-    this.rkey = ''; this.rn = 0; this.pkey = '';
+    this.rkey = ''; this.rn = 0; this.pkey = ''; this.mkeys = []; this.mobs = new Map();
     this.pushRoom();
     api.setBowl($('#bowl').classList.contains('filled'));
     this.setPet();
+    this.setMates();
     /* むき：2D の おへやの 向きから（さっきまで 3D で 見ていた むきが あって、2D の 向きが その ときの ままなら そこから） */
     const v = this.viewAt;
     if (v && v.r === Room.r) api.setView(v.az, v.el); else api.setQuarter(Room.r);
@@ -235,6 +239,8 @@ const Room3D = {
     this.on = false;
     cancelAnimationFrame(this.raf); this.raf = 0;
     this.mos.forEach(m => m.disconnect()); this.mos = [];
+    if (this.mobs){ this.mobs.forEach(m => m.disconnect()); this.mobs = null; }
+    this.mkeys = []; this.picking = null; this.tap = null;
     if (this.moToy){ this.moToy.disconnect(); this.moToy = null; }
     this.toy = null; this.drag = null;
     if (this.pinch){ this.pinch = null; Room.pinching = false; }
@@ -391,10 +397,15 @@ const Room3D = {
     const api = this.api, W = stage.clientWidth, H = stage.clientHeight, dpr = window.devicePixelRatio || 1;
     if (!W || !H || !Room.cw || !S) return;
     if (W !== this.W || H !== this.H || dpr !== this.dpr){ this.W = W; this.H = H; this.dpr = dpr; api.resize(W, H, dpr); }
-    if (t - this.rkeyT > 400){ this.rkeyT = t; this.pushRoom(); }
+    if (t - this.rkeyT > 400){ this.rkeyT = t; this.pushRoom(); this.setMates(); }
     const i = this.inp;
     i.pose = Pet.pose; i.expr = Pet.expr || Pet.baseExpr(); i.sleeping = Pet.sleeping; i.busy = Pet.busy; i.gest = Pet.gest;
     i.wag = Pet.el.classList.contains('wag-fast'); i.calm = !!(this.mq && this.mq.matches);
+    /* なかまの 子（2D の なかま Mates.list と 同じ じゅん）：体勢・表情・ねて いるか・しぐさ・しっぽ */
+    const ms = i.mates;
+    ms.length = Mates.list.length;
+    Mates.list.forEach((m, k) => { const o = ms[k] || (ms[k] = {});
+      o.pose = m.pose; o.expr = m.expr || m.baseExpr(); o.sleeping = m.sleeping; o.gest = m.gest; o.wag = m.el.classList.contains('wag-fast'); });
     const was = this.hot, o = this.o = api.frame(dt, i);
     this.hot = !!o.active || !!this.drag || !!this.pinch;
     this.sync(o);
@@ -446,7 +457,8 @@ const Room3D = {
   /* かわったかを 見る かぎ（もようがえ・ひろさ・時刻・季節・天気・写真・家具の 場所）。こまごとには 重いので 0.4秒に 1回 */
   roomKey(){
     const R = S.room, fr = $('#frame');
-    const ph = typeof S.pet.photo === 'string' && S.pet.photo ? S.pet.photo.length + S.pet.photo.slice(-12) : fr && !fr.hidden && fr.classList.contains('art') ? JSON.stringify(S.pet.look) : '';
+    const fp = framePhoto();   /* 多頭飼い：2D の 写真立てと 同じ 子の 写真（js_app.js） */
+    const ph = typeof fp === 'string' && fp ? fp.length + fp.slice(-12) : fr && !fr.hidden && fr.classList.contains('art') ? JSON.stringify(me().pet.look) : '';
     const sp = ['.rug', '.cushion', '.bowl', '.plant', '.lamp', '#evDeco'].map(q => { const e = world.querySelector(q); return e ? e.style.left + e.style.top : ''; }).join('|');
     return [Room.n, Room.r, R.wall, R.floor, R.rug, R.bed, R.view, R.season ? 1 : 0, stage.dataset.tod, stage.dataset.event || '', $('#weather').className, ph, sp].join(',');
   },
@@ -470,11 +482,11 @@ const Room3D = {
   /* 写真立て：端末に 写真が あれば 写真。LINE版で 写真の 控えが ない 子は 2D と 同じ イラスト（js_line.js の LineFrame が #frame に .art を つける）：
      うちのこの 絵（CSS なしの 形）を 128% で 少し 上に よせて、クリームの 地に（line_head.html の .frame-art と 同じ 見え方） */
   framePic(){
-    const p = S.pet.photo;
+    const p = framePhoto();
     if (typeof p === 'string' && p.indexOf('data:image/') === 0) return p;
     const f = $('#frame');
     if (!f || f.hidden || !f.classList.contains('art')) return null;
-    const pet = renderPet(S.pet.look).replace('<svg class="pet-svg"', '<svg x="-14" y="-2" width="128" height="128"');
+    const pet = renderPet(me().pet.look).replace('<svg class="pet-svg"', '<svg x="-14" y="-2" width="128" height="128"');
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256"><defs>'
       + '<linearGradient id="r3dFrameBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDF6EA"/><stop offset="1" stop-color="#F3E6D3"/></linearGradient></defs>'
       + '<rect width="100" height="100" fill="url(#r3dFrameBg)"/>' + pet + '</svg>');
@@ -486,18 +498,56 @@ const Room3D = {
     const grew = this.rn && this.rn !== Room.n;
     this.rkey = key; this.rn = Room.n;
     this.api.setRoom(this.roomState());
-    if (grew){ const c = Room.cell(Pet.x, Pet.y); this.api.moveTo(c.u, c.v, 0); }   /* おへやが ひろがった：うちのこの マスを 入れなおす */
+    if (grew){ const c = Room.cell(Pet.x, Pet.y); this.api.moveTo(c.u, c.v, 0);   /* おへやが ひろがった：うちのこの マスを 入れなおす（なかまも） */
+      Mates.list.forEach((m, k) => { const q = Room.cell(m.x, m.y); this.api.mateTo(k, q.u, q.v, 0); }); }
     this.kick();
   },
   /* うちのこを 作る（みため・きせかえ〈あたま・かお・くび〉が かわった ときだけ＝作るのは 少し 重い）。きせかえは 2D と 同じ 52こ（2026-12-04 だんかい 2） */
   setPet(){
-    const W = petWear() || {}, look = normalizeLook(S.pet.look), pick = id => hasId(WEAR_BY_ID, id) ? WEAR_BY_ID[id] : null;
+    const W = petWear() || {}, look = normalizeLook(me().pet.look), pick = id => hasId(WEAR_BY_ID, id) ? WEAR_BY_ID[id] : null;
     const wear = { head:pick(W.head), face:pick(W.face), neck:pick(W.neck) };
     const key = JSON.stringify([look, wear.head && wear.head.id, wear.face && wear.face.id, wear.neck && wear.neck.id]);
     if (key === this.pkey) return;
+    /* えらぶ 子を かえた（Kids.pick）：その子の 3D は なかまと して もう ある＝作りなおさずに 入れかえる（その場の 体勢・むきの まま） */
+    const k = this.picking;
+    if (k != null && key === this.mkeys[k] && this.api.swapMate(k)){ this.mkeys[k] = this.pkey; this.pkey = key; this.kick(); return; }
     this.pkey = key;
     this.api.setPet(look, wear);
     this.kick();
+  },
+  /* 多頭飼い：なかまの 子の 3D を 2D の なかま（Mates.list）に そろえる（みため・きせかえが かわった 子だけ 作りなおす。いない 子は けす）。
+     作った ときは その子の いまの マスに 置く。クラス（ぴょん・かしげる）を 見る しかけも ここで */
+  setMates(){
+    const api = this.api;
+    if (!api || !S) return;
+    const L = Mates.list, pick = id => hasId(WEAR_BY_ID, id) ? WEAR_BY_ID[id] : null;
+    L.forEach((m, k) => {
+      const d = m.data(); if (!d) return;
+      const W = Rules.wear(d) || {}, look = normalizeLook(d.pet.look);
+      const wear = { head:pick(W.head), face:pick(W.face), neck:pick(W.neck) };
+      const key = JSON.stringify([look, wear.head && wear.head.id, wear.face && wear.face.id, wear.neck && wear.neck.id]);
+      if (key !== this.mkeys[k]){
+        this.mkeys[k] = key;
+        api.setMate(k, look, wear);
+        const c = Room.cell(m.x, m.y); api.mateTo(k, c.u, c.v, 0);
+        this.kick();
+      }
+      if (this.mobs && !this.mobs.has(m.el)){
+        const mo = new MutationObserver(list => {
+          const seq = list.map(r => r.oldValue || ''); seq.push(m.el.className);
+          for (let j = 1; j < seq.length; j++){
+            const A = seq[j - 1].split(/\s+/), B = seq[j].split(/\s+/), on = c => B.indexOf(c) >= 0 && A.indexOf(c) < 0;
+            const ev = on('jump') ? 'jump' : on('tilt') ? 'tilt' : on('g-pounce') ? 'pounce' : null;
+            if (ev){ const n = Mates.list.indexOf(m); if (n >= 0){ this.safe(a => a.mateEvent(n, ev)); this.kick(); } }
+          }
+        });
+        mo.observe(m.el, { attributes:true, attributeFilter:['class'], attributeOldValue:true });
+        this.mobs.set(m.el, mo);
+      }
+    });
+    for (let k = L.length; k < this.mkeys.length; k++) if (this.mkeys[k]){ api.dropMate(k); this.mkeys[k] = ''; this.kick(); }
+    this.mkeys.length = L.length;
+    if (this.mobs) this.mobs.forEach((mo, el) => { if (!el.isConnected){ mo.disconnect(); this.mobs.delete(el); } });
   },
 
   /* ----- うごきの 合図（2D の コードが つける クラス・ボール・お皿を 見る） ----- */
@@ -539,7 +589,7 @@ const Room3D = {
   toyOn(el){
     this.toyOff();
     this.toy = el; this.toyAt = el.style.left + '|' + el.style.top;
-    this.safe(api => api.toy('add', 0, 0, !!S && S.pet.species === 'cat'));
+    this.safe(api => api.toy('add', 0, 0, !!S && me().pet.species === 'cat'));
     this.moToy = new MutationObserver(() => this.toyMoved());
     this.moToy.observe(el, { attributes:true, attributeFilter:['style'] });
     this.kick();
@@ -565,6 +615,7 @@ const Room3D = {
     cv.addEventListener('pointerdown', e => {
       if (this.drag || this.pinch || e.button > 0) return;
       this.drag = { id:e.pointerId, x:e.clientX, y:e.clientY };
+      this.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now() };   /* 多頭飼い：なかまの 子を タップで えらぶ */
       try { cv.setPointerCapture(e.pointerId); } catch(_){}
       this.kick();
     });
@@ -578,8 +629,17 @@ const Room3D = {
       this.kick();
     });
     const up = e => { if (this.drag && this.drag.id === e.pointerId) this.drag = null; };
-    cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('pointerup', e => {
+      up(e);
+      /* 多頭飼い（2026-12-14）：うごかさずに はなした（タップ）ところに なかまの 子が いれば、その子を えらぶ（2D の なかまの タップと 同じ。3D では 2D の なかまは かくれて いる） */
+      const t = this.tap; this.tap = null;
+      if (!t || t.id !== e.pointerId || this.pinch || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || performance.now() - t.t > 500 || !Mates.list.length) return;
+      const r = cv.getBoundingClientRect();
+      let k = -1;
+      this.safe(api => { k = api.mateAt(e.clientX - r.left, e.clientY - r.top); });
+      if (k >= 0 && Mates.list[k]) Kids.pick(Mates.list[k].no);
+    });
+    cv.addEventListener('pointercancel', e => { up(e); this.tap = null; });
     /* LINE の 中で 下に なぞると ページごと 引っぱられる（ミニアプリの 最小化）のを とめる（うちのこ・パズルの 盤と 同じ） */
     const still = e => { if (e.cancelable) e.preventDefault(); };
     cv.addEventListener('touchstart', still, { passive:false });
@@ -679,6 +739,24 @@ const Room3D = {
     }
     R.safe(api => api.setLean(k));
     R.kick();
+  };
+  /* 多頭飼い（2026-12-14）：なかまの 子（Mates。PET_BASE から 作る＝Pet の 包みは とおらない）の 行き先を 3D の なかまへ。
+     えらぶ 子を かえる（Kids.pick）ときは、3D の なかまと えらんで いる 子を 入れかえる（R.setPet が R.picking を 見る） */
+  const mapply = PET_BASE.apply;
+  PET_BASE.apply = function(ms){
+    mapply.call(this, ms);
+    if (!R.on || this === Pet) return;
+    const k = Mates.list.indexOf(this);
+    if (k < 0) return;
+    const c = Room.cell(this.x, this.y);
+    R.safe(api => api.mateTo(k, c.u, c.v, ms || 0)); R.kick();
+  };
+  const kpick = Kids.pick;
+  Kids.pick = function(no){
+    if (!R.on) return kpick.call(this, no);
+    const k = Mates.list.findIndex(m => m.no === no);
+    R.picking = k >= 0 ? k : null;
+    try { return kpick.call(this, no); } finally { R.picking = null; }
   };
   /* ひらいた ときの あいさつの ジャンプ・しっぽ：タイトル画面を 長く のこした ときは きえて から（R.defer）。ふだんは もとの まま */
   const jump = Pet.jump, wag = Pet.wag;

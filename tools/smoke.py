@@ -267,6 +267,9 @@ async def main(args):
                 btn = await page.query_selector('.levelup .btn.primary')
                 if not btn:
                     return
+                # 多頭飼い（2026-12-14）：2ひきめを むかえられる ポップアップは「いまは いい」（むかえると はじめての 画面に なる。むかえる ほうは kid_checks）
+                if await page.query_selector('.levelup [data-close="kid"]'):
+                    btn = await page.query_selector('.levelup [data-close]:not([data-close="kid"])')
                 await snap('popup')
                 clicked.append((await btn.text_content() or '').strip())
                 await btn.click()
@@ -1423,7 +1426,11 @@ async def title3d_checks(browser, port, args, errors, shots):
                 await asyncio.sleep(file / 1000)
                 await route.continue_()
             await ctx.route('**/room3d-*.js', late)
-        keys = {'uchinoko-biyori:v1': json.dumps(sample_state()), 'uchinoko-biyori:room3d-gl': '1', 'uchinoko-biyori:room3d-hint': '2'}
+        # 多頭飼い（2026-12-14）：見本の 子は Lv20 を こえて いるので、はじめて ひらくと「いっしょに くらす 子を むかえられるよ」の ポップアップが 出る
+        # （その あいだ よるの ひとことは まつ）。ここで 見るのは タイトルと 3D の じゅんばん＝もう 見た ことに する
+        st = sample_state()   # firsts は ensureState が はじめに 作る 形（_init が ないと 作りなおして k2・k3 が きえる）に k2・k3 を 足す
+        st['firsts'] = {'_init': True, 'meal': True, 'treat': True, 'play': True, 'pet': True, 'room': False, 'wear': {'scarf_tri': True}, 'k2': True, 'k3': True}
+        keys = {'uchinoko-biyori:v1': json.dumps(st), 'uchinoko-biyori:room3d-gl': '1', 'uchinoko-biyori:room3d-hint': '2'}
         if pref:
             keys['uchinoko-biyori:room3d'] = '1'
         seed = "if(!sessionStorage.getItem('smoke')){const k=%s;for(const n in k)localStorage.setItem(n,k[n]);sessionStorage.setItem('smoke','1')}" % json.dumps(keys)
@@ -1603,6 +1610,12 @@ R3D_GL_JS = ("{ const g = HTMLCanvasElement.prototype.getContext; window.__r3gl 
              " let early = true; try { early = Title.on || !Game.started; } catch(e){} __r3gl.push({ early, t: Math.round(performance.now()) });"
              " return window.__noGL ? null : g.call(this, t, ...a); }; }")
 # 3D の 絵が 出ているか：1こま 描いた すぐあと（同じ 処理の 中）に 画素を 読む（5つの 点の うち 色の ある 数）
+# 多頭飼い（2026-12-14）：見本の 子に 2ひきめ「こむぎ」（しばいぬ）・3びきめ「みけ」（みけねこ）。1ぴきめを えらんだ ところから
+KIDS3_JS = r"""() => { const t = Date.now(), kid = (no, name, sp, breed, love) => ({ no, pet:{ name, species:sp, breedId:breed, colorName:'', look:{ species:sp, breedId:breed }, photo:null,
+    wear:{ head:null, face:null, neck:null } }, stats:{ full:50, mood:60, love }, counts:{ meals:1, treats:0, pets:0, plays:0 }, recentTreats:[], tricks:{}, trickDay:{ day:null, love:0 },
+    last:t, since:t - 3 * 864e5, milestones:{} });
+  S.stats.love = Math.max(S.stats.love, 9000); S.firsts = Object.assign(S.firsts || {}, { k2:true, k3:true });
+  S.kids = [kid(2, 'こむぎ', 'dog', 'shiba', 40), kid(3, 'みけ', 'cat', 'mike', 5)]; ensureState(S); Kids.sel = 1; Game.start(); }"""
 R3D_PIXELS_JS = r"""() => { Room3D.step(0, performance.now()); const gl = Room3D.api._.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4); let n = 0;
   for (const [fx, fy] of [[.5, .5], [.2, .35], [.8, .35], [.5, .25], [.3, .7]]){ gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[3] > 0) n++; }
   return { n, w, h }; }"""
@@ -1956,6 +1969,47 @@ async def room3d_checks(browser, port, args, errors, shots):
     if not (auto and r['pref'] == '1' and r['cv'] == 1 and 'ゆびで なぞると、ぐるっと 見られるよ' not in r['toasts'] and r['tip'] is None and r['glN'] == 1):
         bad.append(f'ひらきなおす {auto} {r}')
     await page.close()
+    # 9b. 多頭飼い（2026-12-14。js_room3d.js の setMates・src/room3d/main.js の r8）：なかまの 子（2ひきめ・3びきめ）も 3D の うちのこで 出る（2D の なかまは かくれる）→
+    #     3D の なかまを タップすると その子を えらぶ（作りなおさずに 入れかえる＝3D の うごかし方ごと）→ なかまが へると 3D からも きえる → 2D に もどすと 2D の なかまが 見える
+    pk = await new_page("localStorage.setItem('uchinoko-biyori:room3d', '1')")
+    on = await poll(pk, '() => Room3D.on', 60000)
+    await pk.evaluate(KIDS3_JS)
+    got = await poll(pk, "() => Room3D.on && Room3D.api.mates().filter(Boolean).length === 2", 30000)
+    await pk.wait_for_timeout(900)
+    k0 = await pk.evaluate("() => ({ sel:Kids.sel, hid:Mates.list.map(m => getComputedStyle(m.el).display), n:Room3D.api.mates().filter(Boolean).length })")
+    await shot(pk, 'room3d_kids')
+    # タップする 前に なかまの ひまな ときの うごきを とめて、3D の なかまが 着くのを まつ（あるいて いる とちゅうの 点を はかって タップが ずれない ように）
+    await pk.evaluate("() => { Mates.stopAll(); Mates.list.forEach(m => clearTimeout(m.idleT)); }")
+    await poll(pk, "() => Room3D.api.mates().every(q => !q || !q.moving)", 10000)
+    # 見えて いる なかまを えらぶ（カメラは えらんで いる 子を おう＝なかまが わくの 外の ことも ある。見えなければ ぜんたいに して から）
+    pick_js = """() => { const A = Room3D.api._, r = Room3D.cv.getBoundingClientRect(), o = {x:0,y:0,z:0};
+      for (let k = 0; k < Mates.list.length; k++){ const q = A.mates[k] && A.mates[k].P; if (!q) continue;
+        A.C.project(q.u, .5 + q.bedY, q.v, o); const x = r.left + o.x, y = r.top + o.y, at = document.elementFromPoint(x, y);
+        if (at === Room3D.cv && Room3D.api.mateAt(o.x, o.y) === k){ window.__p0 = A.P; window.__mk = q; return { x, y, no:Mates.list[k].no, canvas:true }; } }
+      return { canvas:false }; }"""
+    pt = await pk.evaluate(pick_js)
+    if not pt['canvas']:
+        await pk.evaluate('() => Room.setZoom(0, 0)')
+        await pk.wait_for_timeout(1500)
+        pt = await pk.evaluate(pick_js)
+    if pt['canvas']:
+        await pk.touchscreen.tap(pt['x'], pt['y'])
+        await poll(pk, '() => Kids.sel === %d' % pt['no'], 5000)
+    names = {2: 'こむぎ', 3: 'みけ'}
+    k1 = await pk.evaluate("""() => { const A = Room3D.api._, k = Mates.list.findIndex(m => m.no === 1);
+      return { sel:Kids.sel, name:document.querySelector('#petName').textContent, swapped:A.P === window.__mk && k >= 0 && A.mates[k].P === window.__p0, on:Room3D.on }; }""")
+    await pk.wait_for_timeout(600)
+    await shot(pk, 'room3d_kids_pick')
+    await pk.evaluate("() => { S.kids = S.kids.filter(k => k.no === 3); ensureState(S); Kids.sel = 1; Game.start(); }")   # なかまが へる（2ひきめを けす）
+    one = await poll(pk, "() => Room3D.on && Room3D.api.mates().filter(Boolean).length === 1 && Mates.list.length === 1", 10000)
+    await pk.evaluate('() => Room3D.toggle()')
+    back = await poll(pk, "() => !Room3D.on && Mates.list.length === 1 && getComputedStyle(Mates.list[0].el).display !== 'none'", 10000)
+    await pk.evaluate("() => localStorage.setItem('uchinoko-biyori:room3d', '1')")   # えらんだ 見え方を もとに（つぎの ためしは 3D を えらんで ある 端末）
+    if not (on and got and k0['sel'] == 1 and k0['hid'] == ['none', 'none'] and pt['canvas'] and k1['sel'] == pt.get('no') and k1['name'] == names.get(pt.get('no'))
+            and k1['swapped'] and k1['on'] and one and back):
+        bad.append(f'多頭飼い（3D の なかま） on {on} 2ひき {got} {k0} タップ {pt} → {k1} へる {one} 2D {back}')
+    print('3D の なかま：', {'2ひき': got, 'はじめ': k0, 'タップの 点': pt, 'タップ': k1, 'へる': one, '2D': back})
+    await pk.close()
     # 10. ファイルが こわれて いる（integrity が あわない）：2D の まま ひとこと。じぶんで スイッチを おした ときは えらんだ 見え方も 2D に・シートは とじずに
     #     スイッチの 下に 文（うしろの トーストは 見えないので 出さない）。なおれば 3D に できる
     async def broken(route):

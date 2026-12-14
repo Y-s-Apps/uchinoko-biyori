@@ -28,12 +28,12 @@ WHOLE = ['js_data.js', 'js_data2.js', 'js_data3.js', 'js_pet.js', 'js_rules.js']
 CUT = {'js_pet.js': '/* ===== ここから 下は 絵（renderPet と その 道具）。'}
 PICK = {
     'js_app.js': ['PHOTO_RE', 'safePhoto', 'MOVE_PREFIX', 'MOVE_MAX', 'readMoveCode', 'decodeMovePayload'],
-    'js_features.js': ['cleanText', 'ensureState', 'carryExtras'],
+    'js_features.js': ['cleanText', 'fixPet', 'fixKid', 'ensureState', 'carryExtras'],
     'js_onboard.js': ['buildPrompt', 'parseAI'],
 }
 EXPORTS = ['cleanText', 'ensureState', 'carryExtras', 'readMoveCode', 'safePhoto', 'levelInfo', 'normalizeLook', 'dayKey', 'MOVE_MAX',
            'Rules', 'Clock', 'newState', 'wearFrom', 'buildPrompt', 'parseAI', 'Puzzle', 'PUZZLE', 'RUN',
-           'ROOM_SIZES', 'roomSize', 'FURN', 'furnDefault', 'furnPlace']
+           'ROOM_SIZES', 'roomSize', 'FURN', 'furnDefault', 'furnPlace', 'homeLv', 'kidSlots', 'KID_LV', 'KID_MAX', 'fixKid']
 
 DAYKEY_JST = '''/* サーバーの時計：日付は日本時間（UTC+9。夏時間はない）、偶然は crypto */
 Clock.dayKey = function(t){

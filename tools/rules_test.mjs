@@ -541,6 +541,140 @@ console.log('家具を マスに おく（2026-12-03 ななめの おへや だ�
   ok(!r.ok && r.why === 'same', 'もう もとの ばしょなら なにも しない', r);
 }
 
+console.log('多頭飼い（2026-12-14）：2ひきめは Lv20・3びきめは Lv50・おせわは who で その子へ・なかよしLv は 1ぴきずつ・きせかえ／もようがえ／おへやは いちばん なかよしの 子の Lv・引っこしコードで 運ぶ');
+{
+  const { homeLv, kidSlots, KID_MAX, levelInfo, furnDefault } = g;
+  const loveFor = lv => { let l = 1, acc = 0; while (l < lv){ acc += 20 + (l - 1) * 5; l++; } return acc; };
+  const kidPet = (name, sp = 'dog', breedId = 'shiba') => ({ name, species:sp, breedId, look:{ species:sp, breedId }, colorName:'' });
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const code = s => { const b = Buffer.from(JSON.stringify(s)).toString('base64'); return 'UCHINOKO2:' + b.length + ':' + b; };
+  /* 1ぴきだけの セーブは かわらない */
+  let st = child(loveFor(19));
+  const one = JSON.stringify(st);
+  ensureState(st);
+  ok(!('kids' in st) && JSON.stringify(st) === one, '1ぴきだけの セーブは kids を 持たない・ensureState で かわらない');
+  const e0 = ensureState(Object.assign(clone(st), { kids:[] }));
+  const e1 = ensureState(Object.assign(clone(st), { kids:'x' }));
+  ok(!('kids' in e0) && !('kids' in e1), 'から・おかしな kids は けす');
+  ok(kidSlots(1) === 1 && kidSlots(19) === 1 && kidSlots(20) === 2 && kidSlots(49) === 2 && kidSlots(50) === 3 && kidSlots(100) === 3 && KID_MAX === 3, 'むかえられる 数：Lv20 で 2ひき・Lv50 で 3びき（さいだい 3）');
+  /* Lv19 では むかえられない */
+  let r = Rules.act(st, 'kid', { pet:kidPet('こむぎ') }, {});
+  ok(!r.ok && r.why === 'locked' && !('kids' in st), 'Lv19：2ひきめは まだ', r);
+  /* Lv20 に なった とき 1回だけ 知らせる（firsts.k2） */
+  st.stats.love = loveFor(20) - 1; st.stats.full = 50;
+  r = act(st, 'feed');
+  ok(r.ok && r.ev.some(e => e.k === 'lv' && e.lv === 20) && r.ev.some(e => e.k === 'kidOpen' && e.n === 2) && st.firsts.k2 === true, 'Lv20 に なると「2ひきめを むかえられる」を 知らせる', r.ev);
+  const evOpen = []; Rules.open(st, 0, evOpen);
+  ok(!evOpen.some(e => e.k === 'kidOpen'), '2回めは 知らせない', evOpen);
+  /* 前から Lv20 いじょうの 子（はじめて この 版を ひらいた）は、ひらいた ときに 1回 */
+  const old = child(loveFor(55)); const evo = []; Rules.open(old, 0, evo);
+  ok(evo.filter(e => e.k === 'kidOpen').map(e => e.n).join() === '2,3' && old.firsts.k2 && old.firsts.k3, 'Lv55 の 子：ひらいた ときに 2ひきめ・3びきめを 知らせる（1回だけ）', evo);
+  const evo2 = []; Rules.open(old, 0, evo2);
+  ok(!evo2.some(e => e.k === 'kidOpen'), 'つぎに ひらいても 知らせない', evo2);
+  /* むかえる */
+  const album0 = st.album.length, rootPet = JSON.stringify(st.pet), rootStats = JSON.stringify(st.stats);
+  r = Rules.act(st, 'kid', { pet:kidPet('こむぎ'), who:5 }, {});
+  ok(r.ok && r.no === 2 && st.kids.length === 1 && st.kids[0].no === 2 && st.kids[0].pet.name === 'こむぎ' && st.kids[0].stats.love === 0 && st.kids[0].stats.full === 72 && st.kids[0].since === T,
+    '2ひきめを むかえる（番号 2・なかよし 0・おなか 72）', { r, kids:st.kids });
+  ok(st.album.length === album0 + 1 && st.album[0].ti === 'こむぎが うちのこになった日' && r.ev.some(e => e.k === 'kid' && e.no === 2), 'アルバムに「うちのこになった日」', st.album[0]);
+  ok(JSON.stringify(st.pet) === rootPet && JSON.parse(rootStats).love === st.stats.love, '1ぴきめは そのまま');
+  r = Rules.act(st, 'kid', { pet:kidPet('あずき') }, {});
+  ok(!r.ok && r.why === 'locked' && st.kids.length === 1, 'Lv50 まえは 3びきめは まだ', r);
+  /* おせわは who で その子へ */
+  const l1 = st.stats.love, f1 = st.stats.full;
+  st.kids[0].stats.full = 30;
+  r = act(st, 'feed', { who:2 });
+  ok(r.ok && st.kids[0].stats.full === 75 && st.kids[0].counts.meals === 1 && st.kids[0].stats.love === 3 + (r.ev.some(e => e.k === 'req') ? 4 : 0) && st.stats.love === l1 && r.who === 2, 'ごはん（who 2）：2ひきめの おなか・なかよし・回数だけ（おねがいが かなえば その なかよしも その子に）', { kid:st.kids[0], r });
+  ok(!r.ev.length || r.ev.every(e => e.who === 2), 'できごとには その子の 番号', r.ev);
+  ok(st.stats.full <= f1 && st.last === T && st.kids[0].last === T, '2ひき いじょう いる ときは おせわの たびに みんなの おなかを いままで へらす（last が いま）');
+  r = act(st, 'feed', { who:9 });
+  ok(!r.ok && r.why === 'who', 'いない 番号は ことわる', r);
+  r = act(st, 'feed', { who:{ toString:1 } });
+  ok(r.ok !== undefined && st.kids[0].counts.meals === 1, 'おかしな who は 1ぴきめ（例外に ならない）', r);
+  /* おやつは その子の Lv（1ぴきめが Lv20 でも 2ひきめは Lv1） */
+  st.kids[0].stats.full = 30; st.kids[0].recentTreats = [];
+  r = act(st, 'treat', { id:'pumpkin', who:2 });
+  ok(!r.ok && r.why === 'locked', 'おやつ「かぼちゃ」（Lv10）は 2ひきめには まだ', r);
+  r = act(st, 'treat', { id:'jerky', who:2 });
+  ok(r.ok && st.kids[0].recentTreats.length === 1 && st.recentTreats.length === 0 && st.kids[0].counts.treats === 1, 'おやつの 時刻・回数も その子ごと', st.kids[0]);
+  /* きせかえは おうちで いちばん なかよしの 子の Lv（2ひきめ Lv1 でも Lv17 の マフラー） */
+  r = act(st, 'dress', { slot:'neck', id:'scarf_tri', who:2 });
+  ok(r.ok && st.kids[0].pet.wear.neck === 'scarf_tri' && st.pet.wear.neck === null, 'きせかえ：2ひきめ（Lv1）も Lv17 の マフラーを つけられる・その子だけ', { r, w:st.kids[0].pet.wear, root:st.pet.wear });
+  ok(homeLv(st) === 20 && Rules.roomN(st) === 6, 'おへやの ひろさは いちばん なかよしの 子の Lv', homeLv(st));
+  /* げいは その子ごと */
+  r = act(st, 'trick', { id:'paw', who:2 });
+  ok(!r.ok && r.why === 'locked', 'げい「お手」（Lv3）は 2ひきめには まだ', r);
+  st.kids[0].stats.full = 50;
+  r = act(st, 'trick', { id:'sit', who:2 });
+  ok(r.ok && st.kids[0].tricks.sit && st.kids[0].tricks.sit.p >= 0 && st.tricks.sit.p === 3, 'げいの れんしゅうは その子の 記録', { kid:st.kids[0].tricks, root:st.tricks });
+  /* おねがいは おうちで 1つ：2ひきめの おせわで かなう・なかよしは その子に */
+  nextDay();
+  Rules.open(st, 0, []);
+  st.daily.list = [{ type:'meal', n:1, got:0, done:false }, { type:'play', n:1, got:0, done:false }, { type:'pet', n:99, got:0, done:false }];
+  st.kids[0].stats.full = 30;
+  const kl = st.kids[0].stats.love, rl = st.stats.love;
+  r = act(st, 'feed', { who:2 });
+  ok(r.ok && st.daily.list[0].done && r.ev.some(e => e.k === 'req' && e.who === 2) && st.kids[0].stats.love === kl + 3 + 4 && st.stats.love === rl, 'おねがいは だれの おせわでも かなう（なかよしは おせわした 子に）', { kid:st.kids[0].stats, ev:r.ev });
+  /* パズル・ランの ほうびは その子に。回数は おうちで 1つ */
+  const pz = clone(st.puzzle || {});
+  r = act(st, 'pet', { n:3, who:2 }, {});
+  ok(r.ok && st.kids[0].counts.pets === 1 && st.counts.pets === clone(JSON.parse(one)).counts.pets, 'なでる：回数は その子ごと', { kid:st.kids[0].counts, root:st.counts });
+  /* 見かたの しるし（_root・_kid）は セーブに 入らない */
+  ok(!/_root|_kid/.test(JSON.stringify(st)) && !Object.keys(st).some(k => k.startsWith('_')), '見かたの しるしは セーブに のこらない');
+  /* Lv50 で 3びきめ。4ひきめは ない */
+  st.stats.love = loveFor(50);
+  ensureState(st);
+  const e50 = []; Rules.open(st, 0, e50);
+  ok(e50.some(e => e.k === 'kidOpen' && e.n === 3) && st.firsts.k3, 'Lv50：3びきめを 知らせる', e50);
+  r = Rules.act(st, 'kid', { pet:kidPet('あずき', 'cat', 'american_sh') }, {});
+  ok(r.ok && r.no === 3 && st.kids.length === 2 && st.kids[1].pet.species === 'cat', '3びきめ（ねこ）を むかえる', r);
+  r = Rules.act(st, 'kid', { pet:kidPet('きなこ') }, {});
+  ok(!r.ok && r.why === 'locked' && st.kids.length === 2, '4ひきめは いない', r);
+  st.kids[1].stats.full = 40;
+  r = act(st, 'treat', { id:'kibble', who:3 });
+  ok(r.ok && st.kids[1].counts.treats === 1, 'ねこには ねこの おやつ', r);
+  r = act(st, 'treat', { id:'bolo', who:3 });
+  ok(!r.ok && r.why === 'locked', 'ねこに いぬの おやつは あげられない', r);
+  /* ひらいた とき：2ひきめ・3びきめの「うちに きて ◯日」（アルバムの 見出しに 名前） */
+  T += 7 * D;
+  const e7 = []; Rules.open(st, 0, e7);
+  ok(e7.some(e => e.k === 'days' && e.n === 7 && e.who === 2) && st.kids[0].milestones.days7 && st.album.some(a => a.ti === 'こむぎが うちにきて7日'), '2ひきめ：うちに きて 7日（その子の 番号・名前）', e7);
+  ok(st.kids.every(k => k.last === T) && st.last === T, 'ひらいた ときは みんなの おなかを へらす');
+  /* おみやげ：くじで みつけた 子に なかよし */
+  T += 13 * H;
+  const before = petsLove(st);
+  function petsLove(s){ return [s.stats.love].concat(s.kids.map(k => k.stats.love)); }
+  const es = []; st.souv.day = null; Rules.open(st, 13 * H, es);
+  const sv = es.find(e => e.k === 'souv'), after = petsLove(st);
+  const gotIdx = after.findIndex((l, i) => l !== before[i]);
+  ok(sv && sv.bonus === 4 && gotIdx >= 0 && after.filter((l, i) => l !== before[i]).length === 1 && (gotIdx === 0 ? sv.who == null : sv.who === gotIdx + 1), 'おみやげの なかよしは みつけてきた 子に（その子の 番号）', { sv, before, after });
+  /* ensureState：おかしな 子は けす・同じ 番号は 1つ・さいだい 2つ（いちばん上と あわせて 3びき） */
+  const messy = clone(st);
+  messy.kids = [messy.kids[0], { no:2, pet:{ name:'にせ' } }, { no:'7', pet:kidPet('もじ') }, { no:{ toString:1 }, pet:kidPet('x') }, { no:1, pet:kidPet('y') }, null, 'x', { no:8 }, { no:9, pet:kidPet('おおい') }];
+  let threw = null; try { ensureState(messy); } catch(e){ threw = String(e); }
+  ok(!threw && messy.kids.length === 2 && messy.kids[0].pet.name === 'こむぎ' && messy.kids[1].no === 7, 'おかしな 子・同じ 番号・1番は けす／文字の 番号は 数に／2つまで', { threw, kids:messy.kids && messy.kids.map(k => [k.no, k.pet.name]) });
+  const bad = clone(st); bad.kids[0].stats = { full:{ toString:1 }, mood:'x', love:-5 }; bad.kids[0].pet.species = 'fish'; bad.kids[0].pet.wear = { neck:'constructor' };
+  threw = null; try { ensureState(bad); } catch(e){ threw = String(e); }
+  ok(!threw && bad.kids[0].stats.full === 70 && bad.kids[0].stats.love === 0 && bad.kids[0].pet.species === 'dog' && bad.kids[0].pet.wear.neck === null, 'こわれた 2ひきめも そろえる（例外に ならない）', { threw, k:bad.kids[0] });
+  const twice = clone(st); ensureState(twice); const tj = JSON.stringify(twice); ensureState(twice);
+  ok(JSON.stringify(twice) === tj, 'ensureState を 2回 とおしても かわらない');
+  /* 家具の 置き方は いちばん なかよしの 子の Lv で 見る（1ぴきめの Lv が ひくくても 消えない） */
+  const pl = clone(st); pl.room.place = furnDefault(7); pl.stats.love = 0; pl.kids[0].stats.love = loveFor(30);
+  ensureState(pl);
+  ok(pl.room.place && Rules.roomN(pl) === 7, '1ぴきめの Lv が ひくくても、2ひきめが Lv30 なら 7×7 の 置き方は のこる', pl.room);
+  /* 引っこしコードで 運ぶ（写真の控えも。おやつの 時刻は 運ばない） */
+  const withPhoto = clone(st); withPhoto.kids[0].pet.photo = 'data:image/jpeg;base64,AAAA'; withPhoto.kids[1].pet.photo = 'data:image/jpeg;base64,' + 'A'.repeat(400010);
+  withPhoto.kids[0].tricks.fly = { p:1, ok:true }; withPhoto.kids[0].milestones['bad key!'] = true;
+  const moved = g.readMoveCode(code(withPhoto)).st;
+  ok(moved && moved.kids.length === 2 && moved.kids[0].pet.name === 'こむぎ' && moved.kids[0].stats.love === st.kids[0].stats.love && moved.kids[0].pet.wear.neck === 'scarf_tri' && moved.kids[1].pet.species === 'cat',
+    '引っこしコードで 2ひきめ・3びきめを 運ぶ', moved && moved.kids);
+  ok(moved.kids[0].pet.photo === 'data:image/jpeg;base64,AAAA' && moved.kids[1].pet.photo === null && moved.kids[0].recentTreats.length === 0 && moved.kids[0].last === T && !moved.kids[0].tricks.fly && !('bad key!' in moved.kids[0].milestones) && moved.kids[0].tricks.sit,
+    '写真の控えは 400k まで・おやつの 時刻は 運ばない・知らない げい／しるしは 運ばない', moved.kids[0]);
+  ok(moved.firsts.k2 && moved.firsts.k3, 'むかえられると 知らせた しるしも 運ぶ', moved.firsts);
+  const single = g.readMoveCode(code(child(loveFor(19)))).st;
+  ok(single && !('kids' in single) && !('k2' in single.firsts), '1ぴきだけの コードは 前と 同じ 形', single && single.firsts);
+}
+
 console.log('ホーム画面版：おたすけは1日おき（src/build.sh の HOME_RESCUE_EVERY で RESCUE_EVERY を置きかえる）');
 {
   const fs = await import('node:fs');

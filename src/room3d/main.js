@@ -8,7 +8,7 @@ import { makeCamera, FOV, PET_H } from './camera.js';
 import { makeDirector, supports, PET } from './director.js';
 import { RAD, clamp } from './util.js';
 
-export const VERSION = 'r7';   // r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
+export const VERSION = 'r8';   // r8＝多頭飼い：なかまの 子（2ひきめ・3びきめ。setMate・mateTo・swapMate。えらんで いる 子の 形と うごきは r7 の まま）・r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
 export { supports };
 
 /* opts：{ canvas, onLost() }。WebGL 2 が つかえなければ 例外を 出す（アプリは 2D の まま）。
@@ -23,7 +23,10 @@ export function create(opts){
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new T.Scene();
-  const R = makeRoom(scene, aniso), C = makeCamera(R), P = makeDirector(scene, R, C);
+  const R = makeRoom(scene, aniso), C = makeCamera(R);
+  let P = makeDirector(scene, R, C);   // えらんで いる 子（カメラが おう・おせわ・ふきだし）。なかまと 入れかえる ことが ある（swapMate）
+  // 多頭飼い（2026-12-14）：なかまの 子（2ひきめ・3びきめ）。1ぴきずつ 同じ うごかし方（director.js）を もつ。線の 絵（部品の 番号）も 1ぴきずつ
+  const mates = [];
   // うちのこの 線：うちのこだけを 部品の 番号で べつの 絵に 描いておき、おへやを 描く ときに 番号の さかいめを インクで ぬる。
   // MSAA は つかわない（三角形の さかいめで 1画素だけ 奥ゆきが とんで、点の ような しみが 出た＝見本で たしかめた）
   const idRT = new T.WebGLRenderTarget(4, 4, { samples:0, minFilter:T.LinearFilter, magFilter:T.LinearFilter, generateMipmaps:false });
@@ -39,9 +42,13 @@ export function create(opts){
   canvas.addEventListener('webglcontextlost', onLost);
 
   function drawPetIds(){
+    renderer.getDrawingBufferSize(bufSize);
+    drawIds(P, idRT);
+    for (const q of mates) if (q && q.P.m) drawIds(q.P, q.rt);
+  }
+  function drawIds(P, idRT){
     if (!P.m) return;
     const cam = C.cam;
-    renderer.getDrawingBufferSize(bufSize);
     if (idRT.width !== bufSize.x || idRT.height !== bufSize.y) idRT.setSize(bufSize.x, bufSize.y);
     // 奥ゆきの はんい：うちのこを つつむ 前後 1.3（カメラの 前の むきで はかる）
     v3.set(P.u, PET_H * .5 + P.bedY + (P.air || 0), P.v);
@@ -72,8 +79,8 @@ export function create(opts){
     redraw();
   };
   /* おへやの ようす（room.js の R.set の 形）。ひろさが かわったら カメラは すぐ 合わせる */
-  api.setRoom = room => { const n0 = R.n, first = !R.room; R.set(room); P.light(); if (first || R.n !== n0) fresh = true; };
-  api.setTod = tod => { R.setTod(tod); P.light(); };
+  api.setRoom = room => { const n0 = R.n, first = !R.room; R.set(room); P.light(); for (const q of mates) if (q) q.P.light(); if (first || R.n !== n0) fresh = true; };
+  api.setTod = tod => { R.setTod(tod); P.light(); for (const q of mates) if (q) q.P.light(); };
   api.setBowl = on => R.setBowl(on);
   api.setPhoto = src => R.setPhoto(src);
   api.setPet = (look, wear) => { P.mount(look, wear); R.dirty = true; };
@@ -89,6 +96,40 @@ export function create(opts){
   api.view = () => ({ az:C.az, el:C.el, z:C.z, quarter:C.quarter(), turned:C.turned() });
   api.snap = () => { fresh = true; };
   api.pet = () => ({ u:P.u, v:P.v, yaw:P.yaw, moving:!!P.move });
+  /* 多頭飼い：なかまの 子（i＝0・1）。作る・けす・行き先・うごきの 合図・えらんで いる 子と 入れかえる（えらぶ 子を かえた とき。作りなおさない＝その場の 体勢・むきの まま） */
+  const mate = i => {
+    if (!mates[i]) mates[i] = { P:makeDirector(scene, R, C), rt:new T.WebGLRenderTarget(4, 4, { samples:0, minFilter:T.LinearFilter, magFilter:T.LinearFilter, generateMipmaps:false }) };
+    return mates[i];
+  };
+  api.setMate = (i, look, wear) => { const q = mate(i); q.P.mount(look, wear); R.dirty = true; };
+  api.dropMate = i => {
+    const q = mates[i]; if (!q) return;
+    q.P.dispose(); q.rt.dispose(); mates[i] = null;
+    while (mates.length && !mates[mates.length - 1]) mates.pop();
+    R.dirty = true;
+  };
+  api.mateTo = (i, u, v, ms) => { const q = mates[i]; if (q) q.P.moveTo(u, v, ms); };
+  api.mateEvent = (i, name, arg) => { const q = mates[i]; if (q) q.P.event(name, arg); };
+  api.swapMate = i => {
+    const q = mates[i]; if (!q || !q.P.m) return false;
+    const t = q.P; q.P = P; P = t;
+    P.setLean(null); q.P.setLean(null);
+    if (P.ball || q.P.ball){ const b = q.P.ball; q.P.ball = P.ball; P.ball = b; }   // ボールは えらんで いる 子の もの
+    return true;
+  };
+  api.mates = () => mates.map(q => q && q.P.m ? { u:q.P.u, v:q.P.v, yaw:q.P.yaw, moving:!!q.P.move } : null);
+  /* 画面の 点（わくの 左上から の px）に いる なかまの 子の 番号（いなければ −1）。からだの まんなかから うちのこ 1ぴき ぶんの 半径の 中で いちばん ちかい 子 */
+  const tp = pt();
+  api.mateAt = (x, y) => {
+    let best = -1, bd = Infinity;
+    mates.forEach((q, i) => {
+      if (!q || !q.P.m) return;
+      C.project(q.P.u, PET_H * .5 + q.P.bedY, q.P.v, tp);
+      const r = C.ppu(tp.z) * PET_H * .62, d = Math.hypot(x - tp.x, y - tp.y);
+      if (d < r && d < bd){ bd = d; best = i; }
+    });
+    return best;
+  };
 
   /* 1こま：dt（秒）だけ すすめて 描く。inp：{ pose, expr, sleeping, busy, gest, wag, calm }。
    * 返す もの：うちのこの 足もと・からだの まんなか・頭・口・頭の 上の 画面の 点（わくの 左上から の px。z は 奥ゆき）、うちのこの ところの 1マスの px、まだ うごいて いるか */
@@ -104,6 +145,11 @@ export function create(opts){
       C.snap(); C.update(0, at, true); R.update(0, now, C.cam, true, true); C.snap(); C.update(0, at, true); fresh = false; active = true;
     }
     if (P.update(dt, now, inp, calm)) active = true;
+    for (let i = 0; i < mates.length; i++){
+      const q = mates[i]; if (!q || !q.P.m) continue;
+      const mi = (inp.mates && inp.mates[i]) || {};
+      if (q.P.update(dt, now, { pose:mi.pose, expr:mi.expr, sleeping:mi.sleeping, busy:false, gest:mi.gest, wag:mi.wag, calm }, calm)) active = true;
+    }
     at.u = P.u; at.v = P.v; at.y = P.bedY;
     if (C.update(dt, at, calm)) active = true;
     if (R.update(dt, now, C.cam, calm, false)) active = true;
@@ -121,8 +167,8 @@ export function create(opts){
     if (dead) return;
     dead = true;
     canvas.removeEventListener('webglcontextlost', onLost);
-    try { P.dispose(); R.dispose(); idRT.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } catch (e){}
+    try { for (const q of mates) if (q){ q.P.dispose(); q.rt.dispose(); } P.dispose(); R.dispose(); idRT.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } catch (e){}
   };
-  api._ = { renderer, scene, R, C, P };   // ためし用
+  api._ = { renderer, scene, R, C, get P(){ return P; }, mates };   // ためし用
   return api;
 }

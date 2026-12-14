@@ -4,8 +4,10 @@
  *   GET  /save                       セーブを読む
  *   POST /act     { type, … }        おせわ（open・feed・treat・play・pet・trick・dress・room・season・place・puzzle・runStart・run）を、
  *                                    サーバーの時刻（日付は日本時間）と乱数で判定して、できごととセーブを返す。
- *                                    adopt { pet } は新しい子（まっさら）をむかえる
- *   POST /save    { pet }            名前・みため（種類・毛色・顔つき）だけを書く。数字や記録は受けとらない
+ *                                    adopt { pet } は新しい子（まっさら）をむかえる。
+ *                                    多頭飼い（2026-12-14）：who（その子の 番号 2・3。なし は いちばん上の 子）で だれの おせわか。
+ *                                    kid { pet } は 2ひきめ・3びきめを むかえる（おうちで いちばん なかよしの 子が Lv20・Lv50。ルールが 決める）
+ *   POST /save    { pet, who? }      名前・みため（種類・毛色・顔つき）だけを書く。数字や記録は受けとらない（who：2ひきめ・3びきめ）
  *   POST /import  { code }           引っこしコード（この端末の子も同じ形で送る）を取りこむ。1人1回だけ
  *   GET  /ai                         AIの読みとりが使えるか・きょうの のこり回数
  *   POST /read    { image }          AIの読みとり：端末で小さくした写真（JPEG）を Claude に送り、種類・毛色・耳やしっぽの形を返す。
@@ -48,7 +50,7 @@
  *   sub はプロバイダーごとなので、どの内部チャネルから ひらいても 同じ会員になる。
  *   LINE のトークンは保存しない。セッションのトークンは端末のメモリだけに置き、DB にはハッシュだけを持つ。
  * - セッションは x-session ヘッダーで受けとる（Authorization は Supabase の入口が JWT として読むので使わない）。
- * - セーブは画面と同じ ensureState() を通し、写真の控えは null にする。
+ * - セーブは画面と同じ ensureState() を通し、写真の控えは null にする（2ひきめ・3びきめの 写真も。noPhotos）。
  *   game.js は tools/build_server.py が src/ から作り、deno.json の "uchinoko-game" が
  *   GitHub に push したコミットの game.js を指す（デプロイで送るのは index.ts と deno.json だけ）。
  * - ログにトークンやセーブの中身、写真、AIの返事を出さない。
@@ -336,6 +338,11 @@ async function currentSave(member: string) {
   return saveOut(r);
 }
 
+/* 写真の控えはサーバーに置かない（いちばん上の 子も、2ひきめ・3びきめも。多頭飼い 2026-12-14） */
+function noPhotos(st: Record<string, unknown>) {
+  if (st.pet && typeof st.pet === 'object') (st.pet as Record<string, unknown>).photo = null;
+  if (Array.isArray(st.kids)) for (const k of st.kids) if (k && typeof k === 'object' && k.pet && typeof k.pet === 'object') (k.pet as Record<string, unknown>).photo = null;
+}
 /* 画面と同じ確かめ（ensureState）を通す。写真の控えはサーバーに置かない */
 type Json = Parameters<typeof sql.json>[0];
 function cleanSave(raw: unknown): Json {
@@ -343,7 +350,7 @@ function cleanSave(raw: unknown): Json {
   const st = JSON.parse(JSON.stringify(raw));
   if (!st.pet || typeof st.pet !== 'object' || Array.isArray(st.pet)) throw new HttpError(400, 'badsave');
   ensureState(st);
-  st.pet.photo = null;
+  noPhotos(st);
   if (JSON.stringify(st).length > SAVE_MAX) throw new HttpError(413, 'toolarge');
   return st as Json;
 }
@@ -407,7 +414,8 @@ function cleanPet(raw: unknown): Pet {
    うちのこランの 走りだし（run：コース c と サーバーの 時刻 t。2026-11-22 P6）と さいごの ゴールの 番号と 答え（rg。レビュー R2-1） */
 type Rq = { id: string; r: Record<string, unknown> };
 type Rt = { w: number; n: number; d: string; dn: number };
-type Srv = { pb: { left: number; t: number }; cd: number; rq?: Rq; rt: Rt; run?: { c: string; t: number }; rg?: Rq };
+type Pb = { left: number; t: number };
+type Srv = { pb: Pb; pk?: Record<string, Pb>; cd: number; rq?: Rq; rt: Rt; run?: { c: string; t: number }; rg?: Rq };
 function srvOf(st: Record<string, unknown>, t: number): Srv {
   const o = (st.srv && typeof st.srv === 'object' ? st.srv : {}) as Record<string, unknown>;
   const pb = (o.pb && typeof o.pb === 'object' ? o.pb : {}) as Record<string, unknown>;
@@ -424,9 +432,19 @@ function srvOf(st: Record<string, unknown>, t: number): Srv {
   const run = (o.run && typeof o.run === 'object' ? o.run : null) as Record<string, unknown> | null;
   const rc = run ? runCourse(run.c) : null, rt0 = run ? Number(run.t) : NaN;
   if (rc && Number.isFinite(rt0) && rt0 > 0 && rt0 <= t) srv.run = { c:rc, t:rt0 };
+  /* 2ひきめ・3びきめの なでなでの なかよしの 残り（その子の 番号ごと。多頭飼い 2026-12-14）。いる 子の ぶんだけ のこす */
+  const pk = (o.pk && typeof o.pk === 'object' && !Array.isArray(o.pk) ? o.pk : {}) as Record<string, unknown>;
+  const nos = new Set((Array.isArray(st.kids) ? st.kids : []).map(k => k && typeof k === 'object' ? String((k as Record<string, unknown>).no) : ''));
+  for (const [no, v] of Object.entries(pk)){
+    if (!nos.has(no) || !v || typeof v !== 'object') continue;
+    const b = v as Record<string, unknown>;
+    (srv.pk ||= {})[no] = { left:n(b.left, STROKE_MAX, 0, STROKE_MAX), t:n(b.t, t, 0, t) };
+  }
   st.srv = srv;
   return srv;
 }
+/* だれの おせわか（その子の 番号。なし・1・おかしな 値は いちばん上の 子＝1） */
+const whoOf = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 1 && v < 100 ? v : 1;
 /* 文字・数字・真偽・null か、それらの 配列（depth だんまで）か */
 function plainValue(v: unknown, depth: number): boolean {
   if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return true;
@@ -458,7 +476,7 @@ function overRate(srv: Srv, t: number): boolean {
 }
 
 async function writeSave(tx: postgres.TransactionSql, member: string, st: Record<string, unknown>) {
-  (st.pet as Record<string, unknown>).photo = null;
+  noPhotos(st);
   st.updated = Date.now();
   if (JSON.stringify(st).length > SAVE_MAX) throw new HttpError(413, 'toolarge');
   const [w] = await tx<SaveRow[]>`update app.saves set data = ${sql.json(st as Json)}, rev = rev + 1, updated_at = now()
@@ -500,7 +518,12 @@ async function act(req: Request, member: string) {
     /* seed・moves：パズル（ルールが 再生して 決める）。course・ms・misses・rank：うちのこラン（タイムは ルールが min〜1時間に 切る） */
     /* ルールに わたすのは 文字・数字・真偽・null と、それらの 配列（2だんまで）だけ（2026-12-01 診断 D-5。オブジェクトは わたさない＝ないのと 同じ） */
     /* at：家具を おく マス [u, v]（place。2026-12-03。はんい・かさなりは ルールが 見る） */
-    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'at']) if (k in body && plainValue(body[k], 2)) p[k] = body[k];
+    /* who：だれの おせわか（その子の 番号。多頭飼い 2026-12-14。いない 番号は ルールが who で ことわる） */
+    for (const k of ['id', 'n', 'slot', 'cat', 'on', 'seed', 'moves', 'course', 'ms', 'misses', 'rank', 'at', 'who']) if (k in body && plainValue(body[k], 2)) p[k] = body[k];
+    /* 2ひきめ・3びきめを むかえる（kid）：名前・みためだけ（adopt と 同じ cleanPet。写真・きせかえは うけとらない） */
+    if (type === 'kid') p.pet = cleanPet(body.pet);
+    const who = whoOf(p.who);
+    if (who > 1) p.who = who; else delete p.who;   /* ルールにも 同じ 番号（文字の "2" などは いちばん上の 子） */
     /* うちのこランの ゴール：走りだし（srv.run）から いちばん はやい タイムより はやい・走りだしが ない・ちがう コースなら ほうびなし。
        ルールには「きょうの ほうびは もう 3回」と みせて わたし（ほうびの ところを とおらない）、あとで きょうの 回数を もとに もどす */
     let held: { n: number } | null = null, noreward: string | null = null;
@@ -518,7 +541,9 @@ async function act(req: Request, member: string) {
       }
     }
     let r: Record<string, unknown>;
-    try { r = Rules.act(st, type, p, { away, budget:srv.pb }) as Record<string, unknown>; }
+    /* なでなでの なかよしの 残りは その子ごと（2ひきめ・3びきめは srv.pk。はじめは いっぱい） */
+    const budget = who > 1 ? ((srv.pk ||= {})[String(who)] ||= { left:STROKE_MAX, t }) : srv.pb;
+    try { r = Rules.act(st, type, p, { away, budget }) as Record<string, unknown>; }
     catch (e) {
       /* ルールの 中の 型の 例外（おかしな 形の 入力）は 500 ではなく 400 に（errors を ふやさない。セーブは 書かない。診断 D-5） */
       if (e instanceof TypeError) throw new HttpError(400, 'badtype');
@@ -586,13 +611,17 @@ async function adopt(member: string, pet: Pet, rid: string | null) {
 async function putSave(req: Request, member: string) {
   const body = await readBody(req, BODY_MAX.save);
   const pet = cleanPet(body.pet);
+  /* who：どの 子の 名前・みためか（2ひきめ・3びきめは その子の 番号。多頭飼い 2026-12-14） */
+  const who = whoOf(body.who);
   return await sql.begin(async tx => {
     const [sv] = await tx<SaveRow[]>`select data, rev::int as rev, updated_at from app.saves where member_id = ${member} for update`;
     if (!sv) throw new HttpError(409, 'nosave');
     const st = sv.data as Record<string, unknown>;
     ensureState(st);
+    const kid = who > 1 ? (Array.isArray(st.kids) ? st.kids : []).find(k => k && (k as Record<string, unknown>).no === who) as Record<string, unknown> | undefined : null;
+    if (who > 1 && !kid) throw new HttpError(400, 'who');
     if (overRate(srvOf(st, Date.now()), Date.now())) throw new HttpError(429, 'slow');
-    Object.assign(st.pet as Record<string, unknown>, pet);
+    Object.assign((kid ? kid.pet : st.pet) as Record<string, unknown>, pet);
     return { save:await writeSave(tx, member, st), now:Date.now() };
   });
 }
@@ -615,6 +644,7 @@ async function importCode(req: Request, member: string) {
   if (!r.st) throw new HttpError(400, 'badcode', { reason:r.reason });
   const data = cleanSave(r.st) as Record<string, unknown>;
   capKeys(data.milestones, MILESTONES_MAX);
+  if (Array.isArray(data.kids)) for (const k of data.kids) if (k && typeof k === 'object') capKeys((k as Record<string, unknown>).milestones, MILESTONES_MAX);
   capKeys(data.events && typeof data.events === 'object' ? (data.events as Record<string, unknown>).seen : null, SEEN_MAX, true);
   delete data.srv;
   if (rid) data.srv = { rq:{ id:rid, r:{ ok:true } } };
@@ -1032,7 +1062,10 @@ function notifyText(raw: unknown): NotifyText | null {
   if (!(left > 0)) return null;
   const si = Rules.streakInfo(st) as { n: number; pinch: boolean };
   const pet = st.pet as Record<string, unknown>;
-  const name = cleanText(String(pet.name || ''), 10).trim() || 'うちのこ';
+  const name1 = (p: unknown) => cleanText(String((p as Record<string, unknown>)?.name || ''), 10).trim() || 'うちのこ';
+  /* 2ひき いじょう いる ときは「だいずときなこ」「だいずたち」（多頭飼い 2026-12-14。いちばん上の 子が さき） */
+  const kids = Array.isArray(st.kids) ? st.kids as Record<string, unknown>[] : [];
+  const name = !kids.length ? name1(pet) : kids.length === 1 ? name1(pet) + 'と' + name1(kids[0].pet) : name1(pet) + 'たち';
   const daily = st.daily as { list?: { done?: boolean }[] } | undefined;
   const threeDone = !!(daily && Array.isArray(daily.list) && daily.list.length && daily.list.every(r => r && r.done));
   if (si.pinch){

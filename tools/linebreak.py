@@ -235,6 +235,27 @@ def scenes(line, run=False, home=False, claude=False, room3d=False):
                      ('profile', 'openMenu()'), ('profile_new', "openMenu(); await new Promise(r => setTimeout(r, 300)); document.querySelector('#mNew').click()"),
                      ('move', 'openMove()')]:
         add(name, js, '#sheet')
+    # 多頭飼い（2026-12-14）：むかえられる おしらせ（2ひきめ・3びきめ）・むかえる 画面・2ひき いる ときの プロフィール（1ぴきめ・2ひきめ）・タイトルの ひとこと。
+    # 名前が 長い 子も（homeName の「AとB」「Aたち」）。kid_ の 場面は S を かえるので 毎回 ひらきなおす
+    kid = ("const kid = (no, name, sp, breed, love) => ({no, pet:{name, species:sp, breedId:breed, colorName:'', look:{species:sp, breedId:breed}, photo:null, wear:{head:null, face:null, neck:null}},"
+           " stats:{full:50, mood:50, love}, counts:{meals:1, treats:0, pets:0, plays:0}, recentTreats:[], tricks:{}, trickDay:{day:null, love:0}, last:Date.now(), since:Date.now() - 3 * 864e5, milestones:{}}); ")
+    two = kid + "S.kids = [kid(2, 'こむぎ', 'dog', 'shiba', 40)]; ensureState(S); Game.start(); await new Promise(r => setTimeout(r, 300)); "
+    three = kid + "S.stats.love = 9000; S.kids = [kid(2, 'こむぎ', 'dog', 'shiba', 40), kid(3, 'みけ', 'cat', 'mike', 5)]; ensureState(S); Game.start(); await new Promise(r => setTimeout(r, 300)); "
+    longn = kid + "S.pet.name = 'ながいなまえの こ'; S.kids = [kid(2, 'ポテトチップス', 'dog', 'corgi', 40)]; ensureState(S); Game.start(); await new Promise(r => setTimeout(r, 300)); "
+    add('kid_open2', 'kidOpenModal([2])', '.levelup')
+    add('kid_open3', kid + "S.stats.love = 9000; S.kids = [kid(2, 'こむぎ', 'dog', 'shiba', 40)]; ensureState(S); kidOpenModal([3])", '.levelup')
+    add('kid_open23', "S.stats.love = 9000; kidOpenModal([2, 3])", '.levelup')
+    add('kid_welcome', 'Onboard.openKid()', '#ob', 400)
+    add('kid_welcome3', two + "S.stats.love = 9000; Onboard.openKid()", '#ob', 400)
+    add('kid_profile', 'openMenu()', '#sheet')   # 1ぴき（Lv20 を こえて いる）：「いっしょに くらす 子を むかえる」の ボタン
+    add('kid_profile1', two + 'openMenu()', '#sheet')
+    add('kid_profile2', two + "Kids.pick(2); await new Promise(r => setTimeout(r, 300)); openMenu()", '#sheet')
+    add('kid_profile_new', two + "openMenu(); await new Promise(r => setTimeout(r, 300)); document.querySelector('#mNew').click()", '#sheet')
+    add('kid_move', three + 'openMove()', '#sheet')
+    add('kid_requests', three + 'openRequests()', '#sheet')
+    add('kid_long_move', longn + 'openMove()', '#sheet')
+    add('kid_long_title', longn + "sessionStorage.removeItem(TITLE_KEY); Title.arm(); Title.open(); await new Promise(r => setTimeout(r, 900))", '#title', 0)
+    add('kid_three_title', three + "sessionStorage.removeItem(TITLE_KEY); Title.arm(); Title.open(); await new Promise(r => setTimeout(r, 900))", '#title', 0)
     # 引っこし・バックアップ（2026-12-03 から ファイルだけ）：ファイルを えらぶ（ちがう・空・大きすぎる・読みこめない・切れた・こわれた・べつの 子の たしかめ）、
     # 「ファイルで保存」の あとの ひとこと、LINEの 中で 保存できない とき
     pick = ("openMove(); await new Promise(r => setTimeout(r, 300)); const pick = async t => { const inp = document.querySelector('#mvFile'), dt = new DataTransfer();"
@@ -597,7 +618,7 @@ async def run(args, width):
                 cur['pet'] = None   # LINE に つながった ふり などを のこさない（つぎの 場面は ひらきなおす）
                 continue
             # 子がいない画面と いる画面で ページを ひらきなおす。LINE版の「つれてくる？」なども 状態を変えるので 毎回
-            fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep')
+            fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep') or name.startswith('kid_')
             if fresh:
                 cur['pet'] = None
             await load(pet)

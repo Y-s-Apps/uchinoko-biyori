@@ -230,6 +230,10 @@ button{font:inherit;color:inherit}
 .pose-sleep .pv-all{animation-duration:4.6s}
 #petArt{transform-origin:50% 93.3%;will-change:transform;transform:translateZ(0)}
 .pet.jump #petArt{animation:jump .5s ease-out}
+/* 多頭飼い（2026-12-14）：おへやの なかま（.pet.mate。絵の 入れもの .mate-art は #petArt と 同じ 置き方。タップで その子を えらぶ） */
+.mate-art{transform-origin:50% 93.3%;will-change:transform;transform:translateZ(0)}
+.pet.mate{cursor:pointer}
+.pet.mate.jump .mate-art{animation:jump .5s ease-out}
 @keyframes breathe{50%{transform:scaleY(1.018)}}
 @keyframes wag{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
 @keyframes blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.08)}}
@@ -655,6 +659,12 @@ button{font:inherit;color:inherit}
 .toast.show{transform:translate(-50%,0);opacity:1}
 .hint{position:absolute;left:50%;bottom:62px;z-index:450;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#3A3147;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
 /* おへやを まわす ボタン（左下に 2つ。2026-12-03） */
+/* えらぶ 子の 丸（2ひき いじょう いる ときだけ。Kids.paint）：おへやの 左上。顔は 正面の 絵を 大きく して 頭だけ。えらんで いる 子は ピンクの わ */
+.kidpick{position:absolute;left:10px;top:10px;z-index:460;display:flex;gap:6px}
+.kidpick[hidden]{display:none}
+.kp{position:relative;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 3px 0 rgba(58,49,71,.14);overflow:hidden;cursor:pointer}
+.kp .pet-svg{position:absolute;width:170%;height:170%;left:-35%;top:-10%}
+.kp[aria-pressed="true"]{box-shadow:0 0 0 3px var(--berry),0 3px 0 rgba(58,49,71,.14)}
 .rotbtn{position:absolute;left:10px;bottom:10px;z-index:460;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer}
 .rotbtn[hidden]{display:none}
 .rotbtn svg{width:22px;height:22px}
@@ -984,6 +994,11 @@ button{font:inherit;color:inherit}
   background:linear-gradient(color-mix(in srgb,var(--honey) 22%,var(--surface)),color-mix(in srgb,var(--honey) 40%,var(--surface)));box-shadow:0 8px 0 rgba(58,49,71,.08)}
 .title-pet{position:relative}
 .title-pet .pet-svg{display:block;width:100%;height:auto;overflow:visible}
+/* 多頭飼い（2026-12-14）：2ひき・3びきを ならべる（まんなかの 子が 前） */
+.title-pet.n2,.title-pet.n3{display:flex;justify-content:center;align-items:flex-end}
+.title-pet.n2 .pet-svg{width:62%;margin:0 -6%}
+.title-pet.n3 .pet-svg{width:48%;margin:0 -6%}
+.title-pet.n3 .pet-svg:nth-child(2){width:56%;position:relative;z-index:1}
 .title-star{position:absolute;z-index:1;width:9%}
 .title-star.s1{left:-3%;top:16%;width:11%;fill:var(--honey)}
 .title-star.s2{right:-5%;top:44%;width:8%;fill:var(--mint)}

@@ -8,6 +8,8 @@
 .stage.r3d .world > .gshadow,.stage.r3d .world > .slab,.stage.r3d .world > .wall,.stage.r3d .world > .floor,.stage.r3d .world > .rug,.stage.r3d .world > .evdeco,
 .stage.r3d .world > .cushion,.stage.r3d .world > .plant,.stage.r3d .world > .lamp,.stage.r3d .world > .bowl,.stage.r3d .world > .lampglow,.stage.r3d .world > .toy,
 .stage.r3d #petArt,.stage.r3d .pet-floor,.stage.r3d > .shade{display:none !important}
+/* 多頭飼い（2026-12-14）：おへやの なかま（2ひきめ・3びきめ）は 3D の あいだ 3D の うちのこで 出す（js_room3d.js の setMates）＝2D の なかまは かくす。タップで えらぶのは 3D の 絵の 上（api.mateAt） */
+.stage.r3d .pet.mate{display:none !important}
 /* 切りかえは 右上の メニュー（プロフィールの シート）の スイッチ #m3d（2026-12-04。見た目は「よるの おしらせ」と 同じ クラス .nrow・.nsw＝line_head.html）。
    その ひとこと（虫めがねの ひとこと .zoomhint と 同じ 形）：おへやの 右上。しっぽは 上むき＝すぐ 上の メニューの ボタンを さす（よこの 場所は js_room3d.js が --r3d-tail に）。
    家具を うごかす あいだ（ななめの おへや だんかい 2）は 虫めがね・回転ボタンと いっしょに かくす */

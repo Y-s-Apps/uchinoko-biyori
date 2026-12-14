@@ -50,6 +50,10 @@ def save():
         'streak': {'last': day_key(T0 - 2 * DAY), 'n': 5, 'best': 5}, 'rescued': [],
         'souv': {'have': {'stone': 2}, 'day': day_key(T0), 'n': 3},
         'events': {'got': [], 'seen': {}}, 'album': [], 'milestones': {}, 'trickDay': {'day': None, 'love': 0},
+        # 多頭飼い（2026-12-14）：Lv20 を こえて いる 子は、あたらしい 版で はじめて ひらくと「いっしょに くらす 子を むかえられるよ」が 1回 出る
+        # （紙ふぶきで Math.random を つかう＝ルールの 偶然の 列が ずれる）。ここで くらべるのは 1ぴきの おせわ＝もう 見た ことに する。
+        # ほかは ensureState が はじめに 作る 形と 同じ（_init が ないと 作りなおして k2・k3 が きえる）
+        'firsts': {'_init': True, 'meal': True, 'treat': True, 'play': True, 'pet': True, 'room': False, 'wear': {'scarf_tri': True}, 'k2': True, 'k3': True},
     }
 
 
@@ -88,7 +92,9 @@ async def run(browser, root, label):
             if not card:
                 return
             log.append(await card.get_attribute('aria-label'))
-            btn = await page.query_selector('.levelup .btn.primary')
+            # 多頭飼いの おしらせ（あたらしい 版だけ）は「いまは いい」（「むかえる」は むかえる 画面へ すすむ）
+            kid = await page.query_selector('.levelup [data-close="kid"]')
+            btn = await page.query_selector('.levelup [data-close]:not([data-close="kid"])' if kid else '.levelup .btn.primary')
             await btn.click()
             await tick(400)
             if await page.query_selector('#sheetWrap.open'):

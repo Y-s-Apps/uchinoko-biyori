@@ -54,7 +54,7 @@ const RunUI = {
   /* おともだち 4ひき：うちのこと 同じ 種類の、ちがう 品種（毎回 ランダム。見た目だけ） */
   rivals(){
     const sp = isCat() ? 'cat' : 'dog';
-    const pool = BREEDS.filter(b => b.sp === sp && b.id !== S.pet.breedId).map(b => [Math.random(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const pool = BREEDS.filter(b => b.sp === sp && b.id !== me().pet.breedId).map(b => [Math.random(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     return pool.slice(0, 4).map(b => ({ look:normalizeLook(Object.assign({ species:b.sp, breedId:b.id }, b.look)), label:`おともだち<small>（${softName(b.ja)}）</small>` }));
   },
   open(){
@@ -141,7 +141,7 @@ const RunUI = {
         <h2 class="run-title">うちのこラン</h2>
         <button class="closebtn run-btn" type="button" data-s="help" aria-label="あそびかた">？</button></div></div>
       <div class="run-sel-body">
-        <div class="run-sel-head"><div class="run-sel-pet" aria-hidden="true">${renderPet(S.pet.look, { wear:petWear() })}</div>
+        <div class="run-sel-head"><div class="run-sel-pet" aria-hidden="true">${renderPet(me().pet.look, { wear:petWear() })}</div>
           <p class="run-sel-say">どこを はしる？<small>${agi ? '6つの しょうがいぶつに ちょうせん！' : 'おともだち 4ひきと きょうそう！'}</small></p></div>
         ${R.AGILITY_COURSES ? `<div class="run-modes" role="group" aria-label="ランの しゅるい">${tab('race', 'レース')}${tab('agility', 'アジリティ')}</div>` : ''}
         <ol class="run-courses">${cards}</ol>
@@ -179,8 +179,8 @@ const RunUI = {
     root.innerHTML = '';
     const n = petWear().neck, b = S.run && hasId(S.run.best, id) ? S.run.best[id] : null;
     const o = {
-      container:root, course:id, look:normalizeLook(S.pet.look), neckWear:n && hasId(WEAR_BY_ID, n) ? WEAR_BY_ID[n] : null,
-      name:esc(S.pet.name), art:renderPet(S.pet.look, { wear:petWear() }),
+      container:root, course:id, look:normalizeLook(me().pet.look), neckWear:n && hasId(WEAR_BY_ID, n) ? WEAR_BY_ID[n] : null,
+      name:esc(me().pet.name), art:renderPet(me().pet.look, { wear:petWear() }),
       best:b ? b / 1000 : null, next:list[i + 1] || null,
       onExit:() => this.close(), onSelect:() => this.select(), onNext:next => this.start(next),
       onFinish:info => this.finish(info),

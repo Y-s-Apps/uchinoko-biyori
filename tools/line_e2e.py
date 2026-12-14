@@ -235,6 +235,9 @@ async def browser_tests(srv_port):
                 btn = await page.query_selector('.levelup .btn.primary')
                 if not btn:
                     return
+                # 2ひきめを むかえられる ポップアップは「いまは いい」（多頭飼い。むかえる ほうは 25）
+                if await page.query_selector('.levelup [data-close="kid"]'):
+                    btn = await page.query_selector('.levelup [data-close]:not([data-close="kid"])')
                 await btn.click()
 
         async def find_modal(page, sel):
@@ -244,6 +247,8 @@ async def browser_tests(srv_port):
                 if m:
                     return m
                 btn = await page.query_selector('.levelup .btn.primary')
+                if btn and await page.query_selector('.levelup [data-close="kid"]'):
+                    btn = await page.query_selector('.levelup [data-close]:not([data-close="kid"])')
                 if btn:
                     await btn.click()
                 await page.wait_for_timeout(500)
@@ -1436,6 +1441,73 @@ async def browser_tests(srv_port):
         v = await page.evaluate(look_js)
         ok(v == ['よっつめ', 'shiba', 'よっつめ'] and not await page.evaluate("() => localStorage.getItem('uchinoko-biyori:line-edit')"),
            'しるしが いまの 子と あわない ときは サーバーの まま（しるしは 空に）', v)
+        all_errs += errs; await ctx.close()
+
+        print('25. 多頭飼い（2026-12-14）：2ひきめを むかえる（/act kid は 名前・みためだけ）・えらんだ 子の おせわ（who）・名前を かえる（/save who）・写真の 控えは 端末だけ')
+        PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+        big = sample('おおきい'); big['stats']['love'] = 1500
+        bodies = []
+        ctx, page, errs, calls = await open_page('Ukids', local=big)
+        page.on('request', lambda r: bodies.append((r.url.replace(API, ''), r.post_data)) if r.url.startswith(API) and r.method == 'POST' else None)
+        m = await find_modal(page, '.levelup [data-close="take"]')
+        if m:
+            await m.click(); await page.wait_for_timeout(2000)
+        k = None
+        for _ in range(10):
+            k = await page.query_selector('.levelup [data-close="kid"]')
+            if k: break
+            btn = await page.query_selector('.levelup .btn.primary')
+            if btn: await btn.click()
+            await page.wait_for_timeout(500)
+        ok(k is not None and (state('Ukids') or {}).get('name') == 'おおきい', 'Lv20 の 子が いると「いっしょに くらす 子を むかえられるよ」', state('Ukids'))
+        if k:
+            await snap(page, 'kid_open')
+            await k.click(); await page.wait_for_timeout(600)
+        await page.click('#obManual'); await page.wait_for_timeout(300)
+        await page.click('[data-g="shiba"]'); await page.fill('#edName', 'にばん')
+        await page.click('#edGo'); await page.wait_for_timeout(2600)
+        await close_popups(page)
+        s = state('Ukids')
+        kids = s and s['kids'] or []
+        sent = [json.loads(b) for (u, b) in bodies if u == '/act' and b and json.loads(b).get('type') == 'kid']
+        ok(len(kids) == 1 and kids[0]['no'] == 2 and kids[0]['pet']['name'] == 'にばん' and kids[0]['pet']['photo'] is None and kids[0]['stats']['love'] == 0 and s['name'] == 'おおきい',
+           'サーバーが 2ひきめを 作る（なかよし 0・写真なし・1ぴきめは そのまま）', kids)
+        ok(len(sent) == 1 and set(sent[0]['pet'].keys()) <= {'name', 'species', 'breedId', 'look', 'colorName'}, 'むかえる ときに おくるのは 名前・みためだけ', sent)
+        v = await page.evaluate("() => ({ sel: Kids.sel, name: document.getElementById('petName').textContent, mates: Mates.list.map(m => m.no), pick: document.querySelectorAll('#kidPick .kp').length })")
+        ok(v == {'sel': 2, 'name': 'にばん', 'mates': [1], 'pick': 2}, 'むかえた 子を えらんで、1ぴきめは なかまに', v)
+        await snap(page, 'kid_room')
+        # えらんだ 子の ごはん（who）＝サーバーは その子に 数える
+        m0 = s['meals']
+        await page.click('#actFeed'); await page.wait_for_timeout(7600)
+        await close_popups(page)
+        s = state('Ukids'); kids = s['kids']
+        feeds = [json.loads(b) for (u, b) in bodies if u == '/act' and b and json.loads(b).get('type') == 'feed']
+        ok(kids[0]['counts']['meals'] == 1 and s['meals'] == m0 and feeds and feeds[-1].get('who') == 2, 'えらんだ 子の ごはんは その子に 数える（who 2）', {'kid': kids[0]['counts'], 'root': s['meals'], 'body': feeds[-1:] })
+        # 写真の 控え（この 端末だけ）：サーバーの 返事で 入れかえても のこる・サーバーには おくらない
+        await page.evaluate("p => { S.kids[0].pet.photo = p; Persist.saveLocal(); }", PNG)
+        await page.click('#kidPick [data-no="1"]'); await page.wait_for_timeout(900)
+        await page.click('#actFeed'); await page.wait_for_timeout(7600)
+        await close_popups(page)
+        v = await page.evaluate("() => ({ sel: Kids.sel, kidPhoto: !!S.kids[0].pet.photo, code: (() => { const c = lineEncodeCode(S); const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.split(':')[2]), ch => ch.charCodeAt(0)))); return [o.pet.photo, o.kids[0].pet.photo]; })() })")
+        s = state('Ukids')
+        ok(v['sel'] == 1 and v['kidPhoto'] and v['code'] == [None, None] and s['kids'][0]['pet']['photo'] is None and s['meals'] == m0 + 1,
+           '1ぴきめの ごはん・2ひきめの 写真の 控えは 端末に のこり サーバーには おくらない', {'page': v, 'server': s['kids'][0]['pet']['photo'], 'meals': s['meals']})
+        # 2ひきめの 名前・みためを かえる（/save who）
+        await page.click('#kidPick [data-no="2"]'); await page.wait_for_timeout(900)
+        await edit_pet(page, 'にばんめ', 'pomeranian'); await page.wait_for_timeout(2600)
+        await close_popups(page)
+        s = state('Ukids')
+        saves = [json.loads(b) for (u, b) in bodies if u == '/save' and b]
+        v = await page.evaluate("() => [S.pet.name, S.kids[0].pet.name, S.kids[0].pet.breedId, !!S.kids[0].pet.photo, document.getElementById('petName').textContent]")
+        ok(s['kids'][0]['pet']['name'] == 'にばんめ' and s['kids'][0]['pet']['breedId'] == 'pomeranian' and s['name'] == 'おおきい' and saves and saves[-1].get('who') == 2 and 'photo' not in saves[-1]['pet'],
+           '2ひきめの 名前・みためは /save who 2（1ぴきめは そのまま・写真は おくらない）', {'server': [s['name'], s['kids'][0]['pet']['name']], 'body': saves[-1:]})
+        ok(v == ['おおきい', 'にばんめ', 'pomeranian', True, 'にばんめ'], '画面も かえた まま（写真の 控えも のこる）', v)
+        all_errs += errs; await ctx.close()
+        # ひらきなおす：サーバーの 2ひき（えらぶのは 1ぴきめから）
+        ctx, page, errs, calls = await open_page('Ukids', owner=state('Ukids')['id'])
+        await close_popups(page)
+        v = await page.evaluate("() => ({ sel: Kids.sel, kids: (S.kids || []).map(k => k.pet.name), mates: Mates.list.map(m => m.no), pick: document.querySelectorAll('#kidPick .kp').length })")
+        ok(v == {'sel': 1, 'kids': ['にばんめ'], 'mates': [2], 'pick': 2}, 'ひらきなおしても 2ひき（1ぴきめを えらんだ ところから）', v)
         all_errs += errs; await ctx.close()
 
         await browser.close()

@@ -158,38 +158,49 @@ const Onboard = {
   show(){ this.el.hidden = false; this.el.scrollTop = 0; },
   close(){ this.el.hidden = true; this.busy = false; clearInterval(this.msgT); if (this.ctl) this.ctl.abort(); this.ctl = null; },
   openNew(canCancel){ this.mode = 'new'; this.canCancel = !!canCancel; this.welcome(); },
+  /* 多頭飼い（2026-12-14）：いっしょに くらす 子（2ひきめ・3びきめ）を むかえる。はじめての 子と 同じ 流れ（写真から・種類から）で、
+     さいごに Act.run('kid')。引っこしファイルの 受け取りは 出さない（おうちが ぜんぶ 置きかわる＝プロフィールの「引っこし・バックアップ」から） */
+  openKid(){
+    if (!S || 1 + kidsOf(S).length >= kidSlots(homeLv(S))) return;
+    this.mode = 'kid'; this.canCancel = true; this.welcome();
+  },
   /* Claude版：クラウドの セーブを たしかめている あいだだけ、はじめての画面に 1行（Persist.connect） */
   checkLine(){ const el = $('#obCheck'); if (el) el.hidden = !Persist.checking; },
   /* クラウドを たしかめている あいだに おされたら まつ。クラウドの子で はじめたら false */
   async waitCloud(btn){
-    if (this.mode === 'edit' || !Persist.checking) return true;
+    if (this.mode !== 'new' || !Persist.checking) return true;
     if (btn){ btn.disabled = true; btn.textContent = 'たしかめています…'; }
     await Persist.settle();
     return this.busy;
   },
+  editNo:1,   /* 名前・みためを かえる 子の 番号（えらんで いる 子。多頭飼い） */
   openEdit(){
     if (!S) return;
     this.mode = 'edit'; this.canCancel = true;
-    const look = normalizeLook(S.pet.look);
-    this.draft = { look, name:S.pet.name, photo:S.pet.photo || null, colorName:S.pet.colorName || '', cands:null, comment:'', note:'', keepColors:true, photoMain:null,
+    const P = me().pet;
+    this.editNo = Kids.sel;
+    const look = normalizeLook(P.look);
+    this.draft = { look, name:P.name, photo:P.photo || null, colorName:P.colorName || '', cands:null, comment:'', note:'', keepColors:true, photoMain:null,
       shape0:{ species:look.species, ear:look.ear, tail:look.tail } };
     this.edit();
   },
   welcome(err){
     this.busy = false; clearInterval(this.msgT);
     this.show();
+    const kid = this.mode === 'kid';
     this.box.innerHTML = `<div class="ob-step">
-      <h1 class="brand">うちのこ<span>日和</span></h1>
+      ${kid ? `<h2 class="brand" style="font-size:24px">いっしょに くらす 子を むかえる</h2>
+      <p class="lead">${esc(homeName())}と いっしょに くらす ${1 + kidsOf(S).length + 1}ひきめの 子を むかえます。犬か猫の 写真を 1枚 えらぶか、写真なしで 種類から えらんでね。なかよし度は その子ごとに ふえます。</p>` : `<h1 class="brand">うちのこ<span>日和</span></h1>
       <p class="lead">${HOME
         ? '犬か猫の 写真を 1枚 えらぶと、その子の 毛の色で ペットが お部屋に やってきます。種類と 色を 近づけたら、ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'
-        : '犬か猫の 写真を 1枚 えらぶと、その子 そっくりの ペットが お部屋に やってきます。ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'}</p>
+        : '犬か猫の 写真を 1枚 えらぶと、その子 そっくりの ペットが お部屋に やってきます。ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'}</p>`}
       <div class="miniroom" aria-hidden="true"><div class="a" style="position:absolute;left:4%;bottom:4%;width:46%">${renderPet(SAMPLE_A, { acc:'ribbon' })}</div><div class="b" style="position:absolute;right:4%;bottom:4%;width:46%">${renderPet(SAMPLE_B, { acc:'bell' })}</div></div>
       ${err ? `<div class="oberr" role="alert">${esc(err)}</div>` : ''}
       <label class="upload">${CAMERA}写真からむかえる<input type="file" accept="image/*" id="obFile" aria-label="犬か猫の写真をえらぶ"></label>
       <button class="linkbtn" type="button" id="obManual">写真なしで、種類からえらぶ</button>
-      <button class="linkbtn" type="button" id="obImport">引っこしファイルで受け取る</button>
+      ${kid ? '' : '<button class="linkbtn" type="button" id="obImport">引っこしファイルで受け取る</button>'}
       ${this.canCancel ? '<button class="linkbtn" type="button" id="obBack">もどる</button>' : ''}
-      ${HOME ? '' : `<p class="note obcheck" id="obCheck" aria-live="polite"${Persist.checking ? '' : ' hidden'}>クラウドの セーブを たしかめています…</p>`}
+      ${HOME || kid ? '' : `<p class="note obcheck" id="obCheck" aria-live="polite"${Persist.checking ? '' : ' hidden'}>クラウドの セーブを たしかめています…</p>`}
       <p class="note">${HOME
         ? '写真は 毛の色を ひろうためだけに、この端末の中で 使います。どこにも 送られません。お部屋には 小さな サムネイルを 飾ります。'
         : '写真は 種類と 毛の色を 読みとるために Claudeへ 送られます。読みとりには あなたの Claudeの 利用枠を 少し 使います。お部屋には 小さな サムネイルだけを 飾ります。'}</p>
@@ -197,7 +208,7 @@ const Onboard = {
     this.box.querySelectorAll('.miniroom .pet-svg').forEach(s => { s.style.width = '100%'; s.style.height = 'auto'; });
     $('#obFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) this.analyze(f); });
     $('#obManual').addEventListener('click', () => this.manual());
-    $('#obImport').addEventListener('click', () => this.importView());
+    const imp = $('#obImport'); if (imp) imp.addEventListener('click', () => this.importView());
     const back = $('#obBack'); if (back) back.addEventListener('click', () => this.close());
   },
   /* 引っこしファイルで 受け取る（2026-12-03：引っこしは ファイルだけ。貼りつけは なくした＝オーナー決定） */
@@ -217,7 +228,7 @@ const Onboard = {
       if (!r.st) return this.importView(moveErrorText(r));
       inp.disabled = true;
       if (!await this.waitCloud($('#imPick span'))) return;
-      S = r.st; this.busy = false;
+      S = r.st; Kids.sel = 1; this.busy = false;
       Persist.schedule();
       Game.start('ただいま！');
     };
@@ -416,7 +427,7 @@ const Onboard = {
     const d = this.draft, L = d.look = normalizeLook(d.look);
     const prev = $('#edPrev');
     if (prev){
-      prev.innerHTML = `<div class="single" style="position:absolute;left:50%;bottom:2%;width:58%;transform:translateX(-50%)">${renderPet(L, { wear:this.mode === 'edit' && S ? wearFrom(S.pet) : null })}</div>`;
+      prev.innerHTML = `<div class="single" style="position:absolute;left:50%;bottom:2%;width:58%;transform:translateX(-50%)">${renderPet(L, { wear:this.mode === 'edit' && S ? wearFrom(petOf(this.editNo).pet) : null })}</div>`;
       const s = prev.querySelector('.pet-svg'); s.style.width = '100%'; s.style.height = 'auto';
     }
     this.box.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.b === L.breedId)));
@@ -470,17 +481,44 @@ const Onboard = {
     const name = cleanText(typed || $('#edName').placeholder || 'うちのこ', 10).trim() || 'うちのこ';
     const pet = { name, species:look.species, breedId:look.breedId, look, photo:d.photo || null, colorName:d.colorName || '', wear:{ head:null, face:null, neck:null } };
     let greet;
+    if (this.mode === 'kid' && S) return this.adoptKid(pet);
     if (this.mode === 'edit' && S){
-      pet.wear = wearFrom(S.pet);
-      S.pet = pet;
+      /* えらんで いる 子（多頭飼い：2ひきめ・3びきめは S.kids の その子） */
+      const v = petOf(this.editNo), k = v && v._kid;
+      pet.wear = wearFrom(v.pet);
+      if (k) k.pet = pet; else S.pet = pet;
       greet = 'どうかな？';
     } else {
       S = newState(pet);
+      Kids.sel = 1;
       greet = 'はじめまして！';
     }
     this.busy = false;
     Persist.schedule();
     Game.start(greet);
+  },
+  /* いっしょに くらす 子を むかえる（ルール Rules.kid。LINE版は サーバーの /act kid＝名前・みためだけ おくる。写真の 控えは この 端末だけ）。
+     むかえたら その子を えらんで、まんなかで「はじめまして！」 */
+  async adoptKid(pet){
+    const go = $('#edGo');
+    if (Act.waiting()) return;
+    if (go) go.disabled = true;
+    const photo = pet.photo;
+    let r;
+    try { r = await Act.run('kid', { pet }); }
+    finally { if (go) go.disabled = false; }
+    if (!r || !r.ok){
+      if (r && r.why === 'locked') toast('まだ むかえられないよ');
+      else careRefused(r);
+      return;
+    }
+    const k = kidsOf(S).find(x => x.no === r.no);
+    if (k && photo && !k.pet.photo) k.pet.photo = safePhoto(photo);   /* LINE版：写真の 控えは サーバーに おくらない＝ここで 足す */
+    this.busy = false;
+    Kids.sel = k ? k.no : Kids.sel;
+    Persist.schedule();
+    Game.start('はじめまして！');
+    playEvents(r.ev);
   },
 };
 

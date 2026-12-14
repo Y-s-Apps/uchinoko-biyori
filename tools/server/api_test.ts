@@ -1379,6 +1379,67 @@ console.log('notify (よるの おしらせ：オン・オフ・21時に のこ�
   ok(!ncols.some((c: string) => /member|sub|user/.test(c)), 'the run rows keep no member or LINE id', ncols);
 }
 
+console.log('多頭飼い（2026-12-14）：kid で 2ひきめ・who で だれの おせわか・/save の who・写真は 置かない・なでなでの 残りは その子ごと');
+{
+  r = await call('POST', '/login', { idToken:mkToken('tara', '2012410263', 'Utara') });
+  const tara = r.data.token, taraId = r.data.member.id;
+  const T = (type: string, p: Record<string, unknown> = {}) => call('POST', '/act', { type, ...p }, tara);
+  r = await T('adopt', { pet });
+  ok(r.status === 200 && r.data.ok, 'tara: 1ぴきめ', r.data);
+  const kidPet = { name:'こむぎ', species:'dog', breedId:'shiba', look:{ species:'dog', breedId:'shiba' }, colorName:'あか', photo:'data:image/jpeg;base64,AAAA', wear:{ head:null, face:null, neck:'scarf_tri' } };
+  r = await T('kid', { pet:kidPet });
+  ok(r.status === 200 && r.data.ok === false && r.data.why === 'locked' && !r.data.save.data.kids, 'Lv1：2ひきめは まだ（ルールが ことわる）', r.data);
+  const loveFor = (lv: number) => { let l = 1, acc = 0; while (l < lv){ acc += 20 + (l - 1) * 5; l++; } return acc; };
+  await patch(taraId, d => { d.stats.love = loveFor(20); });
+  r = await T('open');
+  ok(r.data.ok && r.data.ev.some((e: any) => e.k === 'kidOpen' && e.n === 2) && r.data.save.data.firsts.k2 === true, 'Lv20：ひらくと「2ひきめを むかえられる」', r.data.ev);
+  r = await T('kid', { pet:kidPet, rid:'kidrid0001' });
+  const kd = r.data.save && r.data.save.data;
+  ok(r.status === 200 && r.data.ok && r.data.no === 2 && kd.kids.length === 1 && kd.kids[0].pet.name === 'こむぎ' && kd.kids[0].pet.photo === null
+    && kd.kids[0].pet.wear.neck === null && kd.kids[0].stats.love === 0, 'kid：2ひきめ（名前・みためだけ。写真・きせかえは うけとらない）', kd && kd.kids);
+  r = await T('kid', { pet:kidPet, rid:'kidrid0001' });
+  ok(r.data.dup && (r.data.save.data.kids || []).length === 1, '同じ 番号の おくりなおしは 2回 むかえない', r.data);
+  r = await T('kid', { pet:[1] });
+  ok(r.status === 400 && r.data.error === 'badpet', 'おかしな pet は 400', r);
+  await rest(taraId);
+  await patch(taraId, d => { d.kids[0].stats.full = 30; });
+  const rootLove = (await call('GET', '/save', undefined, tara)).data.save.data.stats.love;
+  r = await T('feed', { who:2 });
+  ok(r.data.ok && r.data.who === 2 && r.data.save.data.kids[0].counts.meals === 1 && r.data.save.data.kids[0].stats.love >= 3 && r.data.save.data.stats.love === rootLove, 'feed { who:2 }：2ひきめに', r.data);
+  await rest(taraId);
+  r = await T('feed', { who:7 });
+  ok(r.data.ok === false && r.data.why === 'who', 'いない 番号は who', r.data);
+  await rest(taraId);
+  r = await T('feed', { who:'2' });
+  ok(r.data.save.data.kids[0].counts.meals === 1, '文字の "2" は いちばん上の 子（2ひきめは かわらない）', r.data.save.data.kids[0].counts);
+  r = await T('feed', { who:{ toString:1 } });
+  ok(r.status === 200, 'オブジェクトの who は すてる（例外に ならない）', r);
+  /* なでなでの なかよしの 残りは その子ごと（srv.pk） */
+  await patch(taraId, d => { d.srv.pb = { left:0, t:Date.now() }; });
+  const k0 = (await call('GET', '/save', undefined, tara)).data.save.data.kids[0].stats.love;
+  r = await T('pet', { n:3, who:2 });
+  const after = r.data.save.data;
+  ok(r.data.ok && Math.abs(after.kids[0].stats.love - (k0 + 1.8)) < .01 && after.srv.pk && after.srv.pk['2'] && after.srv.pk['2'].left < 12 && after.srv.pb.left === 0,
+    'なでなで：1ぴきめの 残りが 0 でも 2ひきめは その子の 残りから', { love:after.kids[0].stats.love, srv:after.srv });
+  /* /save の who */
+  r = await call('POST', '/save', { pet:{ ...kidPet, name:'こむぎちゃん', photo:'data:image/jpeg;base64,BBBB' }, who:2 }, tara);
+  ok(r.status === 200 && r.data.save.data.kids[0].pet.name === 'こむぎちゃん' && r.data.save.data.kids[0].pet.photo === null && r.data.save.data.pet.name === 'ためし', '/save { who:2 }：2ひきめの 名前だけ', r.data.save && r.data.save.data.kids);
+  r = await call('POST', '/save', { pet:{ ...kidPet, name:'だれ' }, who:3 }, tara);
+  ok(r.status === 400 && r.data.error === 'who', '/save：いない 子は 400 who', r);
+  /* 画面が 写真を 入れて おくっても のこらない（import も） */
+  const withKid = (await call('GET', '/save', undefined, tara)).data.save.data;
+  const [{ hasPhoto }] = await db`select (data::text like '%data:image%') as "hasPhoto" from app.saves where member_id = ${taraId}`;
+  ok(!hasPhoto, 'サーバーの セーブに 写真は ない（2ひきめも）');
+  /* 引っこしコードで 2ひきめごと（写真の控えは すてる） */
+  r = await call('POST', '/login', { idToken:mkToken('ugo', '2012410263', 'Uugo') });
+  const ugo = r.data.token, ugoId = r.data.member.id;
+  const src = JSON.parse(JSON.stringify(withKid)); src.kids[0].pet.photo = 'data:image/jpeg;base64,CCCC';
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(src))));
+  r = await call('POST', '/import', { code:'UCHINOKO2:' + b.length + ':' + b }, ugo);
+  ok(r.status === 200 && r.data.save.data.kids && r.data.save.data.kids[0].pet.name === 'こむぎちゃん' && r.data.save.data.kids[0].pet.photo === null, '取りこみ：2ひきめも（写真は すてる）', r.data.save && r.data.save.data.kids);
+  void ugoId;
+}
+
 console.log('role (1-10：app の表だけ さわれる役 uchinoko_api)');
 await db`create table if not exists public.not_app (x int)`;
 const can: Record<string, boolean> = {};

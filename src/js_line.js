@@ -175,7 +175,7 @@ const LineApp = {
         if (LineSync.state === 'left') return 'LINEの データを けしました。この端末で ゲストとして あそべます';
         if (LineSync.state === 'connecting') return 'LINEと つながっています（サーバーに つないでいます…）';
         if (LineSync.state === 'failed'){
-          if (LineSync.error === 'later') return `LINEと つながっています。${S ? S.pet.name : 'この子'}は まだ この端末だけに います。つぎに ひらいたとき、LINEに つれてくるか また ききます`;
+          if (LineSync.error === 'later') return `LINEと つながっています。${S ? homeName() : 'この子'}は まだ この端末だけに います。つぎに ひらいたとき、LINEに つれてくるか また ききます`;
           const k = lineWhyKind(LineSync.error);
           if (k === 'expired' || k === 'token') return (k === 'expired' ? 'LINEの ログインの じかんが きれました。' : 'LINEの ログインを たしかめられませんでした。')
             + 'ミニアプリを とじて、ひらきなおしてね' + (own ? '（それまで おせわは おやすみ）' : '（それまで この端末に ほぞんします）');
@@ -362,6 +362,8 @@ function lineServerClock(serverNow){
 function lineEncodeCode(st, photo = false){
   const o = JSON.parse(JSON.stringify(st));
   if (o.pet && !photo) o.pet.photo = null;
+  /* 2ひきめ・3びきめの 写真の 控えも（多頭飼い。2026-12-14） */
+  if (Array.isArray(o.kids) && !photo) o.kids.forEach(k => { if (k && k.pet && typeof k.pet === 'object') k.pet.photo = null; });
   delete o.srv;
   const bytes = new TextEncoder().encode(JSON.stringify(o));
   let bin = '';
@@ -371,7 +373,31 @@ function lineEncodeCode(st, photo = false){
 }
 /* この端末から送ってよいのは、名前とみためだけ */
 const linePet = st => ({ name:st.pet.name, species:st.pet.species, breedId:st.pet.breedId, look:st.pet.look, colorName:st.pet.colorName || '' });
-const lineIdKey = st => JSON.stringify(linePet(st));
+/* 名前・みための しるし：1ぴきだけなら 前と 同じ 形。2ひきめ・3びきめが いれば [1ぴきめ, [番号, その子]…]（多頭飼い。2026-12-14） */
+const lineIdKey = st => { const ks = Array.isArray(st.kids) ? st.kids : [];
+  return JSON.stringify(ks.length ? [linePet(st)].concat(ks.map(k => [k.no, linePet(k)])) : linePet(st)); };
+/* しるしを 番号ごとの 名前・みための 文字に（{ 1:'…', 2:'…' }） */
+function lineIdMap(key){
+  const out = {};
+  try {
+    const v = JSON.parse(key);
+    if (Array.isArray(v)){ out[1] = JSON.stringify(v[0]); v.slice(1).forEach(x => { if (Array.isArray(x)) out[x[0]] = JSON.stringify(x[1]); }); }
+    else if (v) out[1] = JSON.stringify(v);
+  } catch(e){}
+  return out;
+}
+/* その 番号の 子の pet（いなければ null） */
+const linePetOf = (st, no) => no > 1 ? ((Array.isArray(st.kids) ? st.kids : []).find(k => k.no === no) || {}).pet || null : st.pet;
+
+/* 2ひきめ・3びきめの 写真の 控え（{ 番号:写真 }）。サーバーの 返事で セーブを 入れかえる ときに この 端末の ものを のこす（多頭飼い。2026-12-14） */
+function linePhotos(st){
+  const out = {};
+  if (st && Array.isArray(st.kids)) st.kids.forEach(k => { const ph = k && k.pet && safePhoto(k.pet.photo); if (ph) out[k.no] = ph; });
+  return out;
+}
+function linePhotosPut(st, ph){
+  if (st && Array.isArray(st.kids)) st.kids.forEach(k => { if (k && k.pet && typeof k.pet === 'object') k.pet.photo = ph[k.no] || null; });
+}
 
 /* Persist.ref の代わり：Persist.flush() がここに書く。送るのは、取りこみ・新しい子・名前とみための変更だけ
    （おせわの数字は /act でサーバーが決めるので、ここでは送らない） */
@@ -423,7 +449,7 @@ const LineSync = {
       const r = await this.send('POST', '/import', { code:p.code, rid:p.rid });
       this.pendingCode = null;
       LineServer.importable = false;
-      this.apply(r.save, { photo:S.pet.photo });
+      this.apply(r.save, { photo:S.pet.photo, kids:linePhotos(S) });
       this.markUnsent(null);
       return 'import';
     }
@@ -448,16 +474,22 @@ const LineSync = {
   async pushEdit(){
     if (this.state !== 'on' || !this.editPending()) return false;
     this.markEdit(S);
+    /* かわった 子だけ おくる（2ひきめ・3びきめは who つき。多頭飼い）。さいごの 返事で そろえる＝とちゅうの 返事で まだ おくっていない 子の へんこうを けさない */
+    const want = lineIdMap(lineIdKey(S)), sent = lineIdMap(this.idSent);
     try {
-      const r = await this.send('POST', '/save', { pet:linePet(S) });
+      let r = null;
+      for (const no of Object.keys(want).map(Number).sort((a, b) => a - b)){
+        if (want[no] === sent[no]) continue;
+        r = await this.send('POST', '/save', Object.assign({ pet:JSON.parse(want[no]) }, no > 1 ? { who:no } : {}));
+      }
       this.markEdit(null);
-      this.apply(r.save, { edit:false });   /* サーバーが うけとった 形（名前の ながさ など）に そろえる */
+      if (r) this.apply(r.save, { edit:false });   /* サーバーが うけとった 形（名前の ながさ など）に そろえる */
       return true;
     } catch(e){
       if (!this.refusal(e) || e.code === 'nosave') throw e;
       /* サーバーが ことわった：だまって のこさず、LINEの子の 名前・みために もどして 知らせる（つぎの おせわで また おくらない） */
       this.markEdit(null);
-      try { Object.assign(S.pet, JSON.parse(this.idSent)); } catch(er){}
+      for (const no of Object.keys(sent).map(Number)){ const P = linePetOf(S, no); try { if (P) Object.assign(P, JSON.parse(sent[no])); } catch(er){} }
       Persist.saveLocal(); Game.refresh();
       toast('名前と みための へんこうを LINEに ほぞんできませんでした');
       return false;
@@ -549,7 +581,7 @@ const LineSync = {
     }
     if (this.waitOpen || !S) return;
     this.waitOpen = true;
-    const name = esc(S.pet.name);
+    const name = esc(homeName());
     Modal.show({
       label:'つながるまで まってね',
       html:() => `${petCard('', 'ex-sad')}<h3>サーバーに<br>つながっていません</h3>
@@ -618,18 +650,21 @@ const LineSync = {
     if (this.rev != null && save.rev < this.rev) return;
     const same = S && this.samePet(S, data);
     const photo = 'photo' in o ? safePhoto(o.photo) : (same ? safePhoto(S.pet.photo) : null);
+    const kidPhotos = o.kids || (same ? linePhotos(S) : {});   /* 2ひきめ・3びきめの 写真の 控え（この 端末だけ。多頭飼い） */
     /* この端末で かえて まだ とどいていない 名前・みため：とちゅうの おせわの 返事で もどさない（おくるのは pushEdit） */
-    const edit = o.edit !== false && same && this.editPending() ? JSON.parse(JSON.stringify(linePet(S))) : null;
+    const edit = o.edit !== false && same && this.editPending() ? lineIdMap(lineIdKey(S)) : null;
     this.rev = save.rev;
     S = JSON.parse(JSON.stringify(data));
     S.pet.photo = photo;
+    linePhotosPut(S, kidPhotos);
     /* サーバーの セーブの おなか・ごきげんは、サーバーが さいごに 計算した時刻（last）の 数字。そのまま 出すと、ひらいたとき
        （ログインの 返事）に ゆうべの「まんぷく」が 出て、おみやげの ポップアップと いっしょに「ぺこぺこ」へ もどって見えた
        （2026-11-19 オーナー）。画面に 出す前に、いまの時刻（サーバーの時計）まで へらす。サーバーの セーブは かえない
        （つぎの おせわで サーバーも 同じ計算を する。ホーム画面版の Game.start の decay と 同じ） */
     decay();
     this.know(S);
-    if (edit) Object.assign(S.pet, edit);   /* idSent は サーバーの まま（know の あと）＝まだ おくっていない しるし */
+    /* idSent は サーバーの まま（know の あと）＝まだ おくっていない しるし */
+    if (edit) for (const no of Object.keys(edit).map(Number)){ const P = linePetOf(S, no); if (P) Object.assign(P, JSON.parse(edit[no])); }
     Persist.base = Number(S.updated) || 0;
     Persist.saveLocal();
     this.markOwner();
@@ -640,10 +675,12 @@ const LineSync = {
     const remote = this.valid(save.data);
     const src = photoFrom || S;
     const keep = src && this.samePet(src, remote) && src.pet ? safePhoto(src.pet.photo) : null;
+    const kidPhotos = src && this.samePet(src, remote) ? linePhotos(src) : {};
     const had = !!S;
     this.rev = save.rev;
     S = JSON.parse(JSON.stringify(remote));
     if (keep) S.pet.photo = keep;
+    linePhotosPut(S, kidPhotos);
     this.know(S);
     Persist.base = Number(S.updated) || 0;
     Persist.saveLocal();
@@ -658,6 +695,8 @@ const LineSync = {
       try {
         await this.pushPending();   /* むかえたばかりの子が まだなら、先に */
         await this.pushEdit();      /* 名前・みための へんこうも 先に（「これでOK」の あとの open が 前の 名前に もどさない） */
+        /* 2ひきめ・3びきめを むかえる：おくるのは 名前・みためだけ（写真の 控えは この 端末だけ。多頭飼い） */
+        if (type === 'kid' && p && p.pet) p = Object.assign({}, p, { pet:linePet(p) });
         const r = await this.send('POST', '/act', Object.assign({ type }, p));
         if (r && r.save) this.apply(r.save);
         return Object.assign({ ev:[] }, r);
@@ -754,9 +793,9 @@ const LineSync = {
     if (!g) g = (this.keepList().find(k => u && Number(k.st.created) === u.c) || {}).st || null;
     if (!u || !g || !S || this.samePet(g, S)){ this.markUnsent(null); return; }
     const canSend = u.k === 'adopt' || LineServer.importable;
-    const gn = esc(g.pet.name), sn = esc(S.pet.name), lv = levelInfo(S.stats.love).lv;
+    const gn = esc(g.pet.name), sn = esc(homeName()), lv = levelInfo(S.stats.love).lv;
     /* 名前が ながいと ボタンの中で 名前の まんなかで 切れるので、ボタンを たてに ならべる */
-    const long = Math.max(Array.from(g.pet.name).length, Array.from(S.pet.name).length) > 6;
+    const long = Math.max(Array.from(g.pet.name).length, Array.from(homeName()).length) > 6;
     const v = await Modal.show({
       label:'LINEに とどいていませんでした', cls:'unsent' + (long ? ' stack' : ''),
       html:() => this.guestHtml(g, `<h3>${gn}は<br>LINEに とどいていませんでした</h3>
@@ -790,7 +829,7 @@ const LineSync = {
     const v = await Modal.show({
       label:'この端末にいた子',
       html:() => this.guestHtml(g, `<h3>この端末にいた<br>${esc(g.pet.name)}は どうする？</h3>
-        <p>LINEには ${esc(S.pet.name)}が ほぞんされています。この端末にいた ${esc(g.pet.name)}（なかよしLv ${lv}）を つれてくると、${esc(S.pet.name)}と いれかわります。つれてこられるのは 1回だけです。やめておいても、${esc(g.pet.name)}は この端末に とっておきます。</p>
+        <p>LINEには ${esc(homeName())}が ほぞんされています。この端末にいた ${esc(g.pet.name)}（なかよしLv ${lv}）を つれてくると、${esc(homeName())}と いれかわります。つれてこられるのは 1回だけです。やめておいても、${esc(g.pet.name)}は この端末に とっておきます。</p>
         <div class="btnrow"><button class="btn" type="button" data-close>やめておく</button><button class="btn primary" type="button" data-close="take">つれてくる</button></div>`),
     });
     if (v !== 'take') return;
@@ -899,7 +938,7 @@ const LineKeep = {
     const v = await Modal.show({
       label:'LINEに つれてくる',
       html:() => LineSync.guestHtml(g, `<h3>${esc(g.pet.name)}を<br>LINEに つれてくる？</h3>
-        <p>いまの ${esc(S.pet.name)}（なかよしLv ${lv}）と いれかわります。つれてこられるのは 1回だけです（引っこしファイルと あわせて）。</p>
+        <p>いまの ${esc(homeName())}（なかよしLv ${lv}）と いれかわります。つれてこられるのは 1回だけです（引っこしファイルと あわせて）。</p>
         <div class="btnrow"><button class="btn" type="button" data-close>やめておく</button><button class="btn primary" type="button" data-close="take">つれてくる</button></div>`),
     });
     if (v !== 'take') return;
@@ -1014,7 +1053,7 @@ const LineLeave = {
   async start(){
     if (this.busy || LineSync.state !== 'on' || !S) return;
     closeSheet();
-    const name = esc(S.pet.name);
+    const name = esc(homeName());
     const v = await Modal.show({
       label:'LINEの データを けす',
       html:() => `${petCard('', 'ex-sad')}<h3>LINEの データを<br>けしますか？</h3>
@@ -1224,7 +1263,7 @@ const LineCard = {
   /* トークの本文に書くこと（いまの S から） */
   info(st){
     const L = levelInfo(st.stats.love), si = Rules.streakInfo(st);
-    const days = Math.max(1, daysBetween(st.created || now(), now()) + 1);
+    const days = Math.max(1, daysBetween(arrivedAt(st) || now(), now()) + 1);   /* 2ひきめ・3びきめは うちに きた 日から */
     return {
       name:cleanText(st.pet.name || 'うちのこ', 40), breed:breedLabel(st.pet),
       love:`Lv ${L.lv}・${titleFor(L.lv)}`,
@@ -1274,9 +1313,9 @@ const LineCard = {
     try {
       closeSheet();
       let png;
-      try { png = await this.make(S); }
+      try { png = await this.make(me()); }   /* えらんで いる 子の カード（多頭飼い） */
       catch(e){ toast('カードを つくれませんでした'); return; }
-      const info = this.info(S);
+      const info = this.info(me());
       const v = await Modal.show({
         label:'うちのこカード', cls:'cardprev',
         html:() => `<div class="cardimg"><img alt="${esc(info.name)}の うちのこカード"></div>
@@ -1493,15 +1532,17 @@ const LineFrame = {
     const f = document.getElementById('frame');
     if (!f || !S || !S.pet) return;
     let art = f.querySelector('.frame-art');
-    if (S.pet.photo){ f.classList.remove('art'); if (art) art.hidden = true; return; }
+    /* 多頭飼い：写真の ある 子が いれば 写真（renderHeader と 同じ）。なければ えらんで いる 子の イラスト */
+    const d = me();
+    if (framePhoto()){ f.classList.remove('art'); if (art) art.hidden = true; return; }
     if (!art){
       art = document.createElement('div');
       art.className = 'frame-art ex-happy';
       art.setAttribute('aria-hidden', 'true');
       f.appendChild(art);
     }
-    const k = JSON.stringify(S.pet.look);
-    if (art.dataset.k !== k){ art.innerHTML = renderPet(S.pet.look); art.dataset.k = k; }
+    const k = JSON.stringify(d.pet.look);
+    if (art.dataset.k !== k){ art.innerHTML = renderPet(d.pet.look); art.dataset.k = k; }
     art.hidden = false;
     f.classList.add('art');
     f.hidden = false;

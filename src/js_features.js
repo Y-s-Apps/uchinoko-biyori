@@ -1,8 +1,9 @@
 /* ===== shared helpers (dates, chance and the rules are in js_rules.js) ===== */
 const fmtMD = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
 const findDecor = (cat, id) => DECOR[cat].find(d => d.id === id) || DECOR[cat][0];
-const lvNow = () => levelInfo(S.stats.love).lv;
-const isCat = () => S && S.pet.species === 'cat';
+/* えらんで いる 子（多頭飼い。js_app.js の me()）の Lv と 種類 */
+const lvNow = () => levelInfo(me().stats.love).lv;
+const isCat = () => !!S && me().pet.species === 'cat';
 
 /* 名前などの みじかい文字：文字（コードポイント）で max まで。制御文字と、かたわれの絵文字（サロゲートの片方）は取りのぞく。
    slice(0, n) だと 絵文字の まんなかで切れて かたわれが のこり、サーバーの DB（jsonb）が ことわるため（\u0000 も ことわる）。
@@ -19,34 +20,64 @@ function cleanText(v, max){
 }
 
 /* ===== state upgrade (old saves gain the new fields) ===== */
+/* うちのこ 1ぴき ぶんの ペット（名前・種類・みため・きせかえ・写真）を そろえる。いちばん上の 子（st.pet）も、
+   2ひきめ・3びきめ（st.kids の pet。多頭飼い 2026-12-14）も 同じ 決まり。photoMax：写真の控えの 文字数の 上限（なければ safePhoto の 既定） */
+function fixPet(p, photoMax){
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  /* 種類（dog・cat）・品種・みため・きせかえも そろえる。端末の セーブが こわれて 種類が 犬・猫で なくなると、
+     ルールが 止まって アプリが ひらけなかったため（JSON としては 読めるので ひかえからも もどらない。診断 2-1） */
+  const lk = obj(p.look) ? p.look : p;
+  const sp = p.species === 'dog' || p.species === 'cat' ? p.species
+    : lk.species === 'dog' || lk.species === 'cat' ? lk.species
+    : hasId(BREED_BY_ID, p.breedId) ? BREED_BY_ID[p.breedId].sp : 'dog';
+  /* みための ほかの値は 絵を かくとき（renderPet）に かならず normalizeLook を 通るので、こわれているときだけ 作りなおす */
+  if (!obj(p.look) || p.look.species !== sp) p.look = normalizeLook(Object.assign({}, lk, { species:sp }));
+  p.species = sp;
+  if (!hasId(BREED_BY_ID, p.breedId)) p.breedId = p.look.breedId;
+  const w = wearFrom(p);
+  delete p.acc;
+  for (const k of ['head','face','neck']){
+    const v = hasId(WEAR_RENAMED, w[k]) ? WEAR_RENAMED[w[k]] : w[k];
+    w[k] = hasId(WEAR_BY_ID, v) && WEAR_BY_ID[v].slot === k ? v : null;
+  }
+  p.wear = w;
+  p.name = cleanText(p.name || 'うちのこ', 10) || 'うちのこ';
+  p.colorName = typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '';
+  p.photo = safePhoto(p.photo, photoMax);
+  return p;
+}
+/* 2ひきめ・3びきめ（st.kids の 1つ。多頭飼い 2026-12-14）を そろえる。知っている 項目だけの 新しい オブジェクトを 返す（だめなら null）。
+   数は いちばん上の 子と 同じ 決まり（ensureState）。no は その子の 番号（2〜。1 は いちばん上の 子） */
+function fixKid(k){
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(k) || !obj(k.pet)) return null;
+  const no = numOf(k.no);
+  if (!Number.isInteger(no) || no < 2 || no > 99) return null;
+  const num = (v, d, lo, hi) => { v = numOf(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
+  const s = obj(k.stats) ? k.stats : {}, c = obj(k.counts) ? k.counts : {};
+  const tricks = obj(k.tricks) ? k.tricks : {};
+  for (const [id, v] of Object.entries(tricks)){
+    if (obj(v)){ v.p = num(v.p, 0, 0, 99); v.ok = !!v.ok; } else delete tricks[id];
+  }
+  const td = obj(k.trickDay) ? k.trickDay : { day:null, love:0 };
+  td.love = num(td.love, 0, 0, 10);
+  const t = now();
+  return {
+    no, pet:fixPet(k.pet),
+    stats:{ full:num(s.full, 70, 0, 100), mood:num(s.mood, 70, 0, 100), love:num(s.love, 0, 0, 1e7) },
+    counts:{ meals:num(c.meals, 0, 0, 1e9), treats:num(c.treats, 0, 0, 1e9), pets:num(c.pets, 0, 0, 1e9), plays:num(c.plays, 0, 0, 1e9) },
+    recentTreats:Array.isArray(k.recentTreats) ? k.recentTreats.filter(Number.isFinite).slice(-20) : [],
+    tricks, trickDay:td,
+    last:num(k.last, t, 0, 8.64e15), since:num(k.since, t, 0, 8.64e15),
+    milestones:obj(k.milestones) ? k.milestones : {},
+  };
+}
 function ensureState(st){
   if (!st) return st;
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   /* numbers and text that reach the screen are coerced here, whatever the source (this browser, the cloud copy, a move code) */
   const num = (v, d, lo, hi) => { v = numOf(v); return Number.isFinite(v) ? clamp(v, lo, hi) : d; };
-  if (obj(st.pet)){
-    const p = st.pet;
-    /* 種類（dog・cat）・品種・みため・きせかえも そろえる。端末の セーブが こわれて 種類が 犬・猫で なくなると、
-       ルールが 止まって アプリが ひらけなかったため（JSON としては 読めるので ひかえからも もどらない。診断 2-1） */
-    const lk = obj(p.look) ? p.look : p;
-    const sp = p.species === 'dog' || p.species === 'cat' ? p.species
-      : lk.species === 'dog' || lk.species === 'cat' ? lk.species
-      : hasId(BREED_BY_ID, p.breedId) ? BREED_BY_ID[p.breedId].sp : 'dog';
-    /* みための ほかの値は 絵を かくとき（renderPet）に かならず normalizeLook を 通るので、こわれているときだけ 作りなおす */
-    if (!obj(p.look) || p.look.species !== sp) p.look = normalizeLook(Object.assign({}, lk, { species:sp }));
-    p.species = sp;
-    if (!hasId(BREED_BY_ID, p.breedId)) p.breedId = p.look.breedId;
-    const w = wearFrom(p);
-    delete p.acc;
-    for (const k of ['head','face','neck']){
-      const v = hasId(WEAR_RENAMED, w[k]) ? WEAR_RENAMED[w[k]] : w[k];
-      w[k] = hasId(WEAR_BY_ID, v) && WEAR_BY_ID[v].slot === k ? v : null;
-    }
-    p.wear = w;
-    p.name = cleanText(p.name || 'うちのこ', 10) || 'うちのこ';
-    p.colorName = typeof p.colorName === 'string' ? cleanText(p.colorName, 14) : '';
-    p.photo = safePhoto(p.photo);
-  }
+  if (obj(st.pet)) fixPet(st.pet);
   st.stats = obj(st.stats) ? st.stats : {};
   st.stats.full = num(st.stats.full, 70, 0, 100);
   st.stats.mood = num(st.stats.mood, 70, 0, 100);
@@ -58,8 +89,16 @@ function ensureState(st){
   st.room = Object.assign({}, ROOM_DEFAULT, obj(st.room) ? st.room : {});
   for (const [cat] of DECOR_CATS) if (!DECOR[cat].some(d => d.id === st.room[cat])) st.room[cat] = ROOM_DEFAULT[cat];
   st.room.season = st.room.season !== false;
-  /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる */
-  { const pl = furnPlace(st.room.place, roomSize(levelInfo(st.stats.love).lv)); if (pl) st.room.place = pl; else delete st.room.place; }
+  /* 2ひきめ・3びきめ（多頭飼い 2026-12-14）：ない セーブ（1ぴきだけ）は ない まま＝前と 同じ 形。こわれた 子・同じ 番号は 捨てる。
+     いちばん上の 子と あわせて KID_MAX ひきまで。おへやの ひろさ（すぐ 下）が みんなの なかよしLv を 見るので、その 前に そろえる */
+  if (Array.isArray(st.kids)){
+    const seen = new Set([1]);
+    st.kids = st.kids.map(fixKid).filter(k => k && !seen.has(k.no) && seen.add(k.no)).sort((a, b) => a.no - b.no).slice(0, KID_MAX - 1);
+    if (!st.kids.length) delete st.kids;
+  } else if ('kids' in st) delete st.kids;
+  /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
+     おへやの ひろさは おうちで いちばん なかよしの 子の Lv（homeLv。1ぴきだけなら その子の Lv＝前と 同じ） */
+  { const pl = furnPlace(st.room.place, roomSize(homeLv(st))); if (pl) st.room.place = pl; else delete st.room.place; }
   st.tricks = obj(st.tricks) ? st.tricks : {};
   for (const [k, v] of Object.entries(st.tricks)){
     if (obj(v)){ v.p = num(v.p, 0, 0, 99); v.ok = !!v.ok; } else delete st.tricks[k];
@@ -125,11 +164,19 @@ function carryExtras(o, st){
     room:o.room, tricks:o.tricks, daily:null, stamps:o.stamps, streak:o.streak, souv:o.souv, events:o.events, rescued:o.rescued,
     album:o.album, milestones:o.milestones, firsts:o.firsts, counts:st.counts, pet:st.pet, puzzle:o.puzzle, run:o.run,
     stats:st.stats,   /* 家具の 置き方の はんい（おへやの ひろさ＝なかよしLv）を 見る ため。うつすのは room だけ */
+    kids:o.kids,      /* 2ひきめ・3びきめ（多頭飼い 2026-12-14）。おへやの ひろさにも かかわる */
   })));
-  const tricks = {}, trickIds = new Set(Object.values(TRICKS).flat().map(t => t.id));
-  for (const [k, v] of Object.entries(src.tricks)) if (trickIds.has(k) && v && typeof v === 'object') tricks[k] = { p:clamp(Number(v.p) || 0, 0, 99), ok:!!v.ok };
+  const trickIds = new Set(Object.values(TRICKS).flat().map(t => t.id));
+  const knownTricks = from => {
+    const out = {};
+    for (const [k, v] of Object.entries(from)) if (trickIds.has(k) && v && typeof v === 'object') out[k] = { p:clamp(Number(v.p) || 0, 0, 99), ok:!!v.ok };
+    return out;
+  };
+  const tricks = knownTricks(src.tricks);
+  const knownMarks = m => Object.fromEntries(Object.entries(m).filter(([k]) => /^[a-z0-9:_-]{1,30}$/.test(k)).map(([k, v]) => [k, !!v]));
   const firsts = { _init:true, wear:{} };
   for (const k of ['meal','treat','play','pet','room','daily','puzzle','run']) firsts[k] = !!src.firsts[k];
+  for (const k of ['k2','k3']) if (src.firsts[k]) firsts[k] = true;   /* 2ひきめ・3びきめを むかえられると 知らせた しるし（多頭飼い） */
   for (const k of Object.keys(src.firsts.wear)) if (hasId(WEAR_BY_ID, k) || hasId(WEAR_RENAMED, k)) firsts.wear[k] = true;
   const have = {};
   for (const [k, v] of Object.entries(src.souv.have)) if (hasId(SOUV_BY_ID, k)) have[k] = clamp(Number(v) || 0, 0, 1e6);
@@ -143,8 +190,19 @@ function carryExtras(o, st){
   st.souv = { have, day:null, n:0 };
   st.events = { got:src.events.got, seen:Object.fromEntries(Object.entries(src.events.seen).filter(([k]) => /^[a-z]+:\d{4}$/.test(k)).map(([k, v]) => [k, Number(v) || 1])) };
   st.album = src.album.map(a => ({ t:a.t, k:cleanText(a.k || '', 20), ti:cleanText(a.ti, 40), su:cleanText(a.su || '', 80), ic:cleanText(a.ic || '', 40) }));
-  st.milestones = Object.fromEntries(Object.entries(src.milestones).filter(([k]) => /^[a-z0-9:_-]{1,30}$/.test(k)).map(([k, v]) => [k, !!v]));
+  st.milestones = knownMarks(src.milestones);
   st.firsts = firsts;
+  /* 2ひきめ・3びきめ：いちばん上の 子と 同じ ように うつす（知っている げい・しるしだけ。写真の控えは 400k まで。
+     おやつの 時刻・げいの 1日の なかよし は うつさない＝いちばん上の 子と 同じ。数は いまから へる） */
+  const t0 = now();
+  const kids = (src.kids || []).map(k => ({
+    no:k.no, pet:Object.assign(k.pet, { photo:safePhoto(k.pet.photo, 400000) }),
+    stats:{ full:k.stats.full, mood:k.stats.mood, love:k.stats.love },
+    counts:{ meals:k.counts.meals, treats:k.counts.treats, pets:k.counts.pets, plays:k.counts.plays },
+    recentTreats:[], tricks:knownTricks(k.tricks), trickDay:{ day:null, love:0 },
+    last:t0, since:Math.min(k.since, t0), milestones:knownMarks(k.milestones),
+  }));
+  if (kids.length) st.kids = kids; else delete st.kids;
   /* パズル：さいこう点・回数と、きょうの ほうびの回数（日が ちがえば ルールが 0から 数えなおす） */
   st.puzzle = { games:src.puzzle.games, clears:src.puzzle.clears, best:src.puzzle.best, n:src.puzzle.n, day:src.puzzle.day };
   /* うちのこラン：回数・コースごとの さいこう記録と、きょうの ほうびの回数（2026-11-22 P3） */
@@ -200,8 +258,8 @@ function confettiIn(box){
 /* ポップアップの うちのこ（だんかい 3：できごとに あわせた 体勢。head.html の .mpet・m-*）：
    よろこび＝ばんざい＋はねる、おみやげ＝しっぽ ぴん → ぶんぶん、イベント・記念日＝かしげて はねる、ピンチ・とぎれた＝ふせて 見あげる */
 const MPET = { joy:'pose-cheer ex-happy wag-fast m-hop', souv:'ex-happy m-tail', hello:'ex-happy wag-fast m-tilt m-hop', pinch:'pose-down ex-sad look-up' };
-function petCard(wear, cls = 'ex-happy wag-fast'){
-  return `<div class="mpet ${cls}">${renderPet(S.pet.look, { wear:wear || petWear() })}</div>`;
+function petCard(wear, cls = 'ex-happy wag-fast', v = me()){
+  return `<div class="mpet ${cls}">${renderPet(v.pet.look, { wear:wear || Rules.wear(v) })}</div>`;
 }
 
 /* ===== small category icons (24 viewBox) ===== */
@@ -234,7 +292,9 @@ function iconFor(ic){
   return mini(MINI[type] ? type : 'pet');
 }
 function allTreats(){
-  const list = (TREATS[S.pet.species] || []).slice();
+  /* アルバムの おやつの 絵：おうちに いる 子の 種類 ぜんぶ（多頭飼いで 犬と ねこが いる ときも） */
+  const list = [];
+  new Set(petsOf(S).map(v => v.pet.species)).forEach(sp => (TREATS[sp] || []).forEach(t => list.push(t)));
   EVENTS.forEach(e => list.push(eventTreat(e)));
   return list;
 }
@@ -323,7 +383,7 @@ function openRequests(){
         <div class="bar"><i style="width:${Math.round(r.got / r.n * 100)}%"></i></div></div>
       <div class="req-st">${r.done ? '<span class="okpill">かなえた</span>' : `<span class="cnt">${r.got}/${r.n}</span><small>♥+4</small>`}</div>
     </div>`).join('');
-  const html = `<p class="sheet-sub">${esc(S.pet.name)}からの、きょうの おねがいです。毎日 0時に 新しく なります。</p>
+  const html = `<p class="sheet-sub">${esc(homeName())}からの、きょうの おねがいです。毎日 0時に 新しく なります。</p>
     ${rescueCard}<div class="reqs" style="--c:var(--berry)">${cards}</div>
     <div class="reqfoot"><span>${D.all ? '<b>きょうは ぜんぶ かなえました！</b>' : 'ぜんぶ かなえると <b>♥+10</b> と スタンプ'}</span><span>れんぞく ${si.n}日${si.pinch ? ' <span class="pinchpill">ピンチ</span>' : ''}</span></div>
     <button class="btn" type="button" id="toStamps">スタンプカードを見る</button>`;
@@ -338,9 +398,9 @@ function souvenirModal(e){
   if (!pickS) return;
   Modal.show({
     label:'おるすばんのおみやげ',
-    html:() => `<div class="souvwrap">${petCard('', MPET.souv)}<div class="souvitem"><svg viewBox="0 0 48 48" aria-hidden="true">${souvenirIcon(pickS.icon)}</svg>${e.isNew ? '<span class="newpill">NEW</span>' : ''}</div></div>
+    html:() => `<div class="souvwrap">${petCard('', MPET.souv, petOf(e.who))}<div class="souvitem"><svg viewBox="0 0 48 48" aria-hidden="true">${souvenirIcon(pickS.icon)}</svg>${e.isNew ? '<span class="newpill">NEW</span>' : ''}</div></div>
       <h3>おるすばん ありがとう！</h3>
-      <p>${esc(S.pet.name)}が ${isCat() ? 'ねこの パトロール' : 'おさんぽ'}で<br><b>「${esc(pickS.ja)}」</b>を 見つけてきたよ</p>
+      <p>${esc(petOf(e.who).pet.name)}が ${petOf(e.who).pet.species === 'cat' ? 'ねこの パトロール' : 'おさんぽ'}で<br><b>「${esc(pickS.ja)}」</b>を 見つけてきたよ</p>
       <p class="quote">「${esc(pickS.line)}」</p>
       <p class="gainline">♥+${e.bonus}</p>
       <button class="btn primary" type="button" data-close>ありがとう</button>`,
@@ -371,7 +431,22 @@ function eventModal(e){
 }
 function annivModal(e){
   Modal.show({ label:'うちのこ記念日', confetti:true,
-    html:`${petCard('', MPET.hello)}<h3>うちのこ記念日！</h3><p>${esc(S.pet.name)}が うちにきて、きょうで <b>${e.years}年</b>。<br>いつも ありがとう。</p><button class="btn primary" type="button" data-close>おめでとう</button>` });
+    html:`${petCard('', MPET.hello, petOf(e.who))}<h3>うちのこ記念日！</h3><p>${esc(petOf(e.who).pet.name)}が うちにきて、きょうで <b>${e.years}年</b>。<br>いつも ありがとう。</p><button class="btn primary" type="button" data-close>おめでとう</button>` });
+}
+
+/* ===== 多頭飼い：2ひきめ・3びきめを むかえられるように なった（2026-12-14。ns：ひらいた 数。2 と 3 が いっしょの ことも）=====
+   1ぴきで 育てたい 人の ために「いまは いい」（あとからは プロフィールの「いっしょに くらす 子を むかえる」） */
+function kidOpenModal(ns){
+  if (!S || !ns.length) return;
+  const have = 1 + kidsOf(S).length, open = ns.filter(k => k > have && k <= kidSlots(homeLv(S)));
+  if (!open.length) return;   /* もう その 数 いる */
+  const n = Math.max.apply(null, open), which = open.sort().map(k => k + 'ひきめ').join('・');
+  Modal.show({ label:'いっしょに くらす 子', confetti:true,
+    html:() => `${petCard('', MPET.hello)}<h3>いっしょに くらす 子を<br>むかえられるよ！</h3>
+      <p>なかよしLv ${KID_LV[n - 2]} に とどいたので、${which}の 子を むかえられるように なりました。</p>
+      <p class="note">1ぴきで のんびり 育てても だいじょうぶ。あとからでも、メニューの「いっしょに くらす 子を むかえる」から むかえられます。</p>
+      <div class="btnrow"><button class="btn" type="button" data-close>いまは いい</button><button class="btn primary" type="button" data-close="kid">むかえる</button></div>`,
+  }).then(v => { if (v === 'kid' && !Act.waiting()) Onboard.openKid(); });
 }
 
 /* ===== room: decoration, window view, seasonal decor ===== */
@@ -519,7 +594,7 @@ function roomSwatch(cat, d){
   return `<span class="rsw rsw-win"><svg viewBox="0 0 100 128" preserveAspectRatio="xMidYMax slice">${viewSvg(d.id)}</svg></span>`;
 }
 function roomTabHtml(){
-  const lv = lvNow();
+  const lv = homeLv(S);   /* もようがえは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
   const chips = DECOR_CATS.map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
   const tiles = DECOR[roomCat].map(d => {
     const locked = lv < d.lv;
@@ -729,13 +804,13 @@ $('#reDone').addEventListener('click', () => RoomEdit.close());
 const TRICK_MS = { sit:1100, paw:1600, down:1500, spin:1000, bigjump:900, high:1600, roll:1300, bow:1400, dance:1800, bang:2200, stretch:1600, punch:1500 };
 /* げいの 前に まんなかで まつ 体勢（だんかい 3。ない げいは すわる）：「おすわり」は たって まって すわる、「のびー」は よこむきで のび */
 const TRICK_WAIT = { sit:'stand', stretch:'stand' };
-function trickState(id){ return S.tricks[id] || (S.tricks[id] = { p:0, ok:false }); }
+function trickState(id){ const t = me().tricks; return t[id] || (t[id] = { p:0, ok:false }); }
 function openTricks(){
   if (Pet.busy || !S) return;
-  const lv = lvNow(), list = TRICKS[S.pet.species] || TRICKS.dog;
-  const learned = list.filter(t => S.tricks[t.id] && S.tricks[t.id].ok).length;
+  const d = me(), lv = lvNow(), list = TRICKS[d.pet.species] || TRICKS.dog;
+  const learned = list.filter(t => d.tricks[t.id] && d.tricks[t.id].ok).length;
   const tiles = list.map(t => {
-    const st = S.tricks[t.id] || { p:0, ok:false }, locked = lv < t.lv;
+    const st = d.tricks[t.id] || { p:0, ok:false }, locked = lv < t.lv;
     const dots = Array.from({ length:t.need }, (_, i) => `<i class="${i < st.p ? 'on' : ''}"></i>`).join('');
     return `<button class="tile trick ${st.ok ? 'learned' : ''}" type="button" data-tk="${t.id}" ${locked ? 'aria-disabled="true"' : ''}>
       <span class="tk-star">${mini('trick', st.ok ? '' : 'dim')}</span><span class="tname">${softName(t.ja)}</span>
@@ -751,7 +826,7 @@ function openTricks(){
 async function doTrick(tk){
   closeSheet();
   if (Pet.busy || !S || Act.waiting()) return;
-  const why = Rules.trickCheck(S, tk.id);
+  const why = onPet(v => Rules.trickCheck(v, tk.id));
   if (why){ careRefused({ why }); return; }
   begin();
   const job = Act.run('trick', { id:tk.id });   /* the rules decide whether it works (on the LINE server: the server) */
@@ -970,7 +1045,7 @@ const PuzzleUI = {
         <div class="pz-hero">
           <div class="pz-wall" aria-hidden="true"></div><div class="pz-floor" aria-hidden="true"></div>
           <p class="pz-say" id="pzSay" role="status"></p>
-          <div class="pz-pet" id="pzPet"><div class="pet-floor" aria-hidden="true"><i></i></div><div class="pz-art" id="pzArt">${renderPet(S.pet.look, { wear:petWear() })}</div></div>
+          <div class="pz-pet" id="pzPet"><div class="pet-floor" aria-hidden="true"><i></i></div><div class="pz-art" id="pzArt">${renderPet(me().pet.look, { wear:petWear() })}</div></div>
         </div>
         <div class="pz-nums">
           <div class="pz-n"><small>のこり</small><span><b id="pzLeft">${PUZZLE.moves}</b>手</span></div>
