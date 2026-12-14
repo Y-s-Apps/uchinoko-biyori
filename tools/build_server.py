@@ -33,7 +33,7 @@ PICK = {
 }
 EXPORTS = ['cleanText', 'ensureState', 'carryExtras', 'readMoveCode', 'safePhoto', 'levelInfo', 'normalizeLook', 'dayKey', 'MOVE_MAX',
            'Rules', 'Clock', 'newState', 'wearFrom', 'buildPrompt', 'parseAI', 'Puzzle', 'PUZZLE', 'RUN',
-           'ROOM_SIZES', 'roomSize', 'FURN', 'furnDefault', 'furnPlace', 'homeLv', 'kidSlots', 'KID_LV', 'KID_MAX', 'fixKid']
+           'ROOM_SIZES', 'ROOM_MAX', 'roomSize', 'roomOf', 'OKI', 'OKI_BY_ID', 'okiPlace', 'FURN', 'furnDefault', 'furnPlace', 'homeLv', 'kidSlots', 'KID_LV', 'KID_MAX', 'fixKid']
 
 DAYKEY_JST = '''/* サーバーの時計：日付は日本時間（UTC+9。夏時間はない）、偶然は crypto */
 Clock.dayKey = function(t){

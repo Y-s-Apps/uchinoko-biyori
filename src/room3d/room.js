@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { canvasTex, svgImage, std, mesh, box, disposeTree, clamp, lerp, ease } from './util.js';
 import { makeSeason } from './decor.js';
+import { makeOki } from './oki.js';
 
 export const WALL = 3.35, SLAB = .14, TH = .16;
 
@@ -68,7 +69,7 @@ export function makeRoom(scene, aniso){
   const keep = new Set([skyTex]);
 
   const R = {
-    n:5, tod:'day', room:null, shell:null, items:null, walls:[], posts:[], clock:null, lampShade:null, food:null, viewImg:null, weather:null, wAcc:0,
+    n:5, tod:'day', room:null, shell:null, items:null, oki:null, okiIt:{}, walls:[], posts:[], clock:null, lampShade:null, food:null, viewImg:null, weather:null, wAcc:0,
     frame:null, spots:{}, obstacles:[], bed:{ u:3.5, v:1.1, r:.9 }, season:null, dirty:true, keys:{}, lights:{ hemi, sun, fill, lampLight },
   };
   const season = R.season = makeSeason(scene, aniso, () => { R.dirty = true; });
@@ -248,8 +249,16 @@ export function makeRoom(scene, aniso){
       mesh(g, new T.CylinderGeometry(.11, .25, .44, 28, 1, true), R.lampShade, 0, 1.42, 0);
     }
   }
-  /* 家具の 場所（マス。2D の 家具の left・top から＝アプリが わたす）。うちのこが めりこまない まる（obstacles）も ここで */
-  function place(spots){
+  /* おきもの（2026-12-14 多頭飼い だんかい 4。oki.js）：出して いる ものの 形（id の ならびが かわった ときだけ 作りなおす） */
+  function buildOki(ids){
+    disposeTree(R.oki, keep);
+    const g0 = R.oki = new T.Group(); scene.add(g0);
+    R.okiIt = {};
+    for (const id of ids){ const g = makeOki(id); if (g){ g0.add(g); R.okiIt[id] = g; } }
+  }
+  /* 家具の 場所（マス。2D の 家具の left・top から＝アプリが わたす）。うちのこが めりこまない まる（obstacles）も ここで。
+     おきもの（oki＝[{ id, u, v, r }]）は その マスに、かべを せに して（いちばん ちかい かべから 1.6マスより はなれて いたら 手前の かどの ほうを むく） */
+  function place(spots, oki){
     const n = R.n, it = R.it, d = { rug:[n / 2, n / 2], bed:[n - 1.5, 1.1], bowl:[1, n - 1.5], plant:[.5, n - .5], lamp:[n - .5, .5], deco:[n * .4, .55] }, at = {};
     for (const k in d){ const p = spots && spots[k]; at[k] = p && isFinite(p.u) && isFinite(p.v) ? [clamp(p.u, 0, n), clamp(p.v, 0, n)] : d[k]; }
     R.spots = at;
@@ -259,6 +268,13 @@ export function makeRoom(scene, aniso){
     R.obstacles = [{ id:'bowl', u:at.bowl[0], v:at.bowl[1], r:.42 }, { id:'plant', u:at.plant[0], v:at.plant[1], r:.3 }, { id:'lamp', u:at.lamp[0], v:at.lamp[1], r:.26 }];
     season.place(at.deco[0], at.deco[1]);
     if (season.solid) R.obstacles.push({ id:'deco', u:at.deco[0], v:at.deco[1], r:season.solid });
+    for (const o of oki || []){
+      const g = R.okiIt[o.id]; if (!g || !isFinite(o.u) || !isFinite(o.v)) continue;
+      const u = clamp(o.u, 0, n), v = clamp(o.v, 0, n), w = [[u, 1, 0], [v, 0, 1], [n - u, -1, 0], [n - v, 0, -1]].sort((a, b) => a[0] - b[0])[0];
+      g.position.set(u, 0, v);
+      g.rotation.y = w[0] < 1.6 ? Math.atan2(w[1], w[2]) : Math.atan2(1, 1);
+      R.obstacles.push({ id:'oki', u, v, r:clamp(Number(o.r) || .4, .2, 1) });
+    }
   }
   function applyTod(){
     const t = TOD[R.tod] || TOD.day, n = R.n;
@@ -293,7 +309,9 @@ export function makeRoom(scene, aniso){
     }
     if (K.season !== kSeason){ K.season = kSeason; season.set(room.season || null, R.walls, R.n, WALL); }
     R.weather = room.season && room.season.weather || null;
-    place(room.spots);
+    const oki = Array.isArray(room.oki) ? room.oki.filter(o => o && typeof o.id === 'string') : [], kOki = j(oki.map(o => o.id));
+    if (K.oki !== kOki){ buildOki(oki.map(o => o.id)); K.oki = kOki; }
+    place(room.spots, oki);
     if (room.tod && room.tod !== R.tod){ R.tod = room.tod; tod = true; }
     if (tod) applyTod();
     R.setPhoto(room.photo || null);
@@ -353,7 +371,7 @@ export function makeRoom(scene, aniso){
     return pts;
   };
   R.dispose = () => {
-    disposeTree(R.shell, keep); disposeTree(R.items, keep); season.dispose();
+    disposeTree(R.shell, keep); disposeTree(R.items, keep); disposeTree(R.oki, keep); season.dispose();
     if (R.frame && R.frame.mat.map) R.frame.mat.map.dispose();
     skyTex.dispose();
     scene.remove(hemi, sun, sun.target, fill, fill.target, lampLight);

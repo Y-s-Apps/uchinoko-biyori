@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-40V3XCIFo6It8sdCQ0QtAhe/olITP7yUPWWsQzS7Gh0=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SXm6Tn6vX0ynqE/Pq2oHb23PGX3g8j6bA93BlAkVMrk=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -201,6 +201,8 @@ button{font:inherit;color:inherit}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .bowl.filled .food{opacity:1;transform:none}
 .cushion{position:absolute;width:calc(var(--cw) * 1.3);transform:translate(-50%,-52%);z-index:3}
+/* おきもの（2026-12-14 多頭飼い だんかい 4。js_features.js の renderOki）：家具と 同じ 正面の 絵。はばは --cw の 倍（--ow マス）・足もと（絵の 下の かげ）が その マス */
+.oki{position:absolute;width:calc(var(--cw) * var(--ow,1));height:auto;transform:translate(-50%,-96%);overflow:visible;pointer-events:none}
 
 /* pet */
 .pet{position:absolute;left:50%;top:71%;width:calc(var(--cw) * 1.35);aspect-ratio:1;--s:1;transform:translate(-50%,-93%) scale(var(--s));transform-origin:50% 93%;touch-action:none;cursor:grab;transition:transform .4s ease}
@@ -257,7 +259,7 @@ button{font:inherit;color:inherit}
 .pose-sleep .pv-all{animation-duration:4.6s}
 #petArt{transform-origin:50% 93.3%;will-change:transform;transform:translateZ(0)}
 .pet.jump #petArt{animation:jump .5s ease-out}
-/* 多頭飼い（2026-12-14）：おへやの なかま（.pet.mate。絵の 入れもの .mate-art は #petArt と 同じ 置き方。タップで その子を えらぶ） */
+/* 多頭飼い（2026-12-14）：おせわして いない うちのこ（.pet.mate。絵の 入れもの .mate-art は #petArt と 同じ 置き方。タップすると その子の おせわに なる） */
 .mate-art{transform-origin:50% 93.3%;will-change:transform;transform:translateZ(0)}
 .pet.mate{cursor:pointer}
 .pet.mate.jump .mate-art{animation:jump .5s ease-out}
@@ -686,12 +688,6 @@ button{font:inherit;color:inherit}
 .toast.show{transform:translate(-50%,0);opacity:1}
 .hint{position:absolute;left:50%;bottom:62px;z-index:450;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#3A3147;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
 /* おへやを まわす ボタン（左下に 2つ。2026-12-03） */
-/* えらぶ 子の 丸（2ひき いじょう いる ときだけ。Kids.paint）：おへやの 左上。顔は 正面の 絵を 大きく して 頭だけ。えらんで いる 子は ピンクの わ */
-.kidpick{position:absolute;left:10px;top:10px;z-index:460;display:flex;gap:6px}
-.kidpick[hidden]{display:none}
-.kp{position:relative;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 3px 0 rgba(58,49,71,.14);overflow:hidden;cursor:pointer}
-.kp .pet-svg{position:absolute;width:170%;height:170%;left:-35%;top:-10%}
-.kp[aria-pressed="true"]{box-shadow:0 0 0 3px var(--berry),0 3px 0 rgba(58,49,71,.14)}
 .rotbtn{position:absolute;left:10px;bottom:10px;z-index:460;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:#3A3147;display:grid;place-items:center;box-shadow:0 3px 0 rgba(58,49,71,.14);cursor:pointer}
 .rotbtn[hidden]{display:none}
 .rotbtn svg{width:22px;height:22px}
@@ -711,7 +707,7 @@ button{font:inherit;color:inherit}
 .fmark{position:absolute;border-radius:50%;transform:translate(-50%,-50%);background:rgba(74,171,145,.34);box-shadow:inset 0 0 0 4px rgba(34,128,102,.9);transition:left .12s,top .12s}
 .fmark.bad{background:rgba(232,90,110,.34);box-shadow:inset 0 0 0 4px rgba(190,52,76,.9)}
 .stage.editing{touch-action:none}
-.stage.editing .rug,.stage.editing .cushion,.stage.editing .bowl,.stage.editing .plant,.stage.editing .lamp,.stage.editing .lampglow{transition:left .2s ease,top .2s ease}
+.stage.editing .rug,.stage.editing .cushion,.stage.editing .bowl,.stage.editing .plant,.stage.editing .lamp,.stage.editing .lampglow,.stage.editing .oki{transition:left .2s ease,top .2s ease}
 .stage.editing .furn-drag{transition:none}
 .stage.editing .pet{pointer-events:none;opacity:.55}
 .stage.editing .zoombtn,.stage.editing .zoomhint,.stage.editing .hint,.stage.editing .rotbtn{display:none}
@@ -728,6 +724,10 @@ button{font:inherit;color:inherit}
 .re-items{display:flex;gap:6px}
 .re-item{flex:1 1 0;min-width:0;min-height:46px;padding:0 2px;border:0;border-radius:14px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 2px transparent}
 .re-item[aria-pressed="true"]{background:color-mix(in srgb,var(--mint) 16%,var(--surface));box-shadow:inset 0 0 0 2.5px var(--mint)}
+/* おきものを 出して いる ときは よこに ながい 1れつ（指で よこに すべらせる。高さは かわらない＝おへやの わくが ちぢまない） */
+.re-items.many{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -12px;padding:0 12px;scroll-padding:0 12px}
+.re-items.many::-webkit-scrollbar{display:none}
+.re-items.many .re-item{flex:0 0 auto;padding:0 14px;white-space:nowrap}
 .re-acts{display:flex;gap:8px}
 .re-btn{flex:1 1 0;min-height:50px;border:0;border-radius:16px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px;font-weight:900;cursor:pointer}
 .re-btn.primary{background:var(--mint);color:var(--on-mint);box-shadow:0 4px 0 color-mix(in srgb,var(--mint) 60%,#000)}
@@ -851,6 +851,8 @@ button{font:inherit;color:inherit}
 .rsw-bed{position:absolute;left:10%;top:22%;width:80%;height:auto}
 .rsw-win{--vw1:#8FA8C6;--vw2:#A9C2DA;--vwin:rgba(255,255,255,.55);--vsea:#5FA8D8;background:linear-gradient(#9ED2F4,#DDF2FF);box-shadow:inset 0 0 0 5px #FFFFFF,inset 0 0 0 6px rgba(0,0,0,.08)}
 .rsw-win svg{position:absolute;inset:0;width:100%;height:100%}
+.rsw-oki{background:linear-gradient(#F4EDE2,#E9DCC6)}
+.rsw-oki svg{position:absolute;left:12%;top:10%;width:76%;height:80%}
 .seasonrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13px;color:var(--ink-soft);flex-wrap:wrap}
 .mini-seg{margin:0;min-width:140px}
 .mini-seg button{padding:6px 10px;font-size:13px}
@@ -1447,8 +1449,6 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
     </div>
     <div class="shade"></div>
     <div class="toast" id="toast" role="status"></div>
-    <!-- 多頭飼い（2026-12-14）：えらぶ 子の 丸（2ひき いじょう いる ときだけ。Kids.paint） -->
-    <div class="kidpick" id="kidPick" role="group" aria-label="おせわする 子" hidden></div>
     <div class="hint" id="hint" hidden>なでなでしてみてね</div>
     <div class="zoomhint" id="zoomHint" hidden>ここを おすと ちかくで 見られるよ</div>
     <button class="rotbtn" id="rotL" type="button" aria-label="おへやを 左に まわす" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9.5A7.5 7.5 0 1 1 5 14"/><path d="M4.5 4.5v5.2h5.2"/></svg></button>
@@ -1923,9 +1923,12 @@ const DECOR = {
 };
 const DECOR_CATS = [['wall','かべがみ'],['floor','ゆか'],['rug','ラグ'],['bed','ベッド'],['view','まどのけしき']];
 const ROOM_DEFAULT = { wall:'mint_dots', floor:'wood_light', rug:'blue', bed:'pink', view:'sky', season:true };
-/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：ゆかは N×N マス。N は なかよしLv で ふえる（[Lv, N]。セーブには 持たない） */
-const ROOM_SIZES = [[1, 5], [12, 6], [30, 7], [55, 8]];
-function roomSize(lv){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return n; }
+/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：ゆかは N×N マス。N は なかよしLv（[Lv, N]）と いっしょに くらす 子の 数で ふえる（セーブには 持たない）。
+   2026-12-14 オーナー決定「Lvも 子の数も」：6×6 は Lv8・7×7 は Lv20・8×8 は Lv40（前は Lv12・30・55）、2ひき いじょうで +1マス（さいだい ROOM_MAX）。
+   pets＝いっしょに くらす 子の 数（いちばん上の 子も 入れて。書かなければ 1）。おうちの ひろさは roomOf（js_rules.js） */
+const ROOM_SIZES = [[1, 5], [8, 6], [20, 7], [40, 8]];
+const ROOM_MAX = 9;
+function roomSize(lv, pets = 1){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return Math.min(ROOM_MAX, n + (pets >= 2 ? 1 : 0)); }
 /* マスに おける 家具（だんかい 2）。場所は 家具の まんなかの マス [u, v]（奥の かどが 0,0。0.5 きざみ）。
    d＝ゆかの 上の まるい 大きさ（マス。かさなりを 見る）、m＝かべ・ふちから あける マス、flat＝しきもの（ほかの 家具と かさなって よい）。
    セーブ（st.room.place）は「ない＝はじめの 置き方（おへやの ひろさに 合わせて うごく）」か「5つ ぜんぶ そろった 置き方」の どちらか */
@@ -1961,6 +1964,38 @@ function furnPlace(place, n){
     if (furnClash(FURN[i], out[FURN[i].id], FURN[j], out[FURN[j].id])) return null;
   }
   return out;
+}
+/* おきもの（2026-12-14 多頭飼い だんかい 4。見本 7 の 8こ＝オーナー「全部いい感じ」）。家具と 同じく ゆかの マスに おく（0.5 きざみ・かさならない）。
+   lv＝おうちの Lv で ひらく（homeLv）、d・m は FURN と 同じ、w＝絵の はば（マス。絵は js_features.js の OKI_ART・3D は src/room3d/oki.js＝サーバーには 入れない）、
+   at＝はじめに おく ときの 候補（マイナスは n＋値。おけなければ ほかの マスを さがす＝Rules.okiSpot）。
+   セーブは st.room.oki＝[{ id, at:[u, v] }]（出して いる ものだけ・ない＝なにも 出して いない＝前と 同じ 形）。id は 家具（FURN）と かぶらない こと */
+const OKI = [
+  { id:'bear',     ja:'くまの ぬいぐるみ', lv:3,  d:.6,  m:.5, w:.5,   at:[3.5, .5] },
+  { id:'toybox',   ja:'おもちゃばこ',     lv:7,  d:.9,  m:.5, w:.8,   at:[-1, -2.5] },
+  { id:'table',    ja:'まるい テーブル',   lv:12, d:.9,  m:.5, w:.72,  at:[1.5, 4.5] },
+  { id:'shelf',    ja:'ほんだな',         lv:18, d:1.1, m:.5, w:1.05, at:[2.5, .5] },
+  { id:'tower',    ja:'キャットタワー',   lv:25, d:1,   m:.5, w:.9,   at:[.5, .5] },
+  { id:'sofa',     ja:'ソファ',           lv:32, d:1.6, m:1,  w:1.75, at:[1, 2.5] },
+  { id:'house',    ja:'ペットハウス',     lv:39, d:1.2, m:.5, w:1.1,  at:[-1.5, 3.5] },
+  { id:'bigplant', ja:'おおきな うえき',   lv:46, d:.8,  m:.5, w:.9,   at:[.5, -3] },
+];
+const OKI_BY_ID = Object.fromEntries(OKI.map(o => [o.id, o]));
+/* 家具・おきものの 形（id から。知らない id は null） */
+const roomItem = id => hasId(FURN_BY_ID, id) ? FURN_BY_ID[id] : hasId(OKI_BY_ID, id) ? OKI_BY_ID[id] : null;
+/* 出して いる おきものの 形を そろえる：知っている id を 1つずつ・はんいの 中・家具の 置き方 F（id → [u, v]）と 前の おきものに かさならない もの だけ
+   （だめな ものは その 1こだけ はずす＝しまう）。外から 来た 値＝ふつうの オブジェクトだけ・場所は furnSpot（数だけ）。のこらなければ null */
+function okiPlace(list, F, n){
+  if (!Array.isArray(list)) return null;
+  const out = [], W = Object.assign({}, F);
+  for (const x of list.slice(0, 64)){
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const o = hasId(x, 'id') && hasId(OKI_BY_ID, x.id) ? OKI_BY_ID[x.id] : null;
+    if (!o || hasId(W, o.id)) continue;
+    const p = hasId(x, 'at') ? furnSpot(o, x.at, n) : null;
+    if (!p || Object.keys(W).some(k => furnClash(o, p, roomItem(k), W[k]))) continue;
+    W[o.id] = p; out.push({ id:o.id, at:p });
+  }
+  return out.length ? out : null;
 }
 /* ===== color utils ===== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -3112,6 +3147,8 @@ function homeLv(st){
   for (const k of kidsOf(r)) lv = Math.max(lv, levelInfo(k.stats.love).lv);
   return lv;
 }
+/* おうちの おへやの ひろさ（N×N の N）：いちばん なかよしの 子の Lv と、いっしょに くらす 子の 数から（js_data3.js の roomSize） */
+const roomOf = st => roomSize(homeLv(st), 1 + kidsOf(st).length);
 /* いっしょに くらせる 数（homeLv から） */
 const kidSlots = lv => Math.min(KID_MAX, 1 + KID_LV.filter(l => lv >= l).length);
 /* みんな（いちばん上の 子が さき・あとは 番号の じゅん）：{ no, pet, stats, … } の 見かた */
@@ -3480,7 +3517,7 @@ const Rules = {
       const w = hasId(WEAR_BY_ID, data.id) ? WEAR_BY_ID[data.id] : null;
       if (w) this.addAlbum(st, 'wear', `はじめての${w.ja.replace(/（.*?）/, '')}`, `${w.ja}、にあってるね`, 'dress');
     }
-    if (type === 'room') this.first(st, 'room', 'はじめてのもようがえ', data.ja ? `${data.ja}にしたよ` : '', 'room');
+    if (type === 'room') this.first(st, 'room', 'はじめてのもようがえ', data.su || (data.ja ? `${data.ja}にしたよ` : ''), 'room');
   },
 
   /* ----- opening the app: milestones, the season's event, a souvenir, the streak notices ----- */
@@ -3697,26 +3734,81 @@ const Rules = {
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
-  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
-     p.id が 'reset' なら はじめの 置き方に もどす。おへやの ひろさは なかよしLv から（画面からは うけとらない）。
-     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。ほうび・記録は なし */
-  roomN(st){ return roomSize(homeLv(st)); },
+  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具か 出して いる おきもの（2026-12-14）、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
+     p.id が 'reset' なら はじめの 置き方に もどす（おきものは かべぎわの はじめの 場所へ）。おへやの ひろさは なかよしLv と 子の 数から（roomOf。画面からは うけとらない）。
+     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。家具・おきもの どうしは かさならない。ほうび・記録は なし */
+  roomN(st){ return roomOf(st); },
   furn(st){ const n = this.roomN(st); return furnPlace(st.room.place, n) || furnDefault(n); },
+  /* おきもの（2026-12-14 多頭飼い だんかい 4）：出して いる もの（形は ensureState が そろえる）と、家具と あわせた 場所（id → [u, v]。写し） */
+  okis(st){ return Array.isArray(st.room.oki) ? st.room.oki : []; },
+  where(st){ const W = this.furn(st); for (const o of this.okis(st)) W[o.id] = o.at.slice(); return W; },
+  /* おきもの o を おく マス：はじめの 候補（o.at）→ かべに ちかい じゅん（奥から）。はんいの 中・W（id → [u, v]）の どれとも かさならない・
+     まんなか（うちのこが すわる ところ）は あける。なければ null。サーバーも 同じ じゅんで さがす（画面から 場所は うけとらない） */
+  okiSpot(o, W, n){
+    const ok = q => q[0] >= o.m && q[0] <= n - o.m && q[1] >= o.m && q[1] <= n - o.m && Math.hypot(q[0] - n / 2, q[1] - n / 2) >= 1.5
+      && Object.keys(W).every(k => !furnClash(o, q, roomItem(k), W[k]));
+    const first = o.at.map(x => x < 0 ? n + x : x);
+    if (ok(first)) return first;
+    const wall = q => Math.min(q[0], q[1], n - q[0], n - q[1]), list = [];
+    for (let u = o.m; u <= n - o.m; u += .5) for (let v = o.m; v <= n - o.m; v += .5) list.push([u, v]);
+    list.sort((a, b) => wall(a) - wall(b) || (a[0] + a[1]) - (b[0] + b[1]) || a[0] - b[0]);
+    return list.find(ok) || null;
+  },
+  /* もとの ばしょ：家具は はじめの 置き方、出して いる おきものは じゅんに okiSpot（おけない ものは のこらない） */
+  layout0(st){
+    const n = this.roomN(st), W = furnDefault(n), oki = [];
+    for (const x of this.okis(st)){ const o = OKI_BY_ID[x.id], at = this.okiSpot(o, W, n); if (at){ W[o.id] = at; oki.push({ id:o.id, at }); } }
+    return { W, oki };
+  },
+  /* 「もとの ばしょに」で かわる ことが あるか（おきものが なければ 前と 同じ＝家具を うごかした ことが あるか） */
+  canReset(st){ return this.okis(st).length ? JSON.stringify(this.layout0(st).W) !== JSON.stringify(this.where(st)) : !!st.room.place; },
   place(st, p){
     if (p.id === 'reset'){
-      if (!st.room.place) return { ok:false, why:'same' };
-      delete st.room.place;
+      if (!this.canReset(st)) return { ok:false, why:'same' };
+      if (!this.okis(st).length){ delete st.room.place; return { ok:true }; }
+      const L = this.layout0(st);
+      st.room.place = furnDefault(this.roomN(st));
+      if (L.oki.length) st.room.oki = L.oki; else delete st.room.oki;
       return { ok:true };
     }
-    const n = this.roomN(st), f = hasId(FURN_BY_ID, p.id) ? FURN_BY_ID[p.id] : null;
-    const at = f ? furnSpot(f, p.at, n) : null;
+    /* 家具か、出して いる おきもの（出して いない おきものは うごかせない） */
+    const n = this.roomN(st), f = roomItem(p.id), oki = !!f && hasId(OKI_BY_ID, p.id);
+    if (!f || (oki && !this.okis(st).some(x => x.id === f.id))) return { ok:false, why:'spot' };
+    const at = furnSpot(f, p.at, n);
     if (!at) return { ok:false, why:'spot' };
-    const cur = this.furn(st);
-    if (cur[f.id][0] === at[0] && cur[f.id][1] === at[1]) return { ok:false, why:'same' };
-    for (const g of FURN) if (g.id !== f.id && furnClash(f, at, g, cur[g.id])) return { ok:false, why:'clash', hit:g.id };
-    cur[f.id] = at;
-    st.room.place = cur;
+    const W = this.where(st);
+    if (W[f.id][0] === at[0] && W[f.id][1] === at[1]) return { ok:false, why:'same' };
+    for (const k of Object.keys(W)) if (k !== f.id && furnClash(f, at, roomItem(k), W[k])) return { ok:false, why:'clash', hit:k };
+    if (oki){
+      st.room.place = this.furn(st);
+      st.room.oki = this.okis(st).map(x => x.id === f.id ? { id:x.id, at } : x);
+    } else {
+      const cur = this.furn(st);
+      cur[f.id] = at;
+      st.room.place = cur;
+    }
     return { ok:true };
+  },
+  /* おきものを 出す（p.on＝true）・しまう（false）。出す ときは おうちの Lv で ひらいて いる もの・場所は okiSpot（おく ところが なければ space）。
+     出す ときに 家具の 置き方も セーブに 書く（おへやが ひろがっても 家具が おきものに かさならない）。出すのは もようがえ（おねがい・はじめて の 記録） */
+  oki(st, p, ev){
+    const o = hasId(OKI_BY_ID, p.id) ? OKI_BY_ID[p.id] : null;
+    if (!o) return { ok:false, why:'bad' };
+    const list = this.okis(st), out = list.some(x => x.id === o.id);
+    if (!p.on){
+      if (!out) return { ok:false, why:'same' };
+      const rest = list.filter(x => x.id !== o.id);
+      if (rest.length) st.room.oki = rest; else delete st.room.oki;
+      return { ok:true };
+    }
+    if (out) return { ok:false, why:'same' };
+    if (homeLv(st) < o.lv) return { ok:false, why:'locked' };
+    const at = this.okiSpot(o, this.where(st), this.roomN(st));
+    if (!at) return { ok:false, why:'space' };
+    st.room.place = this.furn(st);
+    st.room.oki = list.concat([{ id:o.id, at }]);
+    this.track(st, 'room', { su:`${o.ja}を おいたよ` }, ev);
+    return { ok:true, at };
   },
   /* パズル：うけとるのは たね（seed）と 手順（moves）だけ。ここで 再生して クリアと 点数を決める。
      ほうび（ごきげん・なかよし）は クリアしたか だけで、1日 PUZZLE.perDay 回まで。さいこう点は アルバムに（1日1つ） */
@@ -3827,6 +3919,7 @@ const Rules = {
       case 'room': r = this.room(st, p, ev); break;
       case 'season': r = this.season(st, p, ev); break;
       case 'place': r = this.place(st, p, ev); break;
+      case 'oki': r = this.oki(st, p, ev); break;
       case 'puzzle': r = this.puzzle(st, p, ev); break;
       case 'run': r = this.run(st, p, ev); break;
       default: r = { ok:false, why:'unknown' };
@@ -3919,16 +4012,18 @@ function petWear(){ return Rules.wear(me()); }
 function nextupHtml(nx){
   return `<p class="nextup"><span class="nx-head">つぎのごほうび</span><span class="nx-body"><b>Lv.${nx.lv}</b> <span class="nx-item">${esc(nx.ja)}</span></span></p>`;
 }
-/* つぎの ごほうび：おやつ・げいは その子の Lv（lv）、きせかえ・もようがえ・おへやの ひろさ・2ひきめ／3びきめは おうちの Lv（hl。1ぴきだけなら 同じ）。
+/* つぎの ごほうび：おやつ・げいは その子の Lv（lv）、きせかえ・もようがえ・おきもの・おへやの ひろさ・2ひきめ／3びきめは おうちの Lv（hl。1ぴきだけなら 同じ）。
    出す Lv は その子の Lv で かぞえた もの（おうちの ものは その子が その Lv に なると ひらく）＝おうちで もう ひらいて いる ものは 出さない */
-function nextReward(lv, hl = lv, sp = me().pet.species){
+function nextReward(lv, hl = lv, sp = me().pet.species, pets = S ? petsOf(S).length : 1){
   const items = [], h = Math.max(lv, hl);
   (TREATS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'おやつ「' + t.ja + '」' }); });
   WEAR.forEach(w => { if (w.lv > h) items.push({ lv:w.lv, ja:'きせかえ「' + w.ja + '」' }); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > h) items.push({ lv:d.lv, ja:'もようがえ「' + d.ja + '」' }); }));
+  OKI.forEach(o => { if (o.lv > h) items.push({ lv:o.lv, ja:'おきもの「' + o.ja + '」' }); });
   (TRICKS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'げい「' + t.ja + '」' }); });
-  ROOM_SIZES.forEach(([l, n]) => { if (l > h) items.push({ lv:l, ja:'ひろい おへや（' + n + '×' + n + 'マス）' }); });
+  /* 同じ Lv なら 2ひきめ／3びきめを さきに（Lv20 は 7×7 と 2ひきめが いっしょ）。おへやの ひろさは いまの 子の 数で */
   KID_LV.forEach((l, i) => { if (l > h) items.push({ lv:l, ja:(i + 2) + 'ひきめの 子を むかえられる' }); });
+  ROOM_SIZES.forEach(([l]) => { const n = roomSize(l, pets); if (l > h && n > roomSize(h, pets)) items.push({ lv:l, ja:'ひろい おへや（' + n + '×' + n + 'マス）' }); });
   items.sort((a, b) => a.lv - b.lv);
   return items[0] || null;
 }
@@ -4078,7 +4173,7 @@ const Persist = {
 };
 
 /* ----- ななめの おへや（2026-12-03。docs/PROJECT.md 5章「ななめの おへや」）-----
-   ゆかは N×N マス（N は なかよしLv で ふえる＝js_data3.js の ROOM_SIZES・roomSize。セーブには 持たない）。ゆかの 上の 場所は マス (u, v)：奥の かどが (0,0)、
+   ゆかは N×N マス（N は なかよしLv と 子の 数で ふえる＝js_data3.js の ROOM_SIZES・roomSize、js_rules.js の roomOf。セーブには 持たない）。ゆかの 上の 場所は マス (u, v)：奥の かどが (0,0)、
    u は 右の かべに そって 手前へ、v は 左の かべに そって 手前へ。画面では #world（ましかくの わく）の %：x = 50 + 50(u−v)/N、y = 46 + 25(u+v)/N。
    うちのこの 場所 Pet.x・Pet.y、家具の 場所は この %（よこ・たて とも わくの はばの %＝同じ 長さ）。
    カメラ：z＝0 は おへや ぜんたい、1 は ちかく（うちのこが 前と 同じ 大きさ）。ちかくでは うちのこを おいかける。見た目だけ（ルール・セーブに さわらない）。
@@ -4127,8 +4222,9 @@ const Room = {
   half(y, m = 0){ return Math.max(0, 50 - Math.abs(y - (this.Y0 + 25)) * 2 - m); },
   /* ゆかの 上の でたらめな 場所。a・b は 0〜1 の 乱数（よこ・たての 順）、pad は かべ・ふちから あける マス */
   rand(a, b, pad = .7){ const s = this.n - pad * 2; return this.pt(pad + a * s, pad + b * s); },
-  setLevel(lv){
-    const n = roomSize(lv);
+  /* おへやの ひろさを n に（かわらなければ なにも しない）。setLevel は Lv と 子の 数から（ためしの 道具も つかう） */
+  setLevel(lv, pets = 1){ return this.setN(roomSize(lv, pets)); },
+  setN(n){
     if (n === this.n && this.cw) return false;
     this.n = n;
     return this.layout();
@@ -4172,7 +4268,7 @@ const Room = {
     const go = () => {
       this.turnT = null;
       if (Pet.busy) return;
-      const c = this.cell(Pet.x, Pet.y), n = this.n, mc = Mates.cells();   /* なかまも 同じ マスの まま（多頭飼い） */
+      const c = this.cell(Pet.x, Pet.y), n = this.n, mc = Mates.cells();   /* ほかの 子も 同じ マスの まま（多頭飼い） */
       this.r = (this.r + (d > 0 ? 1 : 3)) % 4;
       try { localStorage.setItem(ROT_KEY, String(this.r)); } catch(e){}
       /* あるいている とちゅうなら その場で とまる（moveTo の つづきを やめる）。うしろすがた（まどの 外を 見る）も すわりなおす */
@@ -4190,11 +4286,13 @@ const Room = {
   },
   /* 家具の 置き方（マス）。セーブに そろった 置き方が あれば それ、なければ はじめの 置き方（js_data3.js の furnDefault） */
   furn(){ return S ? Rules.furn(S) : furnDefault(this.n); },
+  /* 家具と 出して いる おきもの（多頭飼い だんかい 4）の 場所（id → マス） */
+  where(){ return S ? Rules.where(S) : furnDefault(this.n); },
   /* 季節の 置きものの 場所：かべぎわの 候補から、家具と かさならない はじめの ところ（見た目だけ。セーブに 持たない） */
   decoSpot(F){
     const n = this.n, deco = { d:.9 };
     const list = [[n * .4, .55], [n * .62, .55], [.55, n * .3], [.55, n * .72], [n * .22, .55], [n * .8, .55]];
-    return list.find(c => FURN.every(f => !furnClash(deco, c, f, F[f.id]))) || list[0];
+    return list.find(c => Object.keys(F).every(k => !furnClash(deco, c, roomItem(k), F[k]))) || list[0];   /* おきものとも かさならない */
   },
   place(){
     const n = this.n, put = (sel, p, flat) => {
@@ -4202,7 +4300,7 @@ const Room = {
       el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%';
       if (!flat) el.style.zIndex = String(this.zi(p.y));
     };
-    const F = this.furn(), at = id => this.pt(F[id][0], F[id][1]), lamp = at('lamp'), deco = this.decoSpot(F);
+    const F = this.furn(), at = id => this.pt(F[id][0], F[id][1]), lamp = at('lamp'), deco = this.decoSpot(this.where());
     Object.assign(BOWL, at('bowl')); Object.assign(BED, at('bed')); Object.assign(RUG, at('rug'));
     put('.rug', RUG, true);
     put('.cushion', BED, true);
@@ -4212,6 +4310,7 @@ const Room = {
     put('#evDeco', this.pt(deco[0], deco[1]));   /* 季節の 置きもの：右の かべぎわ（まんなかに すわる うちのこの うしろに かさならない） */
     /* よるの ライトの あかり（かさの 高さに） */
     put('.lampglow', { x:lamp.x, y:lamp.y - 100 * .62 / n }, true);
+    renderOki();   /* おきもの（js_features.js。多頭飼い だんかい 4） */
   },
   /* おへやの 絵が ある ところ（#world の px）。かべの 上の ふち・ゆかの あつみまで */
   bounds(){
@@ -4433,7 +4532,7 @@ const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-mo
 const Pet = {
   el: $('#pet'), x:50, y:80, busy:false, sleeping:false, expr:null, tok:0, sayT:null, wakeUntil:0, pose:'sit', gest:null, gtok:0, ateAt:0, playedAt:0,
   view:'front', dir:'r', ttok:0, ptok:0, rub:null, stok:0,
-  /* 多頭飼い（2026-12-14）：おへやの なかまの 子（Mates）も 同じ うごきを つかう（PET_BASE）。art＝絵の 入れもの・bub＝ふきだし（なかまは なし）・
+  /* 多頭飼い（2026-12-14）：おせわして いない うちのこ（Mates）も 同じ うごきを つかう（PET_BASE）。art＝絵の 入れもの・bub＝ふきだし（ほかの 子は なし）・
      cam＝カメラが おいかける（えらんで いる 子だけ）・data()＝その子の 見かた（えらんで いる 子は me()） */
   art: $('#petArt'), bub: $('#bubble'), cam:true,
   data(){ return me(); },
@@ -4611,6 +4710,7 @@ const Pet = {
     /* ゆかの 外（かべの 中・ふちの 先）へは 行かない：家具を かべぎわ・すみに 置いても、その よこ・うしろの 行き先を ゆかの 中に もどす */
     { const c = Room.cell(x, y), lo = .35, hi = Room.n - .35;
       if (c.u < lo || c.u > hi || c.v < lo || c.v > hi){ const p = Room.pt(clamp(c.u, lo, hi), clamp(c.v, lo, hi)); x = p.x; y = p.y; } }
+    if (this === Pet) Mates.yieldTo(x, y);   /* 多頭飼い：行く ところに ほかの 子が いたら よけて もらう */
     const d = Room.old(Math.hypot(x - this.x, (y - this.y) * 2));
     /* ひろい おへやでは 道のりが 長く なる：おせわの とちゅうは 1.7秒、ひまな ときは 5秒より 長く ならない ように はやあしに */
     let ms = Math.max(260, d * 36 / speed);
@@ -4676,10 +4776,12 @@ const Pet = {
   },
 };
 
-/* ----- 多頭飼い：おへやの なかま（2026-12-14。docs/TATOU_DESIGN.md 6章）-----
-   えらんで いない 子を おへやに 出す（見た目と ひまな ときの うごき だけ。おせわ・ふきだし・カメラは えらんで いる 子＝Pet）。
-   うごきは Pet と 同じ もの（PET_BASE＝ここで 写した もの。あとから js_room3d.js が Pet を 包んでも なかまには かからない）。
-   なかまを タップすると その子を えらぶ（Kids.pick）。ひまな ときの うごきは 見た目だけ（Math.random で よい。ルール・セーブに さわらない） */
+/* ----- 多頭飼い：おせわして いない うちのこ（2026-12-14。docs/TATOU_DESIGN.md 6章）-----
+   どの 子も「うちのこ」（なかま・おまけ では ない。2026-12-14 オーナー）。おせわは いつも 1ぴき＝Pet（#pet。ふきだし・カメラも）、
+   ほかの 子（Mates。コードの 名前の まま）は おへやに いて、見た目と ひまな ときの うごき だけ。
+   うごきは Pet と 同じ もの（PET_BASE＝ここで 写した もの。あとから js_room3d.js が Pet を 包んでも ほかの 子には かからない）。
+   ほかの 子を タップすると その子が へんじを して、その子の おせわに なる（Kids.pick。えらぶ ための 丸などは 出さない＝2026-12-14 オーナー）。
+   ひまな ときの うごきは 見た目だけ（Math.random で よい。ルール・セーブに さわらない） */
 const PET_BASE = Object.assign({}, Pet);
 const Mates = {
   list:[],
@@ -4692,7 +4794,13 @@ const Mates = {
       x:50, y:80, busy:false, sleeping:false, expr:null, tok:0, wakeUntil:0, pose:'sit', gest:null, gtok:0, ateAt:0, playedAt:0,
       view:'front', dir:'r', ttok:0, ptok:0, rub:null, stok:0, zz:null, idleT:null });
     m.data = function(){ return petOf(this.no); };
-    el.addEventListener('click', () => Kids.pick(m.no));
+    /* タップは ポインターの イベントで うけとる（Pet と 同じ）。下で touchstart を とめて いるので、指では click が 来ない
+       （iPhone で ほかの 子を さわっても へんじ しなかった。2026-12-15 オーナー）。m.no は タップした ときの 子（入れかわると かわる） */
+    let tap = null;
+    el.addEventListener('pointerdown', e => { tap = { x:e.clientX, y:e.clientY, ok:true }; try { el.setPointerCapture(e.pointerId); } catch(_){} });
+    el.addEventListener('pointermove', e => { if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 12) tap.ok = false; });
+    el.addEventListener('pointerup', () => { const t = tap; tap = null; if (t && t.ok && !Room.pinching) Kids.pick(m.no); });
+    el.addEventListener('pointercancel', () => { tap = null; });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); Kids.pick(m.no); } });
     const still = e => { if (e.cancelable) e.preventDefault(); };   /* LINE の 中で ページごと 引っぱられない ように（Pet と 同じ） */
     el.addEventListener('touchstart', still, { passive:false });
@@ -4701,8 +4809,8 @@ const Mates = {
     return m;
   },
   drop(m){ clearTimeout(m.idleT); clearInterval(m.zz); m.tok++; m.gtok++; m.el.remove(); },
-  label(m){ const d = m.data(); m.el.setAttribute('aria-label', d ? d.pet.name + 'を えらぶ' : 'えらぶ'); },
-  /* えらんで いない 子 ぜんぶに なかまを 1つずつ（いない 子の なかまは けす）。fresh＝場所を はじめから（Game.start） */
+  label(m){ const d = m.data(); m.el.setAttribute('aria-label', d ? d.pet.name + 'の おせわを する' : 'おせわを する'); m.el.dataset.no = String(m.no); },
+  /* おせわして いない 子 ぜんぶを 1ぴきずつ（いなく なった 子は けす）。fresh＝場所を はじめから（Game.start） */
   sync(fresh){
     const want = S ? petsOf(S).map(noOf).filter(no => no !== Kids.sel) : [];
     this.list = this.list.filter(m => { if (want.indexOf(m.no) >= 0) return true; this.drop(m); return false; });
@@ -4741,15 +4849,27 @@ const Mates = {
     });
   },
   tick(m, delay){ clearTimeout(m.idleT); m.idleT = setTimeout(() => this.step(m), delay != null ? delay : 4000 + Math.random() * 7000); },
-  /* ゆかの でたらめな 場所（えらんで いる 子・ほかの なかまの すぐ よこは さける） */
-  free(){
+  /* ゆかの でたらめな 場所（おせわして いる 子・ほかの 子の すぐ よこ と、さける 点 avoid は さける） */
+  free(avoid){
     const near = (p, q) => Room.old(Math.hypot(p.x - q.x, (p.y - q.y) * 2)) < 34;
     let p = null;
-    for (let i = 0; i < 6; i++){
+    for (let i = 0; i < 8; i++){
       p = Room.rand(Math.random(), Math.random());
-      if (!near(p, Pet) && this.list.every(o => !near(p, o))) break;
+      if (!near(p, Pet) && !(avoid && near(p, avoid)) && this.list.every(o => !near(p, o))) break;
     }
     return p;
+  },
+  /* おせわして いる 子が ごはん皿・ベッド などへ 行く とき、そこに いる 子は よこへ よける
+     （2ひきが ぴったり かさなると、うしろの 子が 見えず タップも できない。2026-12-15） */
+  yieldTo(x, y){
+    const at = { x, y };
+    this.list.forEach(m => {
+      if (Room.old(Math.hypot(m.x - x, (m.y - y) * 2)) >= 28) return;
+      clearTimeout(m.idleT); m.stopGesture();
+      if (m.sleeping) m.wake();
+      const p = this.free(at);
+      m.moveTo(p.x, p.y, .9, 'sit').then(() => { if (this.list.indexOf(m) >= 0) this.tick(m); });
+    });
   },
   async step(m){
     if (this.list.indexOf(m) < 0) return;
@@ -4782,7 +4902,7 @@ const Mates = {
   /* パズル・ラン・ぼうけんの ページを とじた・子が 入れかわった：つぎの うごきを まちなおす */
   stopAll(){ this.list.forEach(m => { clearTimeout(m.idleT); m.tok++; m.gtok++; m.gest = null; }); },
 };
-/* いま えらんで いる 子を かえる（なかまを タップ・上の 子の 丸）。Pet（#pet）と その なかまの 中身・場所・体勢を 入れかえる＝
+/* おせわする 子を かえる（ほかの 子を タップ）。Pet（#pet）と タップした 子の 中身・場所・体勢を 入れかえる＝
    見た目は その場の まま、えらんだ 子が ぴょんと へんじ、カメラが その子へ。おせわ・なでている とちゅう・はじめての 画面では かえない */
 Kids.pick = function(no){
   if (!S || no === this.sel || Pet.busy || dragging || Onboard.busy || !(no === 1 || kidView(S, no))) return false;
@@ -4796,10 +4916,10 @@ Kids.pick = function(no){
   const mx = m.x, my = m.y, mAte = m.ateAt, mPlayed = m.playedAt;
   if (m.sleeping){ m.sleeping = false; clearInterval(m.zz); }
   m.no = this.sel; this.sel = no;
-  /* えらんだ 子（Pet）：なかまの いた ところで すわって へんじ */
+  /* タップした 子（Pet）：その子の いた ところで すわって へんじ */
   Pet.x = mx; Pet.y = my; Pet.ateAt = mAte; Pet.playedAt = mPlayed; Pet.expr = null;
   Pet.mount(); Pet.setPose('sit'); Pet.apply(360);
-  /* 前の 子（なかま）：Pet の いた ところで その 体勢の まま */
+  /* 前の 子：Pet の いた ところで その 体勢の まま */
   m.x = was.x; m.y = was.y; m.ateAt = was.ateAt; m.playedAt = was.playedAt; m.expr = null; m.dir = was.dir;
   m.mount(); m.setPose(was.pose); m.applyView(); m.apply();
   if (was.sleeping) m.sleep();
@@ -4808,27 +4928,11 @@ Kids.pick = function(no){
   renderHeader(); setPlayIcon(); renderStats(); renderReqBadge();
   Game.drawn = Game.keys();
   const cat = me().pet.species === 'cat';
-  Pet.jump(); Pet.wag(1400); Pet.say(pick(cat ? ['にゃ？','なあに？'] : ['ワン！','なあに？']), 1400);
+  Pet.jump(); Pet.flash('happy', 1200); Pet.wag(1400); Pet.say(pick(cat ? ['にゃ？','なあに？'] : ['ワン！','なあに？']), 1400);
   Mates.tick(m);
   idleTick(4000);
   return true;
 };
-/* 上の 子の 丸（2ひき いじょう いる ときだけ。えらんで いる 子は aria-pressed）。顔は 正面の 絵を 大きく して 頭だけ */
-Kids.paint = function(){
-  const box = $('#kidPick');
-  if (!box) return;
-  const ps = S ? petsOf(S) : [];
-  box.hidden = ps.length < 2;
-  if (ps.length < 2){ box.innerHTML = ''; return; }
-  box.innerHTML = ps.map(v => { const no = noOf(v);
-    return `<button class="kp" type="button" data-no="${no}" aria-pressed="${no === this.sel}" aria-label="${esc(v.pet.name)}">${renderPet(v.pet.look, { wear:Rules.wear(v) })}</button>`; }).join('');
-  box.querySelectorAll('[data-no]').forEach(b => b.addEventListener('click', () => {
-    const no = Number(b.dataset.no);
-    if (no === this.sel){ Pet.wake(); Pet.jump(); return; }
-    this.pick(no);
-  }));
-};
-
 /* ----- idle life ----- */
 let idleT = null, lastChat = 0, dragging = false, idleLast = [];
 function idleTick(delay){
@@ -4971,7 +5075,7 @@ function renderStats(){
   $('#lvNum').textContent = 'Lv' + L.lv;
   $('#bLove').style.width = Math.round(L.into / L.need * 100) + '%';
   $('#sLove').textContent = L.max ? 'なかよしMAX' : 'つぎのLvまで あと' + Math.ceil(L.need - L.into);
-  Room.setLevel(homeLv(S));   /* なかよしLv が 上がって おへやが ひろがる とき（かわらなければ なにも しない）。ひろさは おうちの Lv（多頭飼い） */
+  Room.setN(roomOf(S));   /* なかよしLv が 上がって・子が ふえて おへやが ひろがる とき（かわらなければ なにも しない）。ひろさは おうちの Lv と 子の 数（多頭飼い） */
   if (!Pet.busy) Pet.setExpr(Pet.expr);
 }
 /* 写真立ての 写真：えらんで いる 子の 写真（なければ 写真の ある いちばん はじめの 子。1ぴきだけなら その子の 写真。多頭飼い） */
@@ -4984,7 +5088,6 @@ function renderHeader(){
   $('.top').classList.toggle('newday', !!S.created && dayKey(S.created) === dayKey());
   const f = $('#frame'), ph = framePhoto();
   if (ph){ $('#frameImg').src = ph; f.hidden = false; } else f.hidden = true;
-  Kids.paint();
 }
 function lockDock(on){ document.querySelectorAll('.act').forEach(b => b.setAttribute('aria-disabled', on ? 'true' : 'false')); }
 
@@ -5406,13 +5509,14 @@ Pet.el.addEventListener('keydown', e => {
 /* ----- level up ----- */
 /* Lv が from → to に 上がって ひらいた もの。おやつ・げいは その子（sp）の もの、きせかえ・もようがえ・おへやは おうちで はじめて ひらいた ものだけ
    （other＝ほかの 子の いちばん 高い Lv。1ぴきだけなら 0＝前と 同じ） */
-function unlocksBetween(from, to, sp = me().pet.species, other = 0){
+function unlocksBetween(from, to, sp = me().pet.species, other = 0, pets = S ? petsOf(S).length : 1){
   const list = [], f = Math.max(from, other), t2 = Math.max(to, other);
   (TREATS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to) list.push('おやつ「' + t.ja + '」'); });
   WEAR.forEach(w => { if (w.lv > f && w.lv <= t2) list.push('きせかえ「' + w.ja + '」'); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > f && d.lv <= t2 && d.lv > 1) list.push('もようがえ「' + d.ja + '」'); }));
+  OKI.forEach(o => { if (o.lv > f && o.lv <= t2) list.push('おきもの「' + o.ja + '」'); });
   (TRICKS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to && t.lv > 1) list.push('げい「' + t.ja + '」'); });
-  ROOM_SIZES.forEach(([l, n]) => { if (l > f && l <= t2 && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
+  ROOM_SIZES.forEach(([l]) => { const n = roomSize(l, pets); if (l > f && l <= t2 && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
   return list;
 }
 /* なかよしレベルアップ（who：上がった 子。なし＝1ぴきめ） */
@@ -5823,7 +5927,7 @@ const Game = {
     Pet.tok++; Pet.el.style.transition = '';
     Room.loadZoom();
     /* おへやの ひろさは なかよしLv から。ひろさが 同じでも、おぼえた 向き・ズームに 合わせて ならべなおす */
-    if (!Room.setLevel(homeLv(S))) Room.layout();   /* ひろさは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
+    if (!Room.setN(roomOf(S))) Room.layout();   /* ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（多頭飼い） */
     Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.mount();
     Mates.sync(true);   /* 2ひきめ・3びきめ：うしろの 左・右に（1ぴきだけなら なにも しない） */
     renderStats();
@@ -5985,8 +6089,12 @@ function ensureState(st){
     if (!st.kids.length) delete st.kids;
   } else if ('kids' in st) delete st.kids;
   /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
-     おへやの ひろさは おうちで いちばん なかよしの 子の Lv（homeLv。1ぴきだけなら その子の Lv＝前と 同じ） */
-  { const pl = furnPlace(st.room.place, roomSize(homeLv(st))); if (pl) st.room.place = pl; else delete st.room.place; }
+     おへやの ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（roomOf。1ぴきだけなら その子の Lv だけ） */
+  /* おきもの（2026-12-14 多頭飼い だんかい 4）：ない セーブは ない まま。だめな 1こは はずす（okiPlace）。出して いる ものが あれば 家具の 置き方も
+     セーブに 書く（おへやが ひろがっても 家具が うごいて おきものに かさならない ように＝Rules.oki と 同じ） */
+  { const n = roomOf(st), pl = furnPlace(st.room.place, n), ok = okiPlace(st.room.oki, pl || furnDefault(n), n);
+    if (pl) st.room.place = pl; else delete st.room.place;
+    if (ok){ st.room.oki = ok; if (!st.room.place) st.room.place = furnDefault(n); } else delete st.room.oki; }
   st.tricks = obj(st.tricks) ? st.tricks : {};
   for (const [k, v] of Object.entries(st.tricks)){
     if (obj(v)){ v.p = num(v.p, 0, 0, 99); v.ok = !!v.ok; } else delete st.tricks[k];
@@ -6331,7 +6439,7 @@ function kidOpenModal(ns){
   const n = Math.max.apply(null, open), which = open.sort().map(k => k + 'ひきめ').join('・');
   Modal.show({ label:'いっしょに くらす 子', confetti:true,
     html:() => `${petCard('', MPET.hello)}<h3>いっしょに くらす 子を<br>むかえられるよ！</h3>
-      <p>なかよしLv ${KID_LV[n - 2]} に とどいたので、${which}の 子を むかえられるように なりました。</p>
+      <p>なかよしLv ${KID_LV[n - 2]} に とどいたので、${which}の 子を むかえられるように なりました。${have === 1 ? 'むかえると おへやも ひろく なります。' : ''}</p>
       <p class="note">1ぴきで のんびり 育てても だいじょうぶ。あとからでも、メニューの「いっしょに くらす 子を むかえる」から むかえられます。</p>
       <div class="btnrow"><button class="btn" type="button" data-close>いまは いい</button><button class="btn primary" type="button" data-close="kid">むかえる</button></div>`,
   }).then(v => { if (v === 'kid' && !Act.waiting()) Onboard.openKid(); });
@@ -6472,6 +6580,34 @@ function renderSeason(){
   stage.dataset.event = ev ? ev.id : '';
 }
 
+/* ===== おきもの（2026-12-14 多頭飼い だんかい 4。docs/TATOU_DESIGN.md 8章）=====
+   正面の 絵（家具と 同じ 見え方。見本 7 の 絵＝tools/oki_sample.py）。データ・ルールは js_data3.js の OKI と Rules.oki・Rules.place（場所は ゆかの マス）、
+   3D の 形は src/room3d/oki.js。[viewBox, 絵] */
+const OKI_ART = {
+  bear:['0 0 64 66', '<ellipse cx="32" cy="63" rx="22" ry="3" fill="rgba(58,40,60,.16)"/><ellipse cx="32" cy="46" rx="17" ry="15" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.4"/><ellipse cx="32" cy="49" rx="9" ry="8" fill="#F0D2B0"/><ellipse cx="20" cy="58" rx="7" ry="5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><ellipse cx="44" cy="58" rx="7" ry="5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="18" cy="12" r="6.5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="46" cy="12" r="6.5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="32" cy="22" r="14" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.4"/><ellipse cx="32" cy="27" rx="6.5" ry="5" fill="#F0D2B0"/><circle cx="26.5" cy="20" r="1.9" fill="#3A2F3A"/><circle cx="37.5" cy="20" r="1.9" fill="#3A2F3A"/><ellipse cx="32" cy="25.5" rx="2.2" ry="1.6" fill="#3A2F3A"/><path d="M24 35l8 3 8-3-2 6-6-2-6 2z" fill="#F0728E" stroke="#B5577A" stroke-width="1.6" stroke-linejoin="round"/>'],
+  toybox:['0 0 100 86', '<ellipse cx="50" cy="82" rx="42" ry="4" fill="rgba(58,40,60,.16)"/><circle cx="32" cy="30" r="11" fill="#6FABE3" stroke="#3F74A8" stroke-width="2.2"/><path d="M27 22c3 4 3 12 0 16M37 22c-3 4-3 12 0 16" stroke="#FFFFFF" stroke-width="2" fill="none"/><path d="M54 36L72 22" stroke="#C9A97A" stroke-width="10" stroke-linecap="round"/><circle cx="56.1" cy="38.8" r="5" fill="#C9A97A"/><circle cx="51.9" cy="33.2" r="5" fill="#C9A97A"/><circle cx="74.1" cy="24.8" r="5" fill="#C9A97A"/><circle cx="69.9" cy="19.2" r="5" fill="#C9A97A"/><path d="M54 36L72 22" stroke="#FFF6E6" stroke-width="6" stroke-linecap="round"/><circle cx="56.1" cy="38.8" r="3.4" fill="#FFF6E6"/><circle cx="51.9" cy="33.2" r="3.4" fill="#FFF6E6"/><circle cx="74.1" cy="24.8" r="3.4" fill="#FFF6E6"/><circle cx="69.9" cy="19.2" r="3.4" fill="#FFF6E6"/><rect x="8" y="34" width="84" height="46" rx="6" fill="#F5C562" stroke="#B98A2E" stroke-width="2.6"/><rect x="8" y="34" width="84" height="10" rx="4" fill="#F8D584" stroke="#B98A2E" stroke-width="2.4"/><g fill="#E0A63C"><ellipse cx="50" cy="65" rx="7" ry="6"/><circle cx="41" cy="56" r="3"/><circle cx="47" cy="53" r="3"/><circle cx="53" cy="53" r="3"/><circle cx="59" cy="56" r="3"/></g>'],
+  table:['0 0 84 84', '<ellipse cx="42" cy="80" rx="24" ry="3.5" fill="rgba(58,40,60,.16)"/><path d="M42 38v38M30 78h24" stroke="#8A5A3B" stroke-width="4.5" stroke-linecap="round"/><ellipse cx="42" cy="37" rx="38" ry="11" fill="#E0B07A" stroke="#8A5A3B" stroke-width="2.6"/><ellipse cx="42" cy="34" rx="38" ry="11" fill="#F0C997" stroke="#8A5A3B" stroke-width="2.6"/><path d="M24 20h14l-2 11h-10z" fill="#FFFFFF" stroke="#C9B8A6" stroke-width="2" stroke-linejoin="round"/><path d="M38 23c4 0 4 6 0 6" stroke="#C9B8A6" stroke-width="2" fill="none"/><path d="M52 18h10l-1 13h-8z" fill="#A6E0D2" stroke="#3C8C7A" stroke-width="2" stroke-linejoin="round"/><path d="M57 18V9" stroke="#3F8A57" stroke-width="2"/><circle cx="57" cy="7" r="4.5" fill="#F0728E" stroke="#B5577A" stroke-width="1.6"/>'],
+  shelf:['0 0 110 116', '<ellipse cx="55" cy="112" rx="50" ry="4" fill="rgba(58,40,60,.16)"/><rect x="8" y="10" width="94" height="100" rx="5" fill="#E0B07A" stroke="#8A5A3B" stroke-width="2.6"/><rect x="15" y="17" width="80" height="38" rx="2" fill="#B98552"/><rect x="15" y="62" width="80" height="40" rx="2" fill="#B98552"/><rect x="19" y="24" width="9" height="31" fill="#F0728E" stroke="#A64A63" stroke-width="1.6"/><rect x="29" y="20" width="8" height="35" fill="#6FABE3" stroke="#3F74A8" stroke-width="1.6"/><rect x="38" y="27" width="10" height="28" fill="#7CC28F" stroke="#3F8A57" stroke-width="1.6"/><rect x="49" y="22" width="7" height="33" fill="#F5C562" stroke="#B98A2E" stroke-width="1.6"/><path d="M58 55l10-30 8 3-10 30z" fill="#B8A6EC" stroke="#7D68B8" stroke-width="1.6" stroke-linejoin="round"/><path d="M82 45h10l-2 10h-6z" fill="#F1A889" stroke="#B46B50" stroke-width="1.6" stroke-linejoin="round"/><path d="M87 45c-4-6-6-10-4-14 4 2 5 8 4 14zM87 45c2-6 5-9 8-10 0 5-3 8-8 10z" fill="#7CC28F" stroke="#3F8A57" stroke-width="1.4" stroke-linejoin="round"/><rect x="20" y="78" width="34" height="24" rx="4" fill="#F3D9A4" stroke="#B08A55" stroke-width="1.8"/><path d="M20 86h34M20 94h34" stroke="#B08A55" stroke-width="1.2"/><circle cx="74" cy="92" r="10" fill="#F0728E" stroke="#B5577A" stroke-width="1.8"/><path d="M66 88c6 3 10 3 16 0" stroke="#FFFFFF" stroke-width="1.6" fill="none"/>'],
+  tower:['0 0 90 160', '<ellipse cx="45" cy="156" rx="38" ry="4" fill="rgba(58,40,60,.16)"/><rect x="20" y="58" width="12" height="84" fill="#E9CFA0" stroke="#B08A55" stroke-width="2.2"/><rect x="58" y="96" width="12" height="46" fill="#E9CFA0" stroke="#B08A55" stroke-width="2.2"/><path d="M20 70h12M20 80h12M20 90h12M20 100h12M20 110h12M20 120h12M20 130h12M58 106h12M58 116h12M58 126h12" stroke="#B08A55" stroke-width="1.6"/><rect x="8" y="140" width="74" height="14" rx="5" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><rect x="44" y="70" width="40" height="28" rx="6" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><circle cx="64" cy="86" r="8" fill="#6E5A92"/><rect x="6" y="48" width="44" height="12" rx="5" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><path d="M14 60v18" stroke="#8C7A86" stroke-width="1.6"/><circle cx="14" cy="82" r="5" fill="#F0728E" stroke="#B5577A" stroke-width="1.8"/>'],
+  sofa:['0 0 160 104', '<ellipse cx="80" cy="100" rx="72" ry="4.5" fill="rgba(58,40,60,.16)"/><path d="M26 88v10M134 88v10" stroke="#8A5A3B" stroke-width="5" stroke-linecap="round"/><rect x="18" y="20" width="124" height="48" rx="18" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="14" y="58" width="132" height="32" rx="12" fill="#F6BDB6" stroke="#B9665F" stroke-width="2.6"/><path d="M80 61v27" stroke="#B9665F" stroke-width="2.2" stroke-linecap="round"/><rect x="4" y="44" width="26" height="46" rx="12" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="130" y="44" width="26" height="46" rx="12" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="36" y="33" width="30" height="24" rx="9" fill="#FFF3D6" stroke="#C9A97A" stroke-width="2.2" transform="rotate(-8 51 45)"/>'],
+  house:['0 0 120 104', '<ellipse cx="60" cy="100" rx="54" ry="4.5" fill="rgba(58,40,60,.16)"/><path d="M10 92C10 40 32 14 60 14s50 26 50 78z" fill="#B8D9F2" stroke="#4F86B8" stroke-width="2.6" stroke-linejoin="round"/><path d="M34 90C34 50 44 24 60 14M86 90C86 50 76 24 60 14" stroke="#4F86B8" stroke-width="2" fill="none"/><path d="M40 92c0-26 9-40 20-40s20 14 20 40z" fill="#3F5C80"/><ellipse cx="60" cy="88" rx="17" ry="5" fill="#F3B9C6"/><rect x="4" y="88" width="112" height="10" rx="5" fill="#9CC5E8" stroke="#4F86B8" stroke-width="2.4"/><circle cx="60" cy="12" r="4.5" fill="#F5C562" stroke="#B98A2E" stroke-width="1.6"/>'],
+  bigplant:['0 0 90 150', '<ellipse cx="45" cy="146" rx="26" ry="3.6" fill="rgba(58,40,60,.16)"/><g fill="#5DAE74" stroke="#2F7446" stroke-width="2.4" stroke-linejoin="round"><path d="M45 100C30 92 10 80 8 56c16 0 30 14 37 44z"/><path d="M45 100c6-26 20-44 38-46-2 22-18 38-38 46z"/><path d="M45 100C36 76 34 50 44 18c12 22 12 52 1 82z"/></g><g fill="#3F8A57"><ellipse cx="24" cy="70" rx="3" ry="2"/><ellipse cx="66" cy="70" rx="3" ry="2"/><ellipse cx="44" cy="48" rx="2" ry="3"/></g><path d="M24 100h42l-5 42a5 5 0 0 1-5 4H34a5 5 0 0 1-5-4z" fill="#EDE3D6" stroke="#9C8B7A" stroke-width="2.4" stroke-linejoin="round"/><path d="M22 100h46" stroke="#9C8B7A" stroke-width="5" stroke-linecap="round"/>'],
+};
+/* おへやに 出す（Room.place から）：出して いる ものだけ 絵を 作る（しまった ものは けす）。はばは --cw の 倍（.oki の --ow）・足もとが その マス・奥ゆきの かさなりは 家具と 同じ */
+function renderOki(){
+  const have = {};
+  for (const x of S ? Rules.okis(S) : []){
+    const o = OKI_BY_ID[x.id], q = `.oki[data-oki="${o.id}"]`;
+    have[o.id] = true;
+    if (!world.querySelector(q)) world.insertAdjacentHTML('beforeend', `<svg class="oki" data-oki="${o.id}" viewBox="${OKI_ART[o.id][0]}" aria-hidden="true" style="--ow:${o.w}">${OKI_ART[o.id][1]}</svg>`);
+    const el = world.querySelector(q), p = Room.pt(x.at[0], x.at[1]);
+    el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; el.style.zIndex = String(Room.zi(p.y));
+  }
+  world.querySelectorAll('.oki').forEach(el => { if (!have[el.dataset.oki]) el.remove(); });
+}
+/* もようがえの タイルの 絵 */
+function okiSvg(id){ const a = OKI_ART[id]; return `<svg viewBox="${a[0]}" aria-hidden="true">${a[1]}</svg>`; }
+
 /* ===== room tab inside きせかえ ===== */
 let roomCat = 'wall';
 function roomSwatch(cat, d){
@@ -6483,13 +6619,18 @@ function roomSwatch(cat, d){
 }
 function roomTabHtml(){
   const lv = homeLv(S);   /* もようがえは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
-  const chips = DECOR_CATS.map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
-  const tiles = DECOR[roomCat].map(d => {
+  const chips = DECOR_CATS.concat([['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
+  /* おきもの（多頭飼い だんかい 4）：タップで 出す／しまう（出して いる ものは えらんだ しるし）。場所は ルールが さがす・うごかすのは「家具を うごかす」 */
+  const out = Rules.okis(S).map(x => x.id);
+  const tiles = roomCat === 'oki' ? OKI.map(o => {
+    const locked = lv < o.lv;
+    return `<button class="tile rtile" type="button" data-ro="${o.id}" aria-pressed="${out.indexOf(o.id) >= 0}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki">${okiSvg(o.id)}</span><span class="tname">${softName(o.ja)}</span>${locked ? `<span class="lockpill">Lv${o.lv}で解放</span>` : ''}</button>`;
+  }).join('') : DECOR[roomCat].map(d => {
     const locked = lv < d.lv;
     return `<button class="tile rtile" type="button" data-rd="${d.id}" aria-pressed="${S.room[roomCat] === d.id}" ${locked ? 'aria-disabled="true"' : ''}>${roomSwatch(roomCat, d)}<span class="tname">${softName(d.ja)}</span>${locked ? `<span class="lockpill">Lv${d.lv}で解放</span>` : ''}</button>`;
   }).join('');
   const ev = activeEvent();
-  return `<div class="chips rchips">${chips}</div><div class="tiles">${tiles}</div>
+  return `<div class="chips rchips">${chips}</div>${roomCat === 'oki' ? '<p class="sheet-sub">タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。</p>' : ''}<div class="tiles">${tiles}</div>
     <div class="seasonrow"><span>家具の ばしょ</span><button class="chip" type="button" id="furnGo">家具を うごかす</button></div>
     <div class="seasonrow"><span>${ev ? `いまは<b>${esc(ev.ja)}</b>。` : ''}季節のかざりつけ</span><div class="seg mini-seg"><button type="button" data-season="1" aria-pressed="${S.room.season}">あり</button><button type="button" data-season="0" aria-pressed="${!S.room.season}">なし</button></div></div>`;
 }
@@ -6504,6 +6645,22 @@ function wireRoomTab(root, rerender){
     applyRoom();
     playEvents(r.ev);
     if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
+    commit();
+    rerender();
+  }));
+  /* おきもの：出す／しまう（Rules.oki。LINE版は サーバーが 場所を きめる） */
+  root.querySelectorAll('[data-ro]').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true' || Act.waiting() || !hasId(OKI_BY_ID, b.dataset.ro)) return;
+    const o = OKI_BY_ID[b.dataset.ro], on = !Rules.okis(S).some(x => x.id === o.id);
+    const r = await Act.run('oki', { id:o.id, on });
+    if (!r.ok){
+      if (r.why === 'space') toast('おく ところが ないよ。家具を うごかしてみてね');
+      else if (r.why !== 'same') careRefused(r);
+      rerender(); return;
+    }
+    applyRoom();
+    playEvents(r.ev);
+    if (on && !Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
     commit();
     rerender();
   }));
@@ -6524,7 +6681,10 @@ function wireRoomTab(root, rerender){
 const RoomEdit = {
   on:false, sel:null, drag:null, z0:0, mid0:true, busy:false,
   EL:{ rug:'.rug', bed:'.cushion', bowl:'.bowl', plant:'.plant', lamp:'.lamp' },
-  el(id){ return world.querySelector(this.EL[id]); },
+  /* 家具か 出して いる おきもの（多頭飼い だんかい 4）の 絵 */
+  el(id){ return hasId(this.EL, id) ? world.querySelector(this.EL[id]) : hasId(OKI_BY_ID, id) ? world.querySelector(`.oki[data-oki="${id}"]`) : null; },
+  /* うごかせる もの（家具＝「ラグなし」の ときは ラグを 出さない・出して いる おきもの）の [id, なまえ] */
+  items(){ return FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden).map(f => [f.id, f.ja]).concat(Rules.okis(S).map(x => [x.id, OKI_BY_ID[x.id].ja])); },
   /* シートを とじた すぐ あと（きせかえを 見せる「にあう？」の とちゅう など）は おせわが あくまで まつ（4秒まで） */
   openSoon(n = 0){
     clearTimeout(this.soonT);
@@ -6538,9 +6698,10 @@ const RoomEdit = {
     this.z0 = Room.z; this.mid0 = Room.mid;
     stage.classList.add('editing');
     $('#fgrid').style.setProperty('--n', String(Room.n)); $('#fgrid').hidden = false;
-    /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない） */
-    $('#reItems').innerHTML = FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden)
-      .map(f => `<button class="re-item" type="button" data-f="${f.id}" aria-pressed="false">${esc(f.ja)}</button>`).join('');
+    /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない）。おきものが ある ときは よこに ながい 1れつ（指で よこに すべらせる） */
+    const its = this.items();
+    $('#reItems').classList.toggle('many', its.length > FURN.length);
+    $('#reItems').innerHTML = its.map(([id, ja]) => `<button class="re-item" type="button" data-f="${id}" aria-pressed="false">${esc(ja)}</button>`).join('');
     /* メニューは メーターと 下の ボタンの 場所に（オーナーの 声：おへやの 中に 置くと おへやが 小さく なる）。高さを かくす 2つと 同じに
        ＝おへやの わくの 大きさは かわらない（メニューの 中身が それより 高い ときだけ わくが ちぢむ→ ResizeObserver が ならべなおす） */
     const bar = $('#roomEdit'), top = $('.stats').getBoundingClientRect().top, bot = $('.dock').getBoundingClientRect().bottom;
@@ -6562,50 +6723,61 @@ const RoomEdit = {
     if (!Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','おへや、いいね！'])); }
   },
   say(text){
-    const f = this.sel && FURN_BY_ID[this.sel];
+    const f = this.sel && roomItem(this.sel);
     $('#reHint').textContent = text || (f ? `${f.ja}を おきたい マスを タップしてね` : '家具を えらぶか、指で ひっぱってね');
-    $('#reReset').disabled = !S.room.place;
+    $('#reReset').disabled = !Rules.canReset(S);
   },
   pick(id){
-    this.sel = id && hasId(FURN_BY_ID, id) ? id : null;
-    for (const f of FURN){ const e = this.el(f.id); if (e) e.classList.toggle('furn-sel', f.id === this.sel); }
+    const W = Room.where();
+    this.sel = roomItem(id) && hasId(W, id) ? id : null;
+    for (const k of Object.keys(W)){ const e = this.el(k); if (e) e.classList.toggle('furn-sel', k === this.sel); }
     $('#reItems').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === this.sel)));
+    this.reveal();
     this.mark(null);
     if (this.on) this.say();
+  },
+  /* よこに ながい れつ（おきものが ある とき）：えらんだ ボタンが 見える ところまで れつを うごかす（おへやで タップ・ひっぱった ときも） */
+  reveal(){
+    const row = $('#reItems'), b = row.querySelector('[aria-pressed="true"]');
+    if (!b || !row.classList.contains('many')) return;
+    const R = row.getBoundingClientRect(), B = b.getBoundingClientRect(), pad = 12;
+    const d = B.left < R.left + pad ? B.left - R.left - pad : B.right > R.right - pad ? B.right - R.right + pad : 0;
+    if (d) row.scrollBy({ left:d, behavior: calmMotion() ? 'auto' : 'smooth' });
   },
   /* 画面の 点 → マス */
   cellAt(cx, cy){ const p = stageXY(cx, cy), D = Room.n * Room.cw; return Room.cell(p.x / D * 100, p.y / D * 100); },
   /* 絵に さわったか（うえき・ライトは 絵が 上に のびている＝ゆかの マスだけでは あたらない）。手前に ある ものが 先 */
   hitEl(cx, cy){
     let best = null, bz = -1;
-    for (const f of FURN){
-      if (f.flat) continue;
-      const e = this.el(f.id), r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
-      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = f.id; bz = z; }
+    for (const k of Object.keys(Room.where())){
+      const f = roomItem(k), e = this.el(k);
+      if (f.flat || !e) continue;
+      const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
+      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
     }
     return best;
   },
-  /* その 点の 下の 家具（ラグは さいご＝上に のっている 家具が 先） */
+  /* その 点の 下の 家具・おきもの（ラグは さいご＝上に のっている ものが 先） */
   hit(c){
-    const F = Room.furn(); let best = null, bd = 1e9;
-    for (const f of FURN){
-      const d = Math.hypot(c.u - F[f.id][0], c.v - F[f.id][1]);
-      if (d <= Math.max(.55, f.d / 2) && !f.flat && d < bd){ best = f.id; bd = d; }
+    const W = Room.where(); let best = null, bd = 1e9;
+    for (const k of Object.keys(W)){
+      const f = roomItem(k), d = Math.hypot(c.u - W[k][0], c.v - W[k][1]);
+      if (d <= Math.max(.55, f.d / 2) && !f.flat && d < bd){ best = k; bd = d; }
     }
     if (best) return best;
     const r = FURN_BY_ID.rug;
-    return !$('.rug').hidden && Math.hypot(c.u - F.rug[0], c.v - F.rug[1]) <= r.d / 2 ? 'rug' : null;
+    return !$('.rug').hidden && Math.hypot(c.u - W.rug[0], c.v - W.rug[1]) <= r.d / 2 ? 'rug' : null;
   },
-  /* いちばん 近い おける 形の マス（0.5 きざみ・はんいの 中）と、ほかの 家具と かさなるか */
+  /* いちばん 近い おける 形の マス（0.5 きざみ・はんいの 中）と、ほかの 家具・おきものと かさなるか */
   snap(id, c){
-    const f = FURN_BY_ID[id], n = Room.n, r = x => clamp(Math.round(x * 2) / 2, f.m, n - f.m);
-    const at = [r(c.u), r(c.v)], F = Room.furn();
-    return { at, bad:FURN.some(g => g.id !== id && furnClash(f, at, g, F[g.id])) };
+    const f = roomItem(id), n = Room.n, r = x => clamp(Math.round(x * 2) / 2, f.m, n - f.m);
+    const at = [r(c.u), r(c.v)], W = Room.where();
+    return { at, bad:Object.keys(W).some(k => k !== id && furnClash(f, at, roomItem(k), W[k])) };
   },
   mark(id, s){
     const m = $('#fmark');
     if (!id || !s){ m.hidden = true; return; }
-    const f = FURN_BY_ID[id], n = Room.n;
+    const f = roomItem(id), n = Room.n;
     m.style.left = (s.at[0] / n * 100) + '%'; m.style.top = (s.at[1] / n * 100) + '%';
     m.style.width = m.style.height = (Math.max(f.d, .9) / n * 100) + '%';
     m.classList.toggle('bad', s.bad); m.hidden = false;
@@ -6613,7 +6785,8 @@ const RoomEdit = {
   no(id){ const e = this.el(id); if (e){ e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); } },
   async put(id, s){
     if (this.busy) return;
-    const F = Room.furn();
+    const F = Room.where();
+    if (!F[id]){ Room.place(); return; }
     if (F[id][0] === s.at[0] && F[id][1] === s.at[1]){ Room.place(); return; }
     if (s.bad){ Room.place(); this.no(id); this.say('そこは ほかの 家具と かさなるよ'); return; }
     if (Act.waiting()){ Room.place(); return; }
@@ -6630,7 +6803,7 @@ const RoomEdit = {
     applyRoom(); commit(); this.say();
   },
   async reset(){
-    if (this.busy || !S.room.place || Act.waiting()) return;
+    if (this.busy || !Rules.canReset(S) || Act.waiting()) return;
     this.busy = true;
     const r = await Act.run('place', { id:'reset' });
     this.busy = false;
@@ -6641,7 +6814,7 @@ const RoomEdit = {
   },
   down(e){
     if (!this.on || this.busy || e.target.closest('#roomEdit') || (e.pointerType === 'mouse' && e.button !== 0) || Room.pinching) return;
-    const c = this.cellAt(e.clientX, e.clientY), id = this.hitEl(e.clientX, e.clientY) || this.hit(c), F = Room.furn();
+    const c = this.cellAt(e.clientX, e.clientY), id = this.hitEl(e.clientX, e.clientY) || this.hit(c), F = Room.where();
     /* du・dv：つかんだ ところと 家具の まんなかの ずれ（ひっぱる あいだ たもつ＝ライトの かさを つかんでも 足もとが とばない） */
     this.drag = { id, x:e.clientX, y:e.clientY, moved:false, pid:e.pointerId, s:null, du:id ? F[id][0] - c.u : 0, dv:id ? F[id][1] - c.v : 0 };
     try { stage.setPointerCapture(e.pointerId); } catch(err){}
@@ -6675,7 +6848,8 @@ const RoomEdit = {
     const step = { ArrowUp:[-.5, -.5], ArrowDown:[.5, .5], ArrowLeft:[-.5, .5], ArrowRight:[.5, -.5] }[e.key];
     if (!step || !this.sel) return;
     e.preventDefault();
-    const F = Room.furn(), d = Room.dir(step[0], step[1]);
+    const F = Room.where(), d = Room.dir(step[0], step[1]);
+    if (!F[this.sel]) return;
     this.put(this.sel, this.snap(this.sel, { u:F[this.sel][0] + d[0], v:F[this.sel][1] + d[1] }));
   },
 };
@@ -7989,7 +8163,7 @@ const Onboard = {
     const kid = this.mode === 'kid';
     this.box.innerHTML = `<div class="ob-step">
       ${kid ? `<h2 class="brand" style="font-size:24px">いっしょに くらす 子を むかえる</h2>
-      <p class="lead">${esc(homeName())}と いっしょに くらす ${1 + kidsOf(S).length + 1}ひきめの 子を むかえます。犬か猫の 写真を 1枚 えらぶか、写真なしで 種類から えらんでね。なかよし度は その子ごとに ふえます。</p>` : `<h1 class="brand">うちのこ<span>日和</span></h1>
+      <p class="lead">${esc(homeName())}と いっしょに くらす ${1 + kidsOf(S).length + 1}ひきめの 子を むかえます。犬か猫の 写真を 1枚 えらぶか、写真なしで 種類から えらんでね。なかよし度は その子ごとに ふえます。おへやで タップした 子の おせわが できます。</p>` : `<h1 class="brand">うちのこ<span>日和</span></h1>
       <p class="lead">${HOME
         ? '犬か猫の 写真を 1枚 えらぶと、その子の 毛の色で ペットが お部屋に やってきます。種類と 色を 近づけたら、ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'
         : '犬か猫の 写真を 1枚 えらぶと、その子 そっくりの ペットが お部屋に やってきます。ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'}</p>`}
@@ -8297,12 +8471,12 @@ const Onboard = {
     Game.start(greet);
   },
   /* いっしょに くらす 子を むかえる（ルール Rules.kid。LINE版は サーバーの /act kid＝名前・みためだけ おくる。写真の 控えは この 端末だけ）。
-     むかえたら その子を えらんで、まんなかで「はじめまして！」 */
+     むかえたら その子を えらんで、まんなかで「はじめまして！」。おへやが ひろく なったら ひとこと */
   async adoptKid(pet){
     const go = $('#edGo');
     if (Act.waiting()) return;
     if (go) go.disabled = true;
-    const photo = pet.photo;
+    const photo = pet.photo, n0 = roomOf(S);
     let r;
     try { r = await Act.run('kid', { pet }); }
     finally { if (go) go.disabled = false; }
@@ -8318,6 +8492,7 @@ const Onboard = {
     Persist.schedule();
     Game.start('はじめまして！');
     playEvents(r.ev);
+    if (roomOf(S) > n0) toast('おへやも ひろく なったよ！');   /* 2ひきに なると おへやが 1マス ひろがる（js_data3.js の roomSize） */
   },
 };
 

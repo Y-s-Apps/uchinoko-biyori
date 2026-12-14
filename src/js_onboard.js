@@ -190,7 +190,7 @@ const Onboard = {
     const kid = this.mode === 'kid';
     this.box.innerHTML = `<div class="ob-step">
       ${kid ? `<h2 class="brand" style="font-size:24px">いっしょに くらす 子を むかえる</h2>
-      <p class="lead">${esc(homeName())}と いっしょに くらす ${1 + kidsOf(S).length + 1}ひきめの 子を むかえます。犬か猫の 写真を 1枚 えらぶか、写真なしで 種類から えらんでね。なかよし度は その子ごとに ふえます。</p>` : `<h1 class="brand">うちのこ<span>日和</span></h1>
+      <p class="lead">${esc(homeName())}と いっしょに くらす ${1 + kidsOf(S).length + 1}ひきめの 子を むかえます。犬か猫の 写真を 1枚 えらぶか、写真なしで 種類から えらんでね。なかよし度は その子ごとに ふえます。おへやで タップした 子の おせわが できます。</p>` : `<h1 class="brand">うちのこ<span>日和</span></h1>
       <p class="lead">${HOME
         ? '犬か猫の 写真を 1枚 えらぶと、その子の 毛の色で ペットが お部屋に やってきます。種類と 色を 近づけたら、ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'
         : '犬か猫の 写真を 1枚 えらぶと、その子 そっくりの ペットが お部屋に やってきます。ごはんを あげて、なでて、いっしょに のんびり 過ごしましょう。年を とったり、いなくなったりは しません。'}</p>`}
@@ -498,12 +498,12 @@ const Onboard = {
     Game.start(greet);
   },
   /* いっしょに くらす 子を むかえる（ルール Rules.kid。LINE版は サーバーの /act kid＝名前・みためだけ おくる。写真の 控えは この 端末だけ）。
-     むかえたら その子を えらんで、まんなかで「はじめまして！」 */
+     むかえたら その子を えらんで、まんなかで「はじめまして！」。おへやが ひろく なったら ひとこと */
   async adoptKid(pet){
     const go = $('#edGo');
     if (Act.waiting()) return;
     if (go) go.disabled = true;
-    const photo = pet.photo;
+    const photo = pet.photo, n0 = roomOf(S);
     let r;
     try { r = await Act.run('kid', { pet }); }
     finally { if (go) go.disabled = false; }
@@ -519,6 +519,7 @@ const Onboard = {
     Persist.schedule();
     Game.start('はじめまして！');
     playEvents(r.ev);
+    if (roomOf(S) > n0) toast('おへやも ひろく なったよ！');   /* 2ひきに なると おへやが 1マス ひろがる（js_data3.js の roomSize） */
   },
 };
 

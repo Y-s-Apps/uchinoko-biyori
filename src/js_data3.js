@@ -187,9 +187,12 @@ const DECOR = {
 };
 const DECOR_CATS = [['wall','かべがみ'],['floor','ゆか'],['rug','ラグ'],['bed','ベッド'],['view','まどのけしき']];
 const ROOM_DEFAULT = { wall:'mint_dots', floor:'wood_light', rug:'blue', bed:'pink', view:'sky', season:true };
-/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：ゆかは N×N マス。N は なかよしLv で ふえる（[Lv, N]。セーブには 持たない） */
-const ROOM_SIZES = [[1, 5], [12, 6], [30, 7], [55, 8]];
-function roomSize(lv){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return n; }
+/* ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：ゆかは N×N マス。N は なかよしLv（[Lv, N]）と いっしょに くらす 子の 数で ふえる（セーブには 持たない）。
+   2026-12-14 オーナー決定「Lvも 子の数も」：6×6 は Lv8・7×7 は Lv20・8×8 は Lv40（前は Lv12・30・55）、2ひき いじょうで +1マス（さいだい ROOM_MAX）。
+   pets＝いっしょに くらす 子の 数（いちばん上の 子も 入れて。書かなければ 1）。おうちの ひろさは roomOf（js_rules.js） */
+const ROOM_SIZES = [[1, 5], [8, 6], [20, 7], [40, 8]];
+const ROOM_MAX = 9;
+function roomSize(lv, pets = 1){ let n = ROOM_SIZES[0][1]; for (const [l, m] of ROOM_SIZES) if (lv >= l) n = m; return Math.min(ROOM_MAX, n + (pets >= 2 ? 1 : 0)); }
 /* マスに おける 家具（だんかい 2）。場所は 家具の まんなかの マス [u, v]（奥の かどが 0,0。0.5 きざみ）。
    d＝ゆかの 上の まるい 大きさ（マス。かさなりを 見る）、m＝かべ・ふちから あける マス、flat＝しきもの（ほかの 家具と かさなって よい）。
    セーブ（st.room.place）は「ない＝はじめの 置き方（おへやの ひろさに 合わせて うごく）」か「5つ ぜんぶ そろった 置き方」の どちらか */
@@ -225,4 +228,36 @@ function furnPlace(place, n){
     if (furnClash(FURN[i], out[FURN[i].id], FURN[j], out[FURN[j].id])) return null;
   }
   return out;
+}
+/* おきもの（2026-12-14 多頭飼い だんかい 4。見本 7 の 8こ＝オーナー「全部いい感じ」）。家具と 同じく ゆかの マスに おく（0.5 きざみ・かさならない）。
+   lv＝おうちの Lv で ひらく（homeLv）、d・m は FURN と 同じ、w＝絵の はば（マス。絵は js_features.js の OKI_ART・3D は src/room3d/oki.js＝サーバーには 入れない）、
+   at＝はじめに おく ときの 候補（マイナスは n＋値。おけなければ ほかの マスを さがす＝Rules.okiSpot）。
+   セーブは st.room.oki＝[{ id, at:[u, v] }]（出して いる ものだけ・ない＝なにも 出して いない＝前と 同じ 形）。id は 家具（FURN）と かぶらない こと */
+const OKI = [
+  { id:'bear',     ja:'くまの ぬいぐるみ', lv:3,  d:.6,  m:.5, w:.5,   at:[3.5, .5] },
+  { id:'toybox',   ja:'おもちゃばこ',     lv:7,  d:.9,  m:.5, w:.8,   at:[-1, -2.5] },
+  { id:'table',    ja:'まるい テーブル',   lv:12, d:.9,  m:.5, w:.72,  at:[1.5, 4.5] },
+  { id:'shelf',    ja:'ほんだな',         lv:18, d:1.1, m:.5, w:1.05, at:[2.5, .5] },
+  { id:'tower',    ja:'キャットタワー',   lv:25, d:1,   m:.5, w:.9,   at:[.5, .5] },
+  { id:'sofa',     ja:'ソファ',           lv:32, d:1.6, m:1,  w:1.75, at:[1, 2.5] },
+  { id:'house',    ja:'ペットハウス',     lv:39, d:1.2, m:.5, w:1.1,  at:[-1.5, 3.5] },
+  { id:'bigplant', ja:'おおきな うえき',   lv:46, d:.8,  m:.5, w:.9,   at:[.5, -3] },
+];
+const OKI_BY_ID = Object.fromEntries(OKI.map(o => [o.id, o]));
+/* 家具・おきものの 形（id から。知らない id は null） */
+const roomItem = id => hasId(FURN_BY_ID, id) ? FURN_BY_ID[id] : hasId(OKI_BY_ID, id) ? OKI_BY_ID[id] : null;
+/* 出して いる おきものの 形を そろえる：知っている id を 1つずつ・はんいの 中・家具の 置き方 F（id → [u, v]）と 前の おきものに かさならない もの だけ
+   （だめな ものは その 1こだけ はずす＝しまう）。外から 来た 値＝ふつうの オブジェクトだけ・場所は furnSpot（数だけ）。のこらなければ null */
+function okiPlace(list, F, n){
+  if (!Array.isArray(list)) return null;
+  const out = [], W = Object.assign({}, F);
+  for (const x of list.slice(0, 64)){
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const o = hasId(x, 'id') && hasId(OKI_BY_ID, x.id) ? OKI_BY_ID[x.id] : null;
+    if (!o || hasId(W, o.id)) continue;
+    const p = hasId(x, 'at') ? furnSpot(o, x.at, n) : null;
+    if (!p || Object.keys(W).some(k => furnClash(o, p, roomItem(k), W[k]))) continue;
+    W[o.id] = p; out.push({ id:o.id, at:p });
+  }
+  return out.length ? out : null;
 }

@@ -329,6 +329,8 @@ async def main(args):
         await stage4_checks(page, snap, errors)
         await view_checks(page, snap, errors)
         await room_checks(page, snap, errors)
+        await kid_checks(page, snap, errors, close_popups)   # 多頭飼い：タップした 子の おせわに なる・えらぶ 丸は 出さない（2026-12-14）
+        await oki_checks(page, snap, errors)   # おきもの 8こ（多頭飼い だんかい 4。2026-12-14）
         if args.line:
             info = await page.evaluate('''() => ({
                 sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
@@ -860,6 +862,149 @@ async def stage4_checks(page, snap, errors):
         errors.append('うしろすがたが ちがいます：' + ' / '.join(bad))
 
 
+# 多頭飼いの 子を 指で タップする 点（その子の 絵が いちばん 上に ある ところ）。ほかの 子の うごきは とめる
+KID_TAP_JS = r"""no => { Mates.stopAll(); const m = Mates.list.find(x => x.no === no); if (!m) return null; m.el.style.transition = 'none'; m.apply();
+  const r = m.art.getBoundingClientRect();
+  for (const [fx, fy] of [[.5, .5], [.5, .38], [.5, .62], [.36, .5], [.64, .5], [.5, .25], [.5, .75]]){
+    const x = r.left + r.width * fx, y = r.top + r.height * fy, at = document.elementFromPoint(x, y);
+    if (at && m.el.contains(at)) return { x, y }; }
+  return null; }"""
+
+
+async def kid_checks(page, snap, errors, close_popups):
+    """多頭飼い（2026-12-14。docs/TATOU_DESIGN.md）：3びき（見本の 子・こむぎ・みけ）で、えらぶ 丸は 出さない（2026-12-14 オーナー）・
+    ほかの 子を 指で タップすると その子が へんじを して その子の おせわに なる（名前・ごはんは その子に 数える）・キーボードでも・
+    おへやは 2ひき いじょうで +1マス（Lv40 いじょうで 9×9）。おわったら もとの セーブに もどす"""
+    bad = []
+    before = await page.evaluate("() => JSON.stringify(S)")
+    await page.evaluate(KIDS3_JS)
+    await close_popups()
+    await page.evaluate("() => { clearTimeout(idleT); Pet.wake(); Pet.stopGesture(); Room.setZoom(0, 0); }")
+    await page.wait_for_timeout(500)
+    a = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect();
+      return { pick: !!document.querySelector('#kidPick, .kidpick, .kp'), n: Room.n, want: Rules.roomN(S), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
+               mates: Mates.list.map(m => [m.no, m.el.getAttribute('aria-label'), m.el.dataset.no]), name: document.querySelector('#petName').textContent === S.pet.name }; }""")
+    await snap('kids_room')
+    if not (not a['pick'] and a['n'] == 9 and a['want'] == 9 and a['fit'] and a['name']
+            and a['mates'] == [[2, 'こむぎの おせわを する', '2'], [3, 'みけの おせわを する', '3']]):
+        bad.append(f'3びきの おへや：{a}')
+    # こむぎを 指で タップ → こむぎの おせわ（へんじ・名前）。**指で**（touchscreen）＝touchstart を とめて いるので click は 来ない
+    # （マウスの click だけで ためして いて、iPhone で さわっても へんじ しないのに 気づかなかった。2026-12-15 オーナー）
+    pt = await page.evaluate(KID_TAP_JS, 2)
+    if not pt:
+        bad.append('こむぎを タップできる ところが ありません')
+    else:
+        await page.touchscreen.tap(pt['x'], pt['y'])
+        ok = await poll(page, '() => Kids.sel === 2', timeout=3000)
+        b = await page.evaluate("() => ({ sel: Kids.sel, name: document.querySelector('#petName').textContent, say: document.querySelector('#bubble').textContent, mates: Mates.list.map(m => m.no) })")
+        await page.wait_for_timeout(300)
+        await snap('kids_pick')
+        if not (ok and b['name'] == 'こむぎ' and b['say'] in ('ワン！', 'なあに？') and b['mates'] == [1, 3]):
+            bad.append(f'こむぎを タップ：{b}')
+        # ごはんは タップした 子に 数える（ルールの たのみに who）
+        c = await page.evaluate("""async () => { const m0 = S.counts.meals, k0 = S.kids[0].counts.meals; const r = await Act.run('feed');
+          return { ok: !!(r && r.ok), why: r && r.why, root: S.counts.meals - m0, kid: S.kids[0].counts.meals - k0 }; }""")
+        if not (c['ok'] and c['root'] == 0 and c['kid'] == 1):
+            bad.append(f'こむぎの ごはん：{c}')
+    # みけを キーボードで（Enter）
+    await page.evaluate("() => { clearTimeout(idleT); const m = Mates.list.find(x => x.no === 3); m.el.focus(); }")
+    await page.keyboard.press('Enter')
+    ok = await poll(page, '() => Kids.sel === 3', timeout=3000)
+    d = await page.evaluate("() => ({ sel: Kids.sel, name: document.querySelector('#petName').textContent })")
+    if not (ok and d['name'] == 'みけ'):
+        bad.append(f'みけを キーボードで：{d}')
+    # パソコン（マウスの クリック）でも 1ぴきめに。1回の クリックで 1回だけ 入れかわる（もどって こない）
+    pt = await page.evaluate(KID_TAP_JS, 1)
+    if pt:
+        await page.mouse.click(pt['x'], pt['y'])
+    ok = await poll(page, '() => Kids.sel === 1', timeout=3000)
+    await page.wait_for_timeout(500)
+    if not (pt and ok and await page.evaluate("() => Kids.sel === 1 && Mates.list.map(m => m.no).sort().join() === '2,3'")):
+        bad.append(f'マウスで 1ぴきめに：{pt} {await page.evaluate("() => [Kids.sel, Mates.list.map(m => m.no)]")}')
+    # ごはん皿に ほかの 子が いる ときに おせわして いる 子が 行くと、その子は よこへ よける（ぴったり かさなって タップ できなく ならない）
+    y = await page.evaluate("""async () => { const m = Mates.list.find(x => x.no === 2); Mates.stopAll(); m.el.style.transition = 'none'; m.x = BOWL.x; m.y = BOWL.y; m.apply();
+      await Pet.moveTo(BOWL.x, BOWL.y, 1.5); await sleep(2600); Mates.stopAll(); m.el.style.transition = 'none'; m.apply();
+      return { gap: Room.old(Math.hypot(m.x - Pet.x, (m.y - Pet.y) * 2)), pet: Room.old(Math.hypot(Pet.x - BOWL.x, (Pet.y - BOWL.y) * 2)) }; }""")
+    pt = await page.evaluate(KID_TAP_JS, 2)
+    if not (y['gap'] >= 28 and y['pet'] < 3 and pt):
+        bad.append(f'ごはん皿で かさなる：{y} {pt}')
+    print('多頭飼い（タップで おせわする 子に）：', a['n'], '×', a['n'], a['mates'], '→', d)
+    # もどす
+    await page.evaluate("b => { S = JSON.parse(b); ensureState(S); Kids.sel = 1; Game.start(); Persist.saveLocal(); Room.setZoom(0, 0, true); }", before)
+    await close_popups()
+    e = await page.evaluate("() => ({ kids: !!S.kids, mates: Mates.list.length, n: Room.n, want: Rules.roomN(S) })")
+    if not (not e['kids'] and e['mates'] == 0 and e['n'] == e['want']):
+        bad.append(f'もとに もどす：{e}')
+    for x in bad:
+        errors.append('多頭飼い：' + x)
+
+
+async def oki_checks(page, snap, errors):
+    """おきもの（2026-12-14 多頭飼い だんかい 4。docs/TATOU_DESIGN.md 8章）：きせかえ →「おへや」→「おきもの」で 出す（場所は ルールが きめる）・
+    おへやに 絵（わくの 中）・「家具を うごかす」に よこに ながい 1れつ（画面は よこに はみ出さない）・指で ひっぱって うごかす・
+    「もとの ばしょに」・しまう。おわったら もとの セーブに もどす"""
+    bad = []
+    before = await page.evaluate("() => JSON.stringify(S)")
+    await page.evaluate("() => { clearTimeout(idleT); S.stats.love = Math.max(S.stats.love, 99999); renderStats(); }")
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.click('[data-rc="oki"]'); await page.wait_for_timeout(300)
+    for i in ['bear', 'sofa', 'tower', 'house']:
+        await page.click(f'[data-ro="{i}"]'); await page.wait_for_timeout(350)
+    a = await page.evaluate("""() => ({ oki: Rules.okis(S).map(x => x.id), els: [...document.querySelectorAll('#world .oki')].map(e => e.dataset.oki),
+      on: [...document.querySelectorAll('[data-ro][aria-pressed="true"]')].map(b => b.dataset.ro), place: !!S.room.place, tiles: document.querySelectorAll('[data-ro]').length })""")
+    await snap('oki_tab')
+    if not (a['oki'] == ['bear', 'sofa', 'tower', 'house'] and a['els'] == a['oki'] and sorted(a['on']) == sorted(a['oki']) and a['place'] and a['tiles'] == 8):
+        bad.append(f'出す：{a}')
+    await page.click('#sheet [data-close]'); await page.wait_for_timeout(450)
+    await page.evaluate("() => Room.setZoom(0, 0)"); await page.wait_for_timeout(450)
+    inside = await page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect();
+      return [...document.querySelectorAll('#world .oki')].every(e => { const r = e.getBoundingClientRect(); return r.width > 8 && r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top && r.bottom <= s.bottom; }); }""")
+    await snap('oki_room')
+    if not inside:
+        bad.append('おきものの 絵が おへやの わくから はみ出す')
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.click('#furnGo')
+    await poll(page, '() => RoomEdit.on', timeout=6000)
+    await page.wait_for_timeout(500)
+    e = await page.evaluate("""() => { const b = document.querySelector('#reItems'); return { many: b.classList.contains('many'), items: [...b.querySelectorAll('button')].map(x => x.dataset.f),
+      doc: document.documentElement.scrollWidth <= innerWidth, scroll: b.scrollWidth > b.clientWidth }; }""")
+    # くまを 指で ひっぱる（あいて いる マスへ）
+    pt = await page.evaluate("""() => { const el = document.querySelector('.oki[data-oki="bear"]'), r = el.getBoundingClientRect(), W = Room.where(), n = Room.n, f = OKI_BY_ID.bear;
+      let to = null; for (let u = 1; u < n - .5 && !to; u += .5) for (let v = n - 1; v > 1 && !to; v -= .5) if (Object.keys(W).every(k => k === 'bear' || !furnClash(f, [u, v], roomItem(k), W[k])) && Math.hypot(u - W.bear[0], v - W.bear[1]) > 1.5) to = [u, v];
+      const p = Room.pt(to[0], to[1]), w = document.querySelector('#world').getBoundingClientRect(), b0 = r.bottom - r.height * .04;
+      return { x: r.left + r.width / 2, y: b0 - 2, tx: w.left + p.x / 100 * w.width, ty: w.top + p.y / 100 * w.height - 2, to, from: W.bear }; }""")
+    await page.mouse.move(pt['x'], pt['y']); await page.mouse.down()
+    for i in range(1, 13):
+        await page.mouse.move(pt['x'] + (pt['tx'] - pt['x']) * i / 12, pt['y'] + (pt['ty'] - pt['y']) * i / 12)
+        await page.wait_for_timeout(25)
+    await page.mouse.up(); await page.wait_for_timeout(700)
+    moved = await page.evaluate("() => ({ at: Rules.okis(S).find(x => x.id === 'bear').at, reset: !document.querySelector('#reReset').disabled })")
+    await snap('oki_edit')
+    await page.click('#reReset'); await page.wait_for_timeout(600)
+    back = await page.evaluate("() => !Rules.canReset(S) && document.querySelector('#reReset').disabled")
+    await page.click('#reDone'); await page.wait_for_timeout(700)
+    print('おきもの：', a['oki'], '1れつ', e['many'], e['scroll'], 'くま', pt['from'], '→', moved['at'], 'もとに', back)
+    if not (e['many'] and e['doc'] and e['scroll'] and e['items'][-4:] == ['bear', 'sofa', 'tower', 'house'] and moved['at'] != pt['from'] and moved['reset'] and back):
+        bad.append(f'家具を うごかす：{e} {pt} {moved} {back}')
+    # しまう
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.click('[data-rc="oki"]'); await page.wait_for_timeout(300)
+    await page.click('[data-ro="sofa"]'); await page.wait_for_timeout(350)
+    off = await page.evaluate("() => [Rules.okis(S).map(x => x.id), [...document.querySelectorAll('#world .oki')].map(e => e.dataset.oki)]")
+    await page.click('#sheet [data-close]'); await page.wait_for_timeout(450)
+    if off != [['bear', 'tower', 'house'], ['bear', 'tower', 'house']]:
+        bad.append(f'しまう：{off}')
+    await page.evaluate("b => { S = JSON.parse(b); ensureState(S); Kids.sel = 1; Game.start(); Persist.saveLocal(); Room.setZoom(0, 0, true); }", before)
+    await page.wait_for_timeout(600)
+    if await page.evaluate("() => document.querySelectorAll('#world .oki').length !== Rules.okis(S).length"):
+        bad.append('もとの セーブに もどした あとも おきものの 絵が のこる')
+    for x in bad:
+        errors.append('おきもの：' + x)
+
+
 async def room_checks(page, snap, errors):
     """ななめの おへや（2026-12-03。docs/PROJECT.md 5章）：虫めがねで ズーム（ぜんたい → ちかく。端末に おぼえる・ふきだしは 画面の 大きさの まま・
     おへやは わくの 中）、Lv で ひろがる マスの 数、家具を うごかす（きせかえ →「おへや」→「家具を うごかす」：マス目と 帯・えらんで マスを タップ・
@@ -868,7 +1013,7 @@ async def room_checks(page, snap, errors):
     await page.evaluate("() => { clearTimeout(idleT); window.__idle = window.idleTick; window.idleTick = () => {}; Pet.wake(); Pet.stopGesture(); Pet.setPose('sit'); Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); Room.hintOff(); }")
     geo = """() => { const s = document.querySelector('#stage').getBoundingClientRect(), w = document.querySelector('#world').getBoundingClientRect(), f = document.querySelector('#floor').getBoundingClientRect(),
         p = Pet.el.getBoundingClientRect(), b = document.querySelector('#zoomBtn');
-        return { n: Room.n, want: roomSize(levelInfo(S.stats.love).lv), z: Room.z, k: +Room.scale().toFixed(3), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
+        return { n: Room.n, want: Rules.roomN(S), z: Room.z, k: +Room.scale().toFixed(3), fit: f.left >= s.left - 1 && f.right <= s.right + 1 && f.bottom <= s.bottom + 1,
                  pet: +(p.width).toFixed(1), petIn: p.left >= s.left - 2 && p.right <= s.right + 2, btn: !b.hidden && b.getBoundingClientRect().width >= 44, label: b.getAttribute('aria-label'),
                  saved: localStorage.getItem('uchinoko-biyori:room-zoom'), ik: getComputedStyle(document.querySelector('#stage')).getPropertyValue('--ik').trim() }; }"""
     # 虫めがねの じゅん・おぼえる 値・回転は view_checks。ここは ふきだしの 大きさ（ズームで かわらない）と おへやが わくに 入るか
@@ -887,10 +1032,13 @@ async def room_checks(page, snap, errors):
     if not (a['n'] == a['want'] and a['fit'] and a['btn'] and a['petIn'] and near['z'] == 1 and near['k'] == 1 and near['petIn']
             and abs(bub0 - bub['h']) < 1.5 and bub['inside']):
         bad.append(f'ズーム：{a} {near} {bub} {bub0}')
-    # Lv で ひろがる（セーブは かえずに 画面だけ ためす）
-    sizes = await page.evaluate("() => { const out = ROOM_SIZES.map(([lv, n]) => { Room.setLevel(lv); return [n, Room.n, Math.round(parseFloat(document.querySelector('#world').style.width) / Room.cw)]; }); Room.setLevel(levelInfo(S.stats.love).lv); return out; }")
-    if any(x[0] != x[1] or x[0] != x[2] for x in sizes):
-        bad.append(f'Lv で ひろがる：{sizes}')
+    # Lv と 子の 数で ひろがる（セーブは かえずに 画面だけ ためす。2ひき いじょうで +1・さいだい 9×9＝多頭飼い 2026-12-14）
+    sizes = await page.evaluate("() => { const w = () => Math.round(parseFloat(document.querySelector('#world').style.width) / Room.cw);"
+                                " const out = ROOM_SIZES.map(([lv, n]) => { Room.setLevel(lv); return [n, Room.n, w()]; });"
+                                " [[1, 2, 6], [40, 2, 9], [99, 3, 9]].forEach(([lv, k, n]) => { Room.setLevel(lv, k); out.push([n, Room.n, w()]); });"
+                                " Room.setN(Rules.roomN(S)); return out; }")
+    if len(sizes) != 7 or any(x[0] != x[1] or x[0] != x[2] for x in sizes):
+        bad.append(f'Lv と 子の 数で ひろがる：{sizes}')
     # 家具を うごかす
     await page.evaluate("() => { window.idleTick = window.__idle; }")
     await page.click('#actDress'); await page.wait_for_timeout(450)
@@ -1969,8 +2117,8 @@ async def room3d_checks(browser, port, args, errors, shots):
     if not (auto and r['pref'] == '1' and r['cv'] == 1 and 'ゆびで なぞると、ぐるっと 見られるよ' not in r['toasts'] and r['tip'] is None and r['glN'] == 1):
         bad.append(f'ひらきなおす {auto} {r}')
     await page.close()
-    # 9b. 多頭飼い（2026-12-14。js_room3d.js の setMates・src/room3d/main.js の r8）：なかまの 子（2ひきめ・3びきめ）も 3D の うちのこで 出る（2D の なかまは かくれる）→
-    #     3D の なかまを タップすると その子を えらぶ（作りなおさずに 入れかえる＝3D の うごかし方ごと）→ なかまが へると 3D からも きえる → 2D に もどすと 2D の なかまが 見える
+    # 9b. 多頭飼い（2026-12-14。js_room3d.js の setMates・src/room3d/main.js の r8）：ほかの 子（2ひきめ・3びきめ）も 3D の うちのこで 出る（2D の ほかの 子は かくれる）→
+    #     3D の ほかの 子を タップすると その子を えらぶ（作りなおさずに 入れかえる＝3D の うごかし方ごと）→ ほかの 子が へると 3D からも きえる → 2D に もどすと 2D の ほかの 子が 見える
     pk = await new_page("localStorage.setItem('uchinoko-biyori:room3d', '1')")
     on = await poll(pk, '() => Room3D.on', 60000)
     await pk.evaluate(KIDS3_JS)
@@ -1978,10 +2126,10 @@ async def room3d_checks(browser, port, args, errors, shots):
     await pk.wait_for_timeout(900)
     k0 = await pk.evaluate("() => ({ sel:Kids.sel, hid:Mates.list.map(m => getComputedStyle(m.el).display), n:Room3D.api.mates().filter(Boolean).length })")
     await shot(pk, 'room3d_kids')
-    # タップする 前に なかまの ひまな ときの うごきを とめて、3D の なかまが 着くのを まつ（あるいて いる とちゅうの 点を はかって タップが ずれない ように）
+    # タップする 前に ほかの 子の ひまな ときの うごきを とめて、3D の ほかの 子が 着くのを まつ（あるいて いる とちゅうの 点を はかって タップが ずれない ように）
     await pk.evaluate("() => { Mates.stopAll(); Mates.list.forEach(m => clearTimeout(m.idleT)); }")
     await poll(pk, "() => Room3D.api.mates().every(q => !q || !q.moving)", 10000)
-    # 見えて いる なかまを えらぶ（カメラは えらんで いる 子を おう＝なかまが わくの 外の ことも ある。見えなければ ぜんたいに して から）
+    # 見えて いる ほかの 子を えらぶ（カメラは えらんで いる 子を おう＝ほかの 子が わくの 外の ことも ある。見えなければ ぜんたいに して から）
     pick_js = """() => { const A = Room3D.api._, r = Room3D.cv.getBoundingClientRect(), o = {x:0,y:0,z:0};
       for (let k = 0; k < Mates.list.length; k++){ const q = A.mates[k] && A.mates[k].P; if (!q) continue;
         A.C.project(q.u, .5 + q.bedY, q.v, o); const x = r.left + o.x, y = r.top + o.y, at = document.elementFromPoint(x, y);
@@ -2000,15 +2148,26 @@ async def room3d_checks(browser, port, args, errors, shots):
       return { sel:Kids.sel, name:document.querySelector('#petName').textContent, swapped:A.P === window.__mk && k >= 0 && A.mates[k].P === window.__p0, on:Room3D.on }; }""")
     await pk.wait_for_timeout(600)
     await shot(pk, 'room3d_kids_pick')
-    await pk.evaluate("() => { S.kids = S.kids.filter(k => k.no === 3); ensureState(S); Kids.sel = 1; Game.start(); }")   # なかまが へる（2ひきめを けす）
+    # おきもの（2026-12-14 多頭飼い だんかい 4）：出すと 3D の 形が でき（src/room3d/oki.js）・うちのこが よける まるが ふえ・2D の 絵は かくれる。しまうと けえる
+    await pk.evaluate("async () => { for (const id of ['sofa', 'tower', 'bear']) await Act.run('oki', { id, on:true }); applyRoom(); }")
+    oki_on = await poll(pk, "() => { const R = Room3D.api._.R; return Object.keys(R.okiIt).join() === 'sofa,tower,bear' && R.obstacles.filter(o => o.id === 'oki').length === 3 }", 10000)
+    oki_2d = await pk.evaluate("() => [...document.querySelectorAll('#world .oki')].map(e => getComputedStyle(e).display)")
+    await pk.evaluate('() => Room.setZoom(0, 0)'); await pk.wait_for_timeout(1500)
+    await shot(pk, 'room3d_oki')
+    await pk.evaluate("async () => { for (const id of ['sofa', 'tower', 'bear']) await Act.run('oki', { id, on:false }); applyRoom(); }")
+    oki_off = await poll(pk, "() => { const R = Room3D.api._.R; return !Object.keys(R.okiIt).length && !R.obstacles.some(o => o.id === 'oki') }", 10000)
+    print('3D の おきもの：', oki_on, oki_2d, '→ しまう', oki_off)
+    if not (oki_on and oki_2d == ['none', 'none', 'none'] and oki_off):
+        bad.append(f'3D の おきもの：出す {oki_on} 2D {oki_2d} しまう {oki_off}')
+    await pk.evaluate("() => { S.kids = S.kids.filter(k => k.no === 3); ensureState(S); Kids.sel = 1; Game.start(); }")   # ほかの 子が へる（2ひきめを けす）
     one = await poll(pk, "() => Room3D.on && Room3D.api.mates().filter(Boolean).length === 1 && Mates.list.length === 1", 10000)
     await pk.evaluate('() => Room3D.toggle()')
     back = await poll(pk, "() => !Room3D.on && Mates.list.length === 1 && getComputedStyle(Mates.list[0].el).display !== 'none'", 10000)
     await pk.evaluate("() => localStorage.setItem('uchinoko-biyori:room3d', '1')")   # えらんだ 見え方を もとに（つぎの ためしは 3D を えらんで ある 端末）
     if not (on and got and k0['sel'] == 1 and k0['hid'] == ['none', 'none'] and pt['canvas'] and k1['sel'] == pt.get('no') and k1['name'] == names.get(pt.get('no'))
             and k1['swapped'] and k1['on'] and one and back):
-        bad.append(f'多頭飼い（3D の なかま） on {on} 2ひき {got} {k0} タップ {pt} → {k1} へる {one} 2D {back}')
-    print('3D の なかま：', {'2ひき': got, 'はじめ': k0, 'タップの 点': pt, 'タップ': k1, 'へる': one, '2D': back})
+        bad.append(f'多頭飼い（3D の ほかの 子） on {on} 2ひき {got} {k0} タップ {pt} → {k1} へる {one} 2D {back}')
+    print('3D の ほかの 子：', {'2ひき': got, 'はじめ': k0, 'タップの 点': pt, 'タップ': k1, 'へる': one, '2D': back})
     await pk.close()
     # 10. ファイルが こわれて いる（integrity が あわない）：2D の まま ひとこと。じぶんで スイッチを おした ときは えらんだ 見え方も 2D に・シートは とじずに
     #     スイッチの 下に 文（うしろの トーストは 見えないので 出さない）。なおれば 3D に できる

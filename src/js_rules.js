@@ -92,6 +92,8 @@ function homeLv(st){
   for (const k of kidsOf(r)) lv = Math.max(lv, levelInfo(k.stats.love).lv);
   return lv;
 }
+/* おうちの おへやの ひろさ（N×N の N）：いちばん なかよしの 子の Lv と、いっしょに くらす 子の 数から（js_data3.js の roomSize） */
+const roomOf = st => roomSize(homeLv(st), 1 + kidsOf(st).length);
 /* いっしょに くらせる 数（homeLv から） */
 const kidSlots = lv => Math.min(KID_MAX, 1 + KID_LV.filter(l => lv >= l).length);
 /* みんな（いちばん上の 子が さき・あとは 番号の じゅん）：{ no, pet, stats, … } の 見かた */
@@ -460,7 +462,7 @@ const Rules = {
       const w = hasId(WEAR_BY_ID, data.id) ? WEAR_BY_ID[data.id] : null;
       if (w) this.addAlbum(st, 'wear', `はじめての${w.ja.replace(/（.*?）/, '')}`, `${w.ja}、にあってるね`, 'dress');
     }
-    if (type === 'room') this.first(st, 'room', 'はじめてのもようがえ', data.ja ? `${data.ja}にしたよ` : '', 'room');
+    if (type === 'room') this.first(st, 'room', 'はじめてのもようがえ', data.su || (data.ja ? `${data.ja}にしたよ` : ''), 'room');
   },
 
   /* ----- opening the app: milestones, the season's event, a souvenir, the streak notices ----- */
@@ -677,26 +679,81 @@ const Rules = {
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
-  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
-     p.id が 'reset' なら はじめの 置き方に もどす。おへやの ひろさは なかよしLv から（画面からは うけとらない）。
-     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。ほうび・記録は なし */
-  roomN(st){ return roomSize(homeLv(st)); },
+  /* 家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）。p.id＝家具か 出して いる おきもの（2026-12-14）、p.at＝[u, v]（まんなかの マス。0.5 きざみ）。
+     p.id が 'reset' なら はじめの 置き方に もどす（おきものは かべぎわの はじめの 場所へ）。おへやの ひろさは なかよしLv と 子の 数から（roomOf。画面からは うけとらない）。
+     はじめて うごかす ときに 5つ ぜんぶの 場所を セーブに 書く＝おへやが ひろく なっても うごかない。家具・おきもの どうしは かさならない。ほうび・記録は なし */
+  roomN(st){ return roomOf(st); },
   furn(st){ const n = this.roomN(st); return furnPlace(st.room.place, n) || furnDefault(n); },
+  /* おきもの（2026-12-14 多頭飼い だんかい 4）：出して いる もの（形は ensureState が そろえる）と、家具と あわせた 場所（id → [u, v]。写し） */
+  okis(st){ return Array.isArray(st.room.oki) ? st.room.oki : []; },
+  where(st){ const W = this.furn(st); for (const o of this.okis(st)) W[o.id] = o.at.slice(); return W; },
+  /* おきもの o を おく マス：はじめの 候補（o.at）→ かべに ちかい じゅん（奥から）。はんいの 中・W（id → [u, v]）の どれとも かさならない・
+     まんなか（うちのこが すわる ところ）は あける。なければ null。サーバーも 同じ じゅんで さがす（画面から 場所は うけとらない） */
+  okiSpot(o, W, n){
+    const ok = q => q[0] >= o.m && q[0] <= n - o.m && q[1] >= o.m && q[1] <= n - o.m && Math.hypot(q[0] - n / 2, q[1] - n / 2) >= 1.5
+      && Object.keys(W).every(k => !furnClash(o, q, roomItem(k), W[k]));
+    const first = o.at.map(x => x < 0 ? n + x : x);
+    if (ok(first)) return first;
+    const wall = q => Math.min(q[0], q[1], n - q[0], n - q[1]), list = [];
+    for (let u = o.m; u <= n - o.m; u += .5) for (let v = o.m; v <= n - o.m; v += .5) list.push([u, v]);
+    list.sort((a, b) => wall(a) - wall(b) || (a[0] + a[1]) - (b[0] + b[1]) || a[0] - b[0]);
+    return list.find(ok) || null;
+  },
+  /* もとの ばしょ：家具は はじめの 置き方、出して いる おきものは じゅんに okiSpot（おけない ものは のこらない） */
+  layout0(st){
+    const n = this.roomN(st), W = furnDefault(n), oki = [];
+    for (const x of this.okis(st)){ const o = OKI_BY_ID[x.id], at = this.okiSpot(o, W, n); if (at){ W[o.id] = at; oki.push({ id:o.id, at }); } }
+    return { W, oki };
+  },
+  /* 「もとの ばしょに」で かわる ことが あるか（おきものが なければ 前と 同じ＝家具を うごかした ことが あるか） */
+  canReset(st){ return this.okis(st).length ? JSON.stringify(this.layout0(st).W) !== JSON.stringify(this.where(st)) : !!st.room.place; },
   place(st, p){
     if (p.id === 'reset'){
-      if (!st.room.place) return { ok:false, why:'same' };
-      delete st.room.place;
+      if (!this.canReset(st)) return { ok:false, why:'same' };
+      if (!this.okis(st).length){ delete st.room.place; return { ok:true }; }
+      const L = this.layout0(st);
+      st.room.place = furnDefault(this.roomN(st));
+      if (L.oki.length) st.room.oki = L.oki; else delete st.room.oki;
       return { ok:true };
     }
-    const n = this.roomN(st), f = hasId(FURN_BY_ID, p.id) ? FURN_BY_ID[p.id] : null;
-    const at = f ? furnSpot(f, p.at, n) : null;
+    /* 家具か、出して いる おきもの（出して いない おきものは うごかせない） */
+    const n = this.roomN(st), f = roomItem(p.id), oki = !!f && hasId(OKI_BY_ID, p.id);
+    if (!f || (oki && !this.okis(st).some(x => x.id === f.id))) return { ok:false, why:'spot' };
+    const at = furnSpot(f, p.at, n);
     if (!at) return { ok:false, why:'spot' };
-    const cur = this.furn(st);
-    if (cur[f.id][0] === at[0] && cur[f.id][1] === at[1]) return { ok:false, why:'same' };
-    for (const g of FURN) if (g.id !== f.id && furnClash(f, at, g, cur[g.id])) return { ok:false, why:'clash', hit:g.id };
-    cur[f.id] = at;
-    st.room.place = cur;
+    const W = this.where(st);
+    if (W[f.id][0] === at[0] && W[f.id][1] === at[1]) return { ok:false, why:'same' };
+    for (const k of Object.keys(W)) if (k !== f.id && furnClash(f, at, roomItem(k), W[k])) return { ok:false, why:'clash', hit:k };
+    if (oki){
+      st.room.place = this.furn(st);
+      st.room.oki = this.okis(st).map(x => x.id === f.id ? { id:x.id, at } : x);
+    } else {
+      const cur = this.furn(st);
+      cur[f.id] = at;
+      st.room.place = cur;
+    }
     return { ok:true };
+  },
+  /* おきものを 出す（p.on＝true）・しまう（false）。出す ときは おうちの Lv で ひらいて いる もの・場所は okiSpot（おく ところが なければ space）。
+     出す ときに 家具の 置き方も セーブに 書く（おへやが ひろがっても 家具が おきものに かさならない）。出すのは もようがえ（おねがい・はじめて の 記録） */
+  oki(st, p, ev){
+    const o = hasId(OKI_BY_ID, p.id) ? OKI_BY_ID[p.id] : null;
+    if (!o) return { ok:false, why:'bad' };
+    const list = this.okis(st), out = list.some(x => x.id === o.id);
+    if (!p.on){
+      if (!out) return { ok:false, why:'same' };
+      const rest = list.filter(x => x.id !== o.id);
+      if (rest.length) st.room.oki = rest; else delete st.room.oki;
+      return { ok:true };
+    }
+    if (out) return { ok:false, why:'same' };
+    if (homeLv(st) < o.lv) return { ok:false, why:'locked' };
+    const at = this.okiSpot(o, this.where(st), this.roomN(st));
+    if (!at) return { ok:false, why:'space' };
+    st.room.place = this.furn(st);
+    st.room.oki = list.concat([{ id:o.id, at }]);
+    this.track(st, 'room', { su:`${o.ja}を おいたよ` }, ev);
+    return { ok:true, at };
   },
   /* パズル：うけとるのは たね（seed）と 手順（moves）だけ。ここで 再生して クリアと 点数を決める。
      ほうび（ごきげん・なかよし）は クリアしたか だけで、1日 PUZZLE.perDay 回まで。さいこう点は アルバムに（1日1つ） */
@@ -807,6 +864,7 @@ const Rules = {
       case 'room': r = this.room(st, p, ev); break;
       case 'season': r = this.season(st, p, ev); break;
       case 'place': r = this.place(st, p, ev); break;
+      case 'oki': r = this.oki(st, p, ev); break;
       case 'puzzle': r = this.puzzle(st, p, ev); break;
       case 'run': r = this.run(st, p, ev); break;
       default: r = { ok:false, why:'unknown' };

@@ -8,7 +8,7 @@ import { makeCamera, FOV, PET_H } from './camera.js';
 import { makeDirector, supports, PET } from './director.js';
 import { RAD, clamp } from './util.js';
 
-export const VERSION = 'r8';   // r8＝多頭飼い：なかまの 子（2ひきめ・3びきめ。setMate・mateTo・swapMate。えらんで いる 子の 形と うごきは r7 の まま）・r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
+export const VERSION = 'r8';   // r8＝多頭飼い：おせわして いない うちのこ（2ひきめ・3びきめ。setMate・mateTo・swapMate。おせわして いる 子の 形と うごきは r7 の まま）と おきもの 8こ（oki.js）・r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
 export { supports };
 
 /* opts：{ canvas, onLost() }。WebGL 2 が つかえなければ 例外を 出す（アプリは 2D の まま）。
@@ -24,8 +24,8 @@ export function create(opts){
 
   const scene = new T.Scene();
   const R = makeRoom(scene, aniso), C = makeCamera(R);
-  let P = makeDirector(scene, R, C);   // えらんで いる 子（カメラが おう・おせわ・ふきだし）。なかまと 入れかえる ことが ある（swapMate）
-  // 多頭飼い（2026-12-14）：なかまの 子（2ひきめ・3びきめ）。1ぴきずつ 同じ うごかし方（director.js）を もつ。線の 絵（部品の 番号）も 1ぴきずつ
+  let P = makeDirector(scene, R, C);   // えらんで いる 子（カメラが おう・おせわ・ふきだし）。ほかの 子と 入れかえる ことが ある（swapMate）
+  // 多頭飼い（2026-12-14）：ほかの 子（2ひきめ・3びきめ）。1ぴきずつ 同じ うごかし方（director.js）を もつ。線の 絵（部品の 番号）も 1ぴきずつ
   const mates = [];
   // うちのこの 線：うちのこだけを 部品の 番号で べつの 絵に 描いておき、おへやを 描く ときに 番号の さかいめを インクで ぬる。
   // MSAA は つかわない（三角形の さかいめで 1画素だけ 奥ゆきが とんで、点の ような しみが 出た＝見本で たしかめた）
@@ -96,7 +96,7 @@ export function create(opts){
   api.view = () => ({ az:C.az, el:C.el, z:C.z, quarter:C.quarter(), turned:C.turned() });
   api.snap = () => { fresh = true; };
   api.pet = () => ({ u:P.u, v:P.v, yaw:P.yaw, moving:!!P.move });
-  /* 多頭飼い：なかまの 子（i＝0・1）。作る・けす・行き先・うごきの 合図・えらんで いる 子と 入れかえる（えらぶ 子を かえた とき。作りなおさない＝その場の 体勢・むきの まま） */
+  /* 多頭飼い：ほかの 子（i＝0・1）。作る・けす・行き先・うごきの 合図・えらんで いる 子と 入れかえる（えらぶ 子を かえた とき。作りなおさない＝その場の 体勢・むきの まま） */
   const mate = i => {
     if (!mates[i]) mates[i] = { P:makeDirector(scene, R, C), rt:new T.WebGLRenderTarget(4, 4, { samples:0, minFilter:T.LinearFilter, magFilter:T.LinearFilter, generateMipmaps:false }) };
     return mates[i];
@@ -118,7 +118,7 @@ export function create(opts){
     return true;
   };
   api.mates = () => mates.map(q => q && q.P.m ? { u:q.P.u, v:q.P.v, yaw:q.P.yaw, moving:!!q.P.move } : null);
-  /* 画面の 点（わくの 左上から の px）に いる なかまの 子の 番号（いなければ −1）。からだの まんなかから うちのこ 1ぴき ぶんの 半径の 中で いちばん ちかい 子 */
+  /* 画面の 点（わくの 左上から の px）に いる ほかの 子の 番号（いなければ −1）。からだの まんなかから うちのこ 1ぴき ぶんの 半径の 中で いちばん ちかい 子 */
   const tp = pt();
   api.mateAt = (x, y) => {
     let best = -1, bd = Infinity;

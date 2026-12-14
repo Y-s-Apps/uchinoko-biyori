@@ -13,8 +13,8 @@
  *   ＝こまごとに、うちのこの わく（#pet。2マス ぶんの ましかく）の まんなかを 3D の うちのこの まんなかへ 合わせる。だから なでる・タップ（#pet）・ふきだし・ハート・
  *   おやつ（stageXY・fx）は 2D の コードの まま うごく。
  * - 包む もの（3D で ない ときは もとの まま）：Room.camera・Room.turn・Room.midZ・Room.winSeen・Pet.apply・Pet.mount・Pet.say・Pet.headPoint・Pet.mouthPoint・Pet.lean・Game.start。
- * - 多頭飼い（2026-12-14）：なかまの 子（Mates）も 3D の うちのこで 出す（setMates。2D の なかまは かくす）。行き先は PET_BASE.apply を 包んで、えらぶ 子を かえる ときは
- *   Kids.pick を 包んで 3D の なかまと 入れかえる（作りなおさない）。3D の なかまを タップすると その子を えらぶ（api.mateAt）。
+ * - 多頭飼い（2026-12-14）：おせわして いない うちのこ（Mates）も 3D で 出す（setMates。その 2D の 絵は かくす）。行き先は PET_BASE.apply を 包んで、おせわする 子を かえる ときは
+ *   Kids.pick を 包んで 3D の 子どうしを 入れかえる（作りなおさない）。3D の ほかの 子を タップすると その子の おせわに なる（api.mateAt）。
  * - うごきの 合図：#pet の クラス（jump・tilt・g-pounce・tr-*）と #world の .toy（ボール）・#bowl の filled を MutationObserver で 見て 3D へ。
  * - 指：おへや（canvas）を 1本で なぞると カメラが まわる・2本で ひろげる／つまむと ズーム（虫めがね・回転ボタンは 2D と 同じ ボタン）。うちのこの 上は なでる・タップ。
  * - かるさ：うごいている あいだは 毎こま、とまっている あいだは 2こまに 1回。画面が かくれている・あそびの ページや タイトルの うしろでは 描かない。
@@ -43,7 +43,7 @@ const Room3D = {
   drag:null, pinch:null, toy:null, toyAt:'', mos:[], moToy:null, q:0, qAcc:0, qN:0, qSkip:0, lostN:0, enterT:0, viewAt:null, hintT:null,
   hold:null, after:'', late:[], lateT:0, quietT:0, greetDue:0,
   inp:{ pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false, mates:[] },
-  mkeys:[], mobs:null, picking:null, tap:null,   /* 多頭飼い（2026-12-14）：なかまの 子の 3D（作った みため・クラスを 見る しかけ・えらぶ 子を かえて いる とちゅう・おへやの タップ） */
+  mkeys:[], mobs:null, picking:null, tap:null,   /* 多頭飼い（2026-12-14）：おせわして いない 子の 3D（作った みため・クラスを 見る しかけ・おせわする 子を かえて いる とちゅう・おへやの タップ） */
 
   /* WebGL 2（Three.js r170 が つかう）が あるか：true・false・null（まだ わからない）。
      ほんとうに 入れものを 作って みるのは 重い ことが ある（ひらいた すぐに すると はじまりの 画面が おくれる）ので、ここでは 作らない：
@@ -401,7 +401,7 @@ const Room3D = {
     const i = this.inp;
     i.pose = Pet.pose; i.expr = Pet.expr || Pet.baseExpr(); i.sleeping = Pet.sleeping; i.busy = Pet.busy; i.gest = Pet.gest;
     i.wag = Pet.el.classList.contains('wag-fast'); i.calm = !!(this.mq && this.mq.matches);
-    /* なかまの 子（2D の なかま Mates.list と 同じ じゅん）：体勢・表情・ねて いるか・しぐさ・しっぽ */
+    /* おせわして いない 子（2D の Mates.list と 同じ じゅん）：体勢・表情・ねて いるか・しぐさ・しっぽ */
     const ms = i.mates;
     ms.length = Mates.list.length;
     Mates.list.forEach((m, k) => { const o = ms[k] || (ms[k] = {});
@@ -460,10 +460,10 @@ const Room3D = {
     const fp = framePhoto();   /* 多頭飼い：2D の 写真立てと 同じ 子の 写真（js_app.js） */
     const ph = typeof fp === 'string' && fp ? fp.length + fp.slice(-12) : fr && !fr.hidden && fr.classList.contains('art') ? JSON.stringify(me().pet.look) : '';
     const sp = ['.rug', '.cushion', '.bowl', '.plant', '.lamp', '#evDeco'].map(q => { const e = world.querySelector(q); return e ? e.style.left + e.style.top : ''; }).join('|');
-    return [Room.n, Room.r, R.wall, R.floor, R.rug, R.bed, R.view, R.season ? 1 : 0, stage.dataset.tod, stage.dataset.event || '', $('#weather').className, ph, sp].join(',');
+    return [Room.n, Room.r, R.wall, R.floor, R.rug, R.bed, R.view, R.season ? 1 : 0, stage.dataset.tod, stage.dataset.event || '', $('#weather').className, ph, sp, JSON.stringify(Rules.okis(S))].join(',');
   },
   /* 3D に わたす おへや（src/room3d/room.js の R.set の 形）。もようがえは データの 行ごと、まどの けしきは 色を 入れた SVG、季節の かざりは 2D と 同じ 絵、
-     家具の 場所は 2D の 家具の left・top（%）を マスに なおした もの（いまは きまった 場所。家具を うごかせる ように なっても 同じ 読み方） */
+     家具の 場所は 2D の 家具の left・top（%）を マスに なおした もの（いまは きまった 場所。家具を うごかせる ように なっても 同じ 読み方）。おきものは セーブの マス */
   roomState(){
     const R = S.room, cs = getComputedStyle($('#viewArt')), cv = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
     const vars = { '--vw1':cv('--vw1', '#8FA8C6'), '--vw2':cv('--vw2', '#A9C2DA'), '--vsea':cv('--vsea', '#5FA8D8'), '--vwin':cv('--vwin', '#FFF3C4') };
@@ -477,7 +477,9 @@ const Room3D = {
     const photo = this.framePic();
     return { n:Room.n, wall:findDecor('wall', R.wall), floor:findDecor('floor', R.floor), rug:findDecor('rug', R.rug), bed:findDecor('bed', R.bed), view,
       tod:stage.dataset.tod || 'day', season, photo,
-      spots:{ rug:at('.rug'), bed:at('.cushion'), bowl:at('.bowl'), plant:at('.plant'), lamp:at('.lamp'), deco:at('#evDeco') } };
+      spots:{ rug:at('.rug'), bed:at('.cushion'), bowl:at('.bowl'), plant:at('.plant'), lamp:at('.lamp'), deco:at('#evDeco') },
+      /* おきもの（多頭飼い だんかい 4）：セーブの マス（おへやの 場所＝回転に よらない）・うちのこが よける まる */
+      oki:Rules.okis(S).map(x => ({ id:x.id, u:x.at[0], v:x.at[1], r:OKI_BY_ID[x.id].d / 2 * .85 })) };
   },
   /* 写真立て：端末に 写真が あれば 写真。LINE版で 写真の 控えが ない 子は 2D と 同じ イラスト（js_line.js の LineFrame が #frame に .art を つける）：
      うちのこの 絵（CSS なしの 形）を 128% で 少し 上に よせて、クリームの 地に（line_head.html の .frame-art と 同じ 見え方） */
@@ -498,7 +500,7 @@ const Room3D = {
     const grew = this.rn && this.rn !== Room.n;
     this.rkey = key; this.rn = Room.n;
     this.api.setRoom(this.roomState());
-    if (grew){ const c = Room.cell(Pet.x, Pet.y); this.api.moveTo(c.u, c.v, 0);   /* おへやが ひろがった：うちのこの マスを 入れなおす（なかまも） */
+    if (grew){ const c = Room.cell(Pet.x, Pet.y); this.api.moveTo(c.u, c.v, 0);   /* おへやが ひろがった：うちのこの マスを 入れなおす（ほかの 子も） */
       Mates.list.forEach((m, k) => { const q = Room.cell(m.x, m.y); this.api.mateTo(k, q.u, q.v, 0); }); }
     this.kick();
   },
@@ -508,14 +510,14 @@ const Room3D = {
     const wear = { head:pick(W.head), face:pick(W.face), neck:pick(W.neck) };
     const key = JSON.stringify([look, wear.head && wear.head.id, wear.face && wear.face.id, wear.neck && wear.neck.id]);
     if (key === this.pkey) return;
-    /* えらぶ 子を かえた（Kids.pick）：その子の 3D は なかまと して もう ある＝作りなおさずに 入れかえる（その場の 体勢・むきの まま） */
+    /* おせわする 子を かえた（Kids.pick）：その子の 3D は もう ある＝作りなおさずに 入れかえる（その場の 体勢・むきの まま） */
     const k = this.picking;
     if (k != null && key === this.mkeys[k] && this.api.swapMate(k)){ this.mkeys[k] = this.pkey; this.pkey = key; this.kick(); return; }
     this.pkey = key;
     this.api.setPet(look, wear);
     this.kick();
   },
-  /* 多頭飼い：なかまの 子の 3D を 2D の なかま（Mates.list）に そろえる（みため・きせかえが かわった 子だけ 作りなおす。いない 子は けす）。
+  /* 多頭飼い：おせわして いない 子の 3D を 2D の Mates.list に そろえる（みため・きせかえが かわった 子だけ 作りなおす。いない 子は けす）。
      作った ときは その子の いまの マスに 置く。クラス（ぴょん・かしげる）を 見る しかけも ここで */
   setMates(){
     const api = this.api;
@@ -615,7 +617,7 @@ const Room3D = {
     cv.addEventListener('pointerdown', e => {
       if (this.drag || this.pinch || e.button > 0) return;
       this.drag = { id:e.pointerId, x:e.clientX, y:e.clientY };
-      this.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now() };   /* 多頭飼い：なかまの 子を タップで えらぶ */
+      this.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now() };   /* 多頭飼い：ほかの 子を タップで おせわする 子に */
       try { cv.setPointerCapture(e.pointerId); } catch(_){}
       this.kick();
     });
@@ -631,7 +633,7 @@ const Room3D = {
     const up = e => { if (this.drag && this.drag.id === e.pointerId) this.drag = null; };
     cv.addEventListener('pointerup', e => {
       up(e);
-      /* 多頭飼い（2026-12-14）：うごかさずに はなした（タップ）ところに なかまの 子が いれば、その子を えらぶ（2D の なかまの タップと 同じ。3D では 2D の なかまは かくれて いる） */
+      /* 多頭飼い（2026-12-14）：うごかさずに はなした（タップ）ところに ほかの 子が いれば、その子の おせわに する（2D の タップと 同じ。3D では その 2D の 絵は かくれて いる） */
       const t = this.tap; this.tap = null;
       if (!t || t.id !== e.pointerId || this.pinch || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || performance.now() - t.t > 500 || !Mates.list.length) return;
       const r = cv.getBoundingClientRect();
@@ -740,8 +742,8 @@ const Room3D = {
     R.safe(api => api.setLean(k));
     R.kick();
   };
-  /* 多頭飼い（2026-12-14）：なかまの 子（Mates。PET_BASE から 作る＝Pet の 包みは とおらない）の 行き先を 3D の なかまへ。
-     えらぶ 子を かえる（Kids.pick）ときは、3D の なかまと えらんで いる 子を 入れかえる（R.setPet が R.picking を 見る） */
+  /* 多頭飼い（2026-12-14）：おせわして いない 子（Mates。PET_BASE から 作る＝Pet の 包みは とおらない）の 行き先を 3D の その子へ。
+     おせわする 子を かえる（Kids.pick）ときは、3D の 子どうしを 入れかえる（R.setPet が R.picking を 見る） */
   const mapply = PET_BASE.apply;
   PET_BASE.apply = function(ms){
     mapply.call(this, ms);

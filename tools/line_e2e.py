@@ -1359,6 +1359,23 @@ async def browser_tests(srv_port):
             await page.click('[data-sp="dog"]'); await page.wait_for_timeout(200)
             await page.click(f'[data-g="{breed}"]'); await page.fill('#edName', name)
             await page.click('#edGo')
+
+        async def tap_kid(page, no):
+            """多頭飼い（2026-12-14）：おへやの その子を 指で タップして、その子の おせわに する（えらぶ 丸は 出さない＝オーナー）"""
+            pt = await page.evaluate("""no => { Room.setZoom(0, 0); Mates.stopAll(); const m = Mates.list.find(x => x.no === no); if (!m) return null;
+              m.el.style.transition = 'none'; m.apply(); const r = m.art.getBoundingClientRect();
+              const hits = [];
+              for (const [fx, fy] of [[.5, .5], [.5, .38], [.5, .62], [.36, .5], [.64, .5], [.5, .25], [.5, .75]]){
+                const x = r.left + r.width * fx, y = r.top + r.height * fy, at = document.elementFromPoint(x, y);
+                if (at && m.el.contains(at)) return { x, y };
+                const o = at && (at.closest('[id]') || at); hits.push(o ? (o.id || o.tagName) + '.' + String(at.getAttribute('class') || '') : null); }
+              return { miss: hits, sel: Kids.sel, at: [m.x, m.y], pet: [Pet.x, Pet.y], r: [r.left, r.top, r.width, r.height].map(Math.round) }; }""", no)
+            ok(pt is not None and 'x' in pt, f'{no}ばんめの 子を タップできる', pt)
+            if pt is not None and 'x' not in pt:
+                await snap(page, f'kid_tap_miss_{no}')
+            if pt and 'x' in pt:
+                await page.touchscreen.tap(pt['x'], pt['y'])   # 指で（touchstart を とめて いるので click では ない。2026-12-15）
+            await page.wait_for_timeout(900)
         look_js = "() => [S.pet.name, S.pet.breedId, document.getElementById('petName').textContent]"
         ctx, page, errs, calls = await open_page('Uedit')
         await page.click('#obManual'); await page.wait_for_timeout(300)
@@ -1473,8 +1490,8 @@ async def browser_tests(srv_port):
         ok(len(kids) == 1 and kids[0]['no'] == 2 and kids[0]['pet']['name'] == 'にばん' and kids[0]['pet']['photo'] is None and kids[0]['stats']['love'] == 0 and s['name'] == 'おおきい',
            'サーバーが 2ひきめを 作る（なかよし 0・写真なし・1ぴきめは そのまま）', kids)
         ok(len(sent) == 1 and set(sent[0]['pet'].keys()) <= {'name', 'species', 'breedId', 'look', 'colorName'}, 'むかえる ときに おくるのは 名前・みためだけ', sent)
-        v = await page.evaluate("() => ({ sel: Kids.sel, name: document.getElementById('petName').textContent, mates: Mates.list.map(m => m.no), pick: document.querySelectorAll('#kidPick .kp').length })")
-        ok(v == {'sel': 2, 'name': 'にばん', 'mates': [1], 'pick': 2}, 'むかえた 子を えらんで、1ぴきめは なかまに', v)
+        v = await page.evaluate("() => ({ sel: Kids.sel, name: document.getElementById('petName').textContent, mates: Mates.list.map(m => m.no), pick: !!document.querySelector('#kidPick, .kp') })")
+        ok(v == {'sel': 2, 'name': 'にばん', 'mates': [1], 'pick': False}, 'むかえた 子の おせわから（1ぴきめも おへやに いる・えらぶ 丸は 出さない）', v)
         await snap(page, 'kid_room')
         # えらんだ 子の ごはん（who）＝サーバーは その子に 数える
         m0 = s['meals']
@@ -1485,7 +1502,7 @@ async def browser_tests(srv_port):
         ok(kids[0]['counts']['meals'] == 1 and s['meals'] == m0 and feeds and feeds[-1].get('who') == 2, 'えらんだ 子の ごはんは その子に 数える（who 2）', {'kid': kids[0]['counts'], 'root': s['meals'], 'body': feeds[-1:] })
         # 写真の 控え（この 端末だけ）：サーバーの 返事で 入れかえても のこる・サーバーには おくらない
         await page.evaluate("p => { S.kids[0].pet.photo = p; Persist.saveLocal(); }", PNG)
-        await page.click('#kidPick [data-no="1"]'); await page.wait_for_timeout(900)
+        await tap_kid(page, 1)
         await page.click('#actFeed'); await page.wait_for_timeout(7600)
         await close_popups(page)
         v = await page.evaluate("() => ({ sel: Kids.sel, kidPhoto: !!S.kids[0].pet.photo, code: (() => { const c = lineEncodeCode(S); const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.split(':')[2]), ch => ch.charCodeAt(0)))); return [o.pet.photo, o.kids[0].pet.photo]; })() })")
@@ -1493,7 +1510,7 @@ async def browser_tests(srv_port):
         ok(v['sel'] == 1 and v['kidPhoto'] and v['code'] == [None, None] and s['kids'][0]['pet']['photo'] is None and s['meals'] == m0 + 1,
            '1ぴきめの ごはん・2ひきめの 写真の 控えは 端末に のこり サーバーには おくらない', {'page': v, 'server': s['kids'][0]['pet']['photo'], 'meals': s['meals']})
         # 2ひきめの 名前・みためを かえる（/save who）
-        await page.click('#kidPick [data-no="2"]'); await page.wait_for_timeout(900)
+        await tap_kid(page, 2)
         await edit_pet(page, 'にばんめ', 'pomeranian'); await page.wait_for_timeout(2600)
         await close_popups(page)
         s = state('Ukids')
@@ -1506,8 +1523,8 @@ async def browser_tests(srv_port):
         # ひらきなおす：サーバーの 2ひき（えらぶのは 1ぴきめから）
         ctx, page, errs, calls = await open_page('Ukids', owner=state('Ukids')['id'])
         await close_popups(page)
-        v = await page.evaluate("() => ({ sel: Kids.sel, kids: (S.kids || []).map(k => k.pet.name), mates: Mates.list.map(m => m.no), pick: document.querySelectorAll('#kidPick .kp').length })")
-        ok(v == {'sel': 1, 'kids': ['にばんめ'], 'mates': [2], 'pick': 2}, 'ひらきなおしても 2ひき（1ぴきめを えらんだ ところから）', v)
+        v = await page.evaluate("() => ({ sel: Kids.sel, kids: (S.kids || []).map(k => k.pet.name), mates: Mates.list.map(m => m.no), pick: !!document.querySelector('#kidPick, .kp') })")
+        ok(v == {'sel': 1, 'kids': ['にばんめ'], 'mates': [2], 'pick': False}, 'ひらきなおしても 2ひき（1ぴきめの おせわから）', v)
         all_errs += errs; await ctx.close()
 
         await browser.close()

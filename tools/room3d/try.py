@@ -65,7 +65,7 @@ AFTER = '''<style>
   bar.innerHTML = '<div class="tryrow"><span>ひろさ</span><div class="trybtns" role="group" aria-label="おへやの ひろさ">'
     + ROOM_SIZES.map(function(r){ return '<button type="button" data-lv="' + r[0] + '">' + r[1] + '×' + r[1] + '</button>'; }).join('') + '</div></div>';
   var st = document.getElementById('stage'); st.parentNode.insertBefore(bar, st);
-  function mark(){ if (!S) return; var n = roomSize(levelInfo(S.stats.love).lv);
+  function mark(){ if (!S) return; var n = Rules.roomN(S);
     Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.setAttribute('aria-pressed', String(b.textContent === n + '×' + n)); }); }
   bar.addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b || !S) return;
     var want = +b.dataset.lv, lv = 1, acc = 0; while (lv < want){ acc += 20 + (lv - 1) * 5; lv++; }

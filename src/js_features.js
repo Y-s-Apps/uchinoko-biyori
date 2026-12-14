@@ -97,8 +97,12 @@ function ensureState(st){
     if (!st.kids.length) delete st.kids;
   } else if ('kids' in st) delete st.kids;
   /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
-     おへやの ひろさは おうちで いちばん なかよしの 子の Lv（homeLv。1ぴきだけなら その子の Lv＝前と 同じ） */
-  { const pl = furnPlace(st.room.place, roomSize(homeLv(st))); if (pl) st.room.place = pl; else delete st.room.place; }
+     おへやの ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（roomOf。1ぴきだけなら その子の Lv だけ） */
+  /* おきもの（2026-12-14 多頭飼い だんかい 4）：ない セーブは ない まま。だめな 1こは はずす（okiPlace）。出して いる ものが あれば 家具の 置き方も
+     セーブに 書く（おへやが ひろがっても 家具が うごいて おきものに かさならない ように＝Rules.oki と 同じ） */
+  { const n = roomOf(st), pl = furnPlace(st.room.place, n), ok = okiPlace(st.room.oki, pl || furnDefault(n), n);
+    if (pl) st.room.place = pl; else delete st.room.place;
+    if (ok){ st.room.oki = ok; if (!st.room.place) st.room.place = furnDefault(n); } else delete st.room.oki; }
   st.tricks = obj(st.tricks) ? st.tricks : {};
   for (const [k, v] of Object.entries(st.tricks)){
     if (obj(v)){ v.p = num(v.p, 0, 0, 99); v.ok = !!v.ok; } else delete st.tricks[k];
@@ -443,7 +447,7 @@ function kidOpenModal(ns){
   const n = Math.max.apply(null, open), which = open.sort().map(k => k + 'ひきめ').join('・');
   Modal.show({ label:'いっしょに くらす 子', confetti:true,
     html:() => `${petCard('', MPET.hello)}<h3>いっしょに くらす 子を<br>むかえられるよ！</h3>
-      <p>なかよしLv ${KID_LV[n - 2]} に とどいたので、${which}の 子を むかえられるように なりました。</p>
+      <p>なかよしLv ${KID_LV[n - 2]} に とどいたので、${which}の 子を むかえられるように なりました。${have === 1 ? 'むかえると おへやも ひろく なります。' : ''}</p>
       <p class="note">1ぴきで のんびり 育てても だいじょうぶ。あとからでも、メニューの「いっしょに くらす 子を むかえる」から むかえられます。</p>
       <div class="btnrow"><button class="btn" type="button" data-close>いまは いい</button><button class="btn primary" type="button" data-close="kid">むかえる</button></div>`,
   }).then(v => { if (v === 'kid' && !Act.waiting()) Onboard.openKid(); });
@@ -584,6 +588,34 @@ function renderSeason(){
   stage.dataset.event = ev ? ev.id : '';
 }
 
+/* ===== おきもの（2026-12-14 多頭飼い だんかい 4。docs/TATOU_DESIGN.md 8章）=====
+   正面の 絵（家具と 同じ 見え方。見本 7 の 絵＝tools/oki_sample.py）。データ・ルールは js_data3.js の OKI と Rules.oki・Rules.place（場所は ゆかの マス）、
+   3D の 形は src/room3d/oki.js。[viewBox, 絵] */
+const OKI_ART = {
+  bear:['0 0 64 66', '<ellipse cx="32" cy="63" rx="22" ry="3" fill="rgba(58,40,60,.16)"/><ellipse cx="32" cy="46" rx="17" ry="15" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.4"/><ellipse cx="32" cy="49" rx="9" ry="8" fill="#F0D2B0"/><ellipse cx="20" cy="58" rx="7" ry="5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><ellipse cx="44" cy="58" rx="7" ry="5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="18" cy="12" r="6.5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="46" cy="12" r="6.5" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.2"/><circle cx="32" cy="22" r="14" fill="#C98A5C" stroke="#8A5A3B" stroke-width="2.4"/><ellipse cx="32" cy="27" rx="6.5" ry="5" fill="#F0D2B0"/><circle cx="26.5" cy="20" r="1.9" fill="#3A2F3A"/><circle cx="37.5" cy="20" r="1.9" fill="#3A2F3A"/><ellipse cx="32" cy="25.5" rx="2.2" ry="1.6" fill="#3A2F3A"/><path d="M24 35l8 3 8-3-2 6-6-2-6 2z" fill="#F0728E" stroke="#B5577A" stroke-width="1.6" stroke-linejoin="round"/>'],
+  toybox:['0 0 100 86', '<ellipse cx="50" cy="82" rx="42" ry="4" fill="rgba(58,40,60,.16)"/><circle cx="32" cy="30" r="11" fill="#6FABE3" stroke="#3F74A8" stroke-width="2.2"/><path d="M27 22c3 4 3 12 0 16M37 22c-3 4-3 12 0 16" stroke="#FFFFFF" stroke-width="2" fill="none"/><path d="M54 36L72 22" stroke="#C9A97A" stroke-width="10" stroke-linecap="round"/><circle cx="56.1" cy="38.8" r="5" fill="#C9A97A"/><circle cx="51.9" cy="33.2" r="5" fill="#C9A97A"/><circle cx="74.1" cy="24.8" r="5" fill="#C9A97A"/><circle cx="69.9" cy="19.2" r="5" fill="#C9A97A"/><path d="M54 36L72 22" stroke="#FFF6E6" stroke-width="6" stroke-linecap="round"/><circle cx="56.1" cy="38.8" r="3.4" fill="#FFF6E6"/><circle cx="51.9" cy="33.2" r="3.4" fill="#FFF6E6"/><circle cx="74.1" cy="24.8" r="3.4" fill="#FFF6E6"/><circle cx="69.9" cy="19.2" r="3.4" fill="#FFF6E6"/><rect x="8" y="34" width="84" height="46" rx="6" fill="#F5C562" stroke="#B98A2E" stroke-width="2.6"/><rect x="8" y="34" width="84" height="10" rx="4" fill="#F8D584" stroke="#B98A2E" stroke-width="2.4"/><g fill="#E0A63C"><ellipse cx="50" cy="65" rx="7" ry="6"/><circle cx="41" cy="56" r="3"/><circle cx="47" cy="53" r="3"/><circle cx="53" cy="53" r="3"/><circle cx="59" cy="56" r="3"/></g>'],
+  table:['0 0 84 84', '<ellipse cx="42" cy="80" rx="24" ry="3.5" fill="rgba(58,40,60,.16)"/><path d="M42 38v38M30 78h24" stroke="#8A5A3B" stroke-width="4.5" stroke-linecap="round"/><ellipse cx="42" cy="37" rx="38" ry="11" fill="#E0B07A" stroke="#8A5A3B" stroke-width="2.6"/><ellipse cx="42" cy="34" rx="38" ry="11" fill="#F0C997" stroke="#8A5A3B" stroke-width="2.6"/><path d="M24 20h14l-2 11h-10z" fill="#FFFFFF" stroke="#C9B8A6" stroke-width="2" stroke-linejoin="round"/><path d="M38 23c4 0 4 6 0 6" stroke="#C9B8A6" stroke-width="2" fill="none"/><path d="M52 18h10l-1 13h-8z" fill="#A6E0D2" stroke="#3C8C7A" stroke-width="2" stroke-linejoin="round"/><path d="M57 18V9" stroke="#3F8A57" stroke-width="2"/><circle cx="57" cy="7" r="4.5" fill="#F0728E" stroke="#B5577A" stroke-width="1.6"/>'],
+  shelf:['0 0 110 116', '<ellipse cx="55" cy="112" rx="50" ry="4" fill="rgba(58,40,60,.16)"/><rect x="8" y="10" width="94" height="100" rx="5" fill="#E0B07A" stroke="#8A5A3B" stroke-width="2.6"/><rect x="15" y="17" width="80" height="38" rx="2" fill="#B98552"/><rect x="15" y="62" width="80" height="40" rx="2" fill="#B98552"/><rect x="19" y="24" width="9" height="31" fill="#F0728E" stroke="#A64A63" stroke-width="1.6"/><rect x="29" y="20" width="8" height="35" fill="#6FABE3" stroke="#3F74A8" stroke-width="1.6"/><rect x="38" y="27" width="10" height="28" fill="#7CC28F" stroke="#3F8A57" stroke-width="1.6"/><rect x="49" y="22" width="7" height="33" fill="#F5C562" stroke="#B98A2E" stroke-width="1.6"/><path d="M58 55l10-30 8 3-10 30z" fill="#B8A6EC" stroke="#7D68B8" stroke-width="1.6" stroke-linejoin="round"/><path d="M82 45h10l-2 10h-6z" fill="#F1A889" stroke="#B46B50" stroke-width="1.6" stroke-linejoin="round"/><path d="M87 45c-4-6-6-10-4-14 4 2 5 8 4 14zM87 45c2-6 5-9 8-10 0 5-3 8-8 10z" fill="#7CC28F" stroke="#3F8A57" stroke-width="1.4" stroke-linejoin="round"/><rect x="20" y="78" width="34" height="24" rx="4" fill="#F3D9A4" stroke="#B08A55" stroke-width="1.8"/><path d="M20 86h34M20 94h34" stroke="#B08A55" stroke-width="1.2"/><circle cx="74" cy="92" r="10" fill="#F0728E" stroke="#B5577A" stroke-width="1.8"/><path d="M66 88c6 3 10 3 16 0" stroke="#FFFFFF" stroke-width="1.6" fill="none"/>'],
+  tower:['0 0 90 160', '<ellipse cx="45" cy="156" rx="38" ry="4" fill="rgba(58,40,60,.16)"/><rect x="20" y="58" width="12" height="84" fill="#E9CFA0" stroke="#B08A55" stroke-width="2.2"/><rect x="58" y="96" width="12" height="46" fill="#E9CFA0" stroke="#B08A55" stroke-width="2.2"/><path d="M20 70h12M20 80h12M20 90h12M20 100h12M20 110h12M20 120h12M20 130h12M58 106h12M58 116h12M58 126h12" stroke="#B08A55" stroke-width="1.6"/><rect x="8" y="140" width="74" height="14" rx="5" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><rect x="44" y="70" width="40" height="28" rx="6" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><circle cx="64" cy="86" r="8" fill="#6E5A92"/><rect x="6" y="48" width="44" height="12" rx="5" fill="#C9B3E8" stroke="#8C74B8" stroke-width="2.4"/><path d="M14 60v18" stroke="#8C7A86" stroke-width="1.6"/><circle cx="14" cy="82" r="5" fill="#F0728E" stroke="#B5577A" stroke-width="1.8"/>'],
+  sofa:['0 0 160 104', '<ellipse cx="80" cy="100" rx="72" ry="4.5" fill="rgba(58,40,60,.16)"/><path d="M26 88v10M134 88v10" stroke="#8A5A3B" stroke-width="5" stroke-linecap="round"/><rect x="18" y="20" width="124" height="48" rx="18" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="14" y="58" width="132" height="32" rx="12" fill="#F6BDB6" stroke="#B9665F" stroke-width="2.6"/><path d="M80 61v27" stroke="#B9665F" stroke-width="2.2" stroke-linecap="round"/><rect x="4" y="44" width="26" height="46" rx="12" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="130" y="44" width="26" height="46" rx="12" fill="#F2A7A0" stroke="#B9665F" stroke-width="2.6"/><rect x="36" y="33" width="30" height="24" rx="9" fill="#FFF3D6" stroke="#C9A97A" stroke-width="2.2" transform="rotate(-8 51 45)"/>'],
+  house:['0 0 120 104', '<ellipse cx="60" cy="100" rx="54" ry="4.5" fill="rgba(58,40,60,.16)"/><path d="M10 92C10 40 32 14 60 14s50 26 50 78z" fill="#B8D9F2" stroke="#4F86B8" stroke-width="2.6" stroke-linejoin="round"/><path d="M34 90C34 50 44 24 60 14M86 90C86 50 76 24 60 14" stroke="#4F86B8" stroke-width="2" fill="none"/><path d="M40 92c0-26 9-40 20-40s20 14 20 40z" fill="#3F5C80"/><ellipse cx="60" cy="88" rx="17" ry="5" fill="#F3B9C6"/><rect x="4" y="88" width="112" height="10" rx="5" fill="#9CC5E8" stroke="#4F86B8" stroke-width="2.4"/><circle cx="60" cy="12" r="4.5" fill="#F5C562" stroke="#B98A2E" stroke-width="1.6"/>'],
+  bigplant:['0 0 90 150', '<ellipse cx="45" cy="146" rx="26" ry="3.6" fill="rgba(58,40,60,.16)"/><g fill="#5DAE74" stroke="#2F7446" stroke-width="2.4" stroke-linejoin="round"><path d="M45 100C30 92 10 80 8 56c16 0 30 14 37 44z"/><path d="M45 100c6-26 20-44 38-46-2 22-18 38-38 46z"/><path d="M45 100C36 76 34 50 44 18c12 22 12 52 1 82z"/></g><g fill="#3F8A57"><ellipse cx="24" cy="70" rx="3" ry="2"/><ellipse cx="66" cy="70" rx="3" ry="2"/><ellipse cx="44" cy="48" rx="2" ry="3"/></g><path d="M24 100h42l-5 42a5 5 0 0 1-5 4H34a5 5 0 0 1-5-4z" fill="#EDE3D6" stroke="#9C8B7A" stroke-width="2.4" stroke-linejoin="round"/><path d="M22 100h46" stroke="#9C8B7A" stroke-width="5" stroke-linecap="round"/>'],
+};
+/* おへやに 出す（Room.place から）：出して いる ものだけ 絵を 作る（しまった ものは けす）。はばは --cw の 倍（.oki の --ow）・足もとが その マス・奥ゆきの かさなりは 家具と 同じ */
+function renderOki(){
+  const have = {};
+  for (const x of S ? Rules.okis(S) : []){
+    const o = OKI_BY_ID[x.id], q = `.oki[data-oki="${o.id}"]`;
+    have[o.id] = true;
+    if (!world.querySelector(q)) world.insertAdjacentHTML('beforeend', `<svg class="oki" data-oki="${o.id}" viewBox="${OKI_ART[o.id][0]}" aria-hidden="true" style="--ow:${o.w}">${OKI_ART[o.id][1]}</svg>`);
+    const el = world.querySelector(q), p = Room.pt(x.at[0], x.at[1]);
+    el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; el.style.zIndex = String(Room.zi(p.y));
+  }
+  world.querySelectorAll('.oki').forEach(el => { if (!have[el.dataset.oki]) el.remove(); });
+}
+/* もようがえの タイルの 絵 */
+function okiSvg(id){ const a = OKI_ART[id]; return `<svg viewBox="${a[0]}" aria-hidden="true">${a[1]}</svg>`; }
+
 /* ===== room tab inside きせかえ ===== */
 let roomCat = 'wall';
 function roomSwatch(cat, d){
@@ -595,13 +627,18 @@ function roomSwatch(cat, d){
 }
 function roomTabHtml(){
   const lv = homeLv(S);   /* もようがえは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
-  const chips = DECOR_CATS.map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
-  const tiles = DECOR[roomCat].map(d => {
+  const chips = DECOR_CATS.concat([['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
+  /* おきもの（多頭飼い だんかい 4）：タップで 出す／しまう（出して いる ものは えらんだ しるし）。場所は ルールが さがす・うごかすのは「家具を うごかす」 */
+  const out = Rules.okis(S).map(x => x.id);
+  const tiles = roomCat === 'oki' ? OKI.map(o => {
+    const locked = lv < o.lv;
+    return `<button class="tile rtile" type="button" data-ro="${o.id}" aria-pressed="${out.indexOf(o.id) >= 0}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki">${okiSvg(o.id)}</span><span class="tname">${softName(o.ja)}</span>${locked ? `<span class="lockpill">Lv${o.lv}で解放</span>` : ''}</button>`;
+  }).join('') : DECOR[roomCat].map(d => {
     const locked = lv < d.lv;
     return `<button class="tile rtile" type="button" data-rd="${d.id}" aria-pressed="${S.room[roomCat] === d.id}" ${locked ? 'aria-disabled="true"' : ''}>${roomSwatch(roomCat, d)}<span class="tname">${softName(d.ja)}</span>${locked ? `<span class="lockpill">Lv${d.lv}で解放</span>` : ''}</button>`;
   }).join('');
   const ev = activeEvent();
-  return `<div class="chips rchips">${chips}</div><div class="tiles">${tiles}</div>
+  return `<div class="chips rchips">${chips}</div>${roomCat === 'oki' ? '<p class="sheet-sub">タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。</p>' : ''}<div class="tiles">${tiles}</div>
     <div class="seasonrow"><span>家具の ばしょ</span><button class="chip" type="button" id="furnGo">家具を うごかす</button></div>
     <div class="seasonrow"><span>${ev ? `いまは<b>${esc(ev.ja)}</b>。` : ''}季節のかざりつけ</span><div class="seg mini-seg"><button type="button" data-season="1" aria-pressed="${S.room.season}">あり</button><button type="button" data-season="0" aria-pressed="${!S.room.season}">なし</button></div></div>`;
 }
@@ -616,6 +653,22 @@ function wireRoomTab(root, rerender){
     applyRoom();
     playEvents(r.ev);
     if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
+    commit();
+    rerender();
+  }));
+  /* おきもの：出す／しまう（Rules.oki。LINE版は サーバーが 場所を きめる） */
+  root.querySelectorAll('[data-ro]').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true' || Act.waiting() || !hasId(OKI_BY_ID, b.dataset.ro)) return;
+    const o = OKI_BY_ID[b.dataset.ro], on = !Rules.okis(S).some(x => x.id === o.id);
+    const r = await Act.run('oki', { id:o.id, on });
+    if (!r.ok){
+      if (r.why === 'space') toast('おく ところが ないよ。家具を うごかしてみてね');
+      else if (r.why !== 'same') careRefused(r);
+      rerender(); return;
+    }
+    applyRoom();
+    playEvents(r.ev);
+    if (on && !Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
     commit();
     rerender();
   }));
@@ -636,7 +689,10 @@ function wireRoomTab(root, rerender){
 const RoomEdit = {
   on:false, sel:null, drag:null, z0:0, mid0:true, busy:false,
   EL:{ rug:'.rug', bed:'.cushion', bowl:'.bowl', plant:'.plant', lamp:'.lamp' },
-  el(id){ return world.querySelector(this.EL[id]); },
+  /* 家具か 出して いる おきもの（多頭飼い だんかい 4）の 絵 */
+  el(id){ return hasId(this.EL, id) ? world.querySelector(this.EL[id]) : hasId(OKI_BY_ID, id) ? world.querySelector(`.oki[data-oki="${id}"]`) : null; },
+  /* うごかせる もの（家具＝「ラグなし」の ときは ラグを 出さない・出して いる おきもの）の [id, なまえ] */
+  items(){ return FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden).map(f => [f.id, f.ja]).concat(Rules.okis(S).map(x => [x.id, OKI_BY_ID[x.id].ja])); },
   /* シートを とじた すぐ あと（きせかえを 見せる「にあう？」の とちゅう など）は おせわが あくまで まつ（4秒まで） */
   openSoon(n = 0){
     clearTimeout(this.soonT);
@@ -650,9 +706,10 @@ const RoomEdit = {
     this.z0 = Room.z; this.mid0 = Room.mid;
     stage.classList.add('editing');
     $('#fgrid').style.setProperty('--n', String(Room.n)); $('#fgrid').hidden = false;
-    /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない） */
-    $('#reItems').innerHTML = FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden)
-      .map(f => `<button class="re-item" type="button" data-f="${f.id}" aria-pressed="false">${esc(f.ja)}</button>`).join('');
+    /* 「ラグなし」の ときは ラグを 出さない（見えない ものを うごかさない）。おきものが ある ときは よこに ながい 1れつ（指で よこに すべらせる） */
+    const its = this.items();
+    $('#reItems').classList.toggle('many', its.length > FURN.length);
+    $('#reItems').innerHTML = its.map(([id, ja]) => `<button class="re-item" type="button" data-f="${id}" aria-pressed="false">${esc(ja)}</button>`).join('');
     /* メニューは メーターと 下の ボタンの 場所に（オーナーの 声：おへやの 中に 置くと おへやが 小さく なる）。高さを かくす 2つと 同じに
        ＝おへやの わくの 大きさは かわらない（メニューの 中身が それより 高い ときだけ わくが ちぢむ→ ResizeObserver が ならべなおす） */
     const bar = $('#roomEdit'), top = $('.stats').getBoundingClientRect().top, bot = $('.dock').getBoundingClientRect().bottom;
@@ -674,50 +731,61 @@ const RoomEdit = {
     if (!Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','おへや、いいね！'])); }
   },
   say(text){
-    const f = this.sel && FURN_BY_ID[this.sel];
+    const f = this.sel && roomItem(this.sel);
     $('#reHint').textContent = text || (f ? `${f.ja}を おきたい マスを タップしてね` : '家具を えらぶか、指で ひっぱってね');
-    $('#reReset').disabled = !S.room.place;
+    $('#reReset').disabled = !Rules.canReset(S);
   },
   pick(id){
-    this.sel = id && hasId(FURN_BY_ID, id) ? id : null;
-    for (const f of FURN){ const e = this.el(f.id); if (e) e.classList.toggle('furn-sel', f.id === this.sel); }
+    const W = Room.where();
+    this.sel = roomItem(id) && hasId(W, id) ? id : null;
+    for (const k of Object.keys(W)){ const e = this.el(k); if (e) e.classList.toggle('furn-sel', k === this.sel); }
     $('#reItems').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === this.sel)));
+    this.reveal();
     this.mark(null);
     if (this.on) this.say();
+  },
+  /* よこに ながい れつ（おきものが ある とき）：えらんだ ボタンが 見える ところまで れつを うごかす（おへやで タップ・ひっぱった ときも） */
+  reveal(){
+    const row = $('#reItems'), b = row.querySelector('[aria-pressed="true"]');
+    if (!b || !row.classList.contains('many')) return;
+    const R = row.getBoundingClientRect(), B = b.getBoundingClientRect(), pad = 12;
+    const d = B.left < R.left + pad ? B.left - R.left - pad : B.right > R.right - pad ? B.right - R.right + pad : 0;
+    if (d) row.scrollBy({ left:d, behavior: calmMotion() ? 'auto' : 'smooth' });
   },
   /* 画面の 点 → マス */
   cellAt(cx, cy){ const p = stageXY(cx, cy), D = Room.n * Room.cw; return Room.cell(p.x / D * 100, p.y / D * 100); },
   /* 絵に さわったか（うえき・ライトは 絵が 上に のびている＝ゆかの マスだけでは あたらない）。手前に ある ものが 先 */
   hitEl(cx, cy){
     let best = null, bz = -1;
-    for (const f of FURN){
-      if (f.flat) continue;
-      const e = this.el(f.id), r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
-      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = f.id; bz = z; }
+    for (const k of Object.keys(Room.where())){
+      const f = roomItem(k), e = this.el(k);
+      if (f.flat || !e) continue;
+      const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
+      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
     }
     return best;
   },
-  /* その 点の 下の 家具（ラグは さいご＝上に のっている 家具が 先） */
+  /* その 点の 下の 家具・おきもの（ラグは さいご＝上に のっている ものが 先） */
   hit(c){
-    const F = Room.furn(); let best = null, bd = 1e9;
-    for (const f of FURN){
-      const d = Math.hypot(c.u - F[f.id][0], c.v - F[f.id][1]);
-      if (d <= Math.max(.55, f.d / 2) && !f.flat && d < bd){ best = f.id; bd = d; }
+    const W = Room.where(); let best = null, bd = 1e9;
+    for (const k of Object.keys(W)){
+      const f = roomItem(k), d = Math.hypot(c.u - W[k][0], c.v - W[k][1]);
+      if (d <= Math.max(.55, f.d / 2) && !f.flat && d < bd){ best = k; bd = d; }
     }
     if (best) return best;
     const r = FURN_BY_ID.rug;
-    return !$('.rug').hidden && Math.hypot(c.u - F.rug[0], c.v - F.rug[1]) <= r.d / 2 ? 'rug' : null;
+    return !$('.rug').hidden && Math.hypot(c.u - W.rug[0], c.v - W.rug[1]) <= r.d / 2 ? 'rug' : null;
   },
-  /* いちばん 近い おける 形の マス（0.5 きざみ・はんいの 中）と、ほかの 家具と かさなるか */
+  /* いちばん 近い おける 形の マス（0.5 きざみ・はんいの 中）と、ほかの 家具・おきものと かさなるか */
   snap(id, c){
-    const f = FURN_BY_ID[id], n = Room.n, r = x => clamp(Math.round(x * 2) / 2, f.m, n - f.m);
-    const at = [r(c.u), r(c.v)], F = Room.furn();
-    return { at, bad:FURN.some(g => g.id !== id && furnClash(f, at, g, F[g.id])) };
+    const f = roomItem(id), n = Room.n, r = x => clamp(Math.round(x * 2) / 2, f.m, n - f.m);
+    const at = [r(c.u), r(c.v)], W = Room.where();
+    return { at, bad:Object.keys(W).some(k => k !== id && furnClash(f, at, roomItem(k), W[k])) };
   },
   mark(id, s){
     const m = $('#fmark');
     if (!id || !s){ m.hidden = true; return; }
-    const f = FURN_BY_ID[id], n = Room.n;
+    const f = roomItem(id), n = Room.n;
     m.style.left = (s.at[0] / n * 100) + '%'; m.style.top = (s.at[1] / n * 100) + '%';
     m.style.width = m.style.height = (Math.max(f.d, .9) / n * 100) + '%';
     m.classList.toggle('bad', s.bad); m.hidden = false;
@@ -725,7 +793,8 @@ const RoomEdit = {
   no(id){ const e = this.el(id); if (e){ e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); } },
   async put(id, s){
     if (this.busy) return;
-    const F = Room.furn();
+    const F = Room.where();
+    if (!F[id]){ Room.place(); return; }
     if (F[id][0] === s.at[0] && F[id][1] === s.at[1]){ Room.place(); return; }
     if (s.bad){ Room.place(); this.no(id); this.say('そこは ほかの 家具と かさなるよ'); return; }
     if (Act.waiting()){ Room.place(); return; }
@@ -742,7 +811,7 @@ const RoomEdit = {
     applyRoom(); commit(); this.say();
   },
   async reset(){
-    if (this.busy || !S.room.place || Act.waiting()) return;
+    if (this.busy || !Rules.canReset(S) || Act.waiting()) return;
     this.busy = true;
     const r = await Act.run('place', { id:'reset' });
     this.busy = false;
@@ -753,7 +822,7 @@ const RoomEdit = {
   },
   down(e){
     if (!this.on || this.busy || e.target.closest('#roomEdit') || (e.pointerType === 'mouse' && e.button !== 0) || Room.pinching) return;
-    const c = this.cellAt(e.clientX, e.clientY), id = this.hitEl(e.clientX, e.clientY) || this.hit(c), F = Room.furn();
+    const c = this.cellAt(e.clientX, e.clientY), id = this.hitEl(e.clientX, e.clientY) || this.hit(c), F = Room.where();
     /* du・dv：つかんだ ところと 家具の まんなかの ずれ（ひっぱる あいだ たもつ＝ライトの かさを つかんでも 足もとが とばない） */
     this.drag = { id, x:e.clientX, y:e.clientY, moved:false, pid:e.pointerId, s:null, du:id ? F[id][0] - c.u : 0, dv:id ? F[id][1] - c.v : 0 };
     try { stage.setPointerCapture(e.pointerId); } catch(err){}
@@ -787,7 +856,8 @@ const RoomEdit = {
     const step = { ArrowUp:[-.5, -.5], ArrowDown:[.5, .5], ArrowLeft:[-.5, .5], ArrowRight:[.5, -.5] }[e.key];
     if (!step || !this.sel) return;
     e.preventDefault();
-    const F = Room.furn(), d = Room.dir(step[0], step[1]);
+    const F = Room.where(), d = Room.dir(step[0], step[1]);
+    if (!F[this.sel]) return;
     this.put(this.sel, this.snap(this.sel, { u:F[this.sel][0] + d[0], v:F[this.sel][1] + d[1] }));
   },
 };

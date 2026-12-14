@@ -274,6 +274,13 @@ def scenes(line, run=False, home=False, claude=False, room3d=False):
     for cat in ['floor', 'rug', 'bed', 'view']:
         add('room_' + cat, "dressSlot='room'; roomCat='%s'; openDress()" % cat, '#sheet')
     add('album_souv_all', "SOUVENIRS.forEach(x => S.souv.have[x.id] = 2); openAlbum('souv')", '#sheet')
+    # おきもの（2026-12-14 多頭飼い だんかい 4）：もようがえの タブ（ひらいて いない もの・ぜんぶ ひらいて 出した ところ）・家具を うごかす（よこに ながい 1れつ・おきものを えらんだ とき）。
+    # oki_ の 場面は S を かえるので 毎回 ひらきなおす
+    oki_all = "S.stats.love = Math.max(S.stats.love, 99999); for (const o of OKI) Rules.act(S, 'oki', { id:o.id, on:true }, { away:0 }); applyRoom(); "
+    add('oki_tab', "dressSlot='room'; roomCat='oki'; openDress()", '#sheet')
+    add('oki_tab_all', oki_all + "dressSlot='room'; roomCat='oki'; openDress()", '#sheet')
+    for f in ['', 'bear', 'tower', 'bigplant']:
+        add('oki_edit' + ('_' + f if f else ''), oki_all + "RoomEdit.open(); await new Promise(r => setTimeout(r, 250)); " + ("RoomEdit.pick('%s')" % f if f else ''), '#roomEdit')
     # 家具を うごかす メニュー（2026-12-03 だんかい 2。メーターと 下の ボタンの 場所に 出る）：はじめ・家具を えらんだ とき（5つ）・かさなる・またせる・もとに もどした
     for name, js in ([('roomedit', '')] + [('roomedit_' + f, "RoomEdit.pick('%s')" % f) for f in ['rug', 'bed', 'bowl', 'plant', 'lamp']]
                      + [('roomedit_say', "RoomEdit.say(%s)" % json.dumps(t, ensure_ascii=False)) for t in
@@ -618,7 +625,7 @@ async def run(args, width):
                 cur['pet'] = None   # LINE に つながった ふり などを のこさない（つぎの 場面は ひらきなおす）
                 continue
             # 子がいない画面と いる画面で ページを ひらきなおす。LINE版の「つれてくる？」なども 状態を変えるので 毎回
-            fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep') or name.startswith('kid_')
+            fresh = name.startswith('line_offer') or name.startswith('ob_') or name.startswith('profile_line') or name.startswith('move_line') or name.startswith('line_unsent') or name.startswith('line_keep') or name.startswith('kid_') or name.startswith('oki_')
             if fresh:
                 cur['pet'] = None
             await load(pet)

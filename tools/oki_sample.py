@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""多頭飼い だんかい 4 の 見本 7：おへやに 置く「おきもの」（家具）を ふやす 見本と、9×9 の おへや（2026-12-14。docs/TATOU_DESIGN.md 8章）。
+"""（2026-12-14 に src/ へ 入れた＝いまは 記録。src/ の roomSize が 子の 数を とる 形に なったので、いまの src/ では ためさない）
+多頭飼い だんかい 4 の 見本 7：おへやに 置く「おきもの」（家具）を ふやす 見本と、9×9 の おへや（2026-12-14。docs/TATOU_DESIGN.md 8章）。
 
   sh src/build.sh && python3 tools/tatou_try.py && python3 tools/oki_sample.py   →  smoke-out/oki-sample/index.html と room3d-<ハッシュ>.js
 

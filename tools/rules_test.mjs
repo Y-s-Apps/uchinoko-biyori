@@ -492,11 +492,15 @@ console.log('うちのこラン：アジリティ（2026-11-22 P4）：タイム
 
 console.log('家具を マスに おく（2026-12-03 ななめの おへや だんかい 2）：場所は ルールが 確かめる・古い セーブは そのまま・引っこしコードで 運ぶ');
 {
-  const { ROOM_SIZES, roomSize, FURN, furnDefault, furnPlace, levelInfo } = g;
+  const { ROOM_SIZES, ROOM_MAX, roomSize, FURN, furnDefault, furnPlace, levelInfo } = g;
   const loveFor = lv => { let l = 1, acc = 0; while (l < lv){ acc += 20 + (l - 1) * 5; l++; } return acc; };
-  ok(ROOM_SIZES.every(([lv, n]) => roomSize(lv) === n && (lv === 1 || roomSize(lv - 1) === n - 1)) && roomSize(1) === 5 && roomSize(100) === 8, 'おへやの ひろさ：Lv1 5・Lv12 6・Lv30 7・Lv55 8', ROOM_SIZES);
-  ok([5, 6, 7, 8].every(n => { const p = furnPlace(furnDefault(n), n); return p && JSON.stringify(p) === JSON.stringify(furnDefault(n)); }), 'はじめの 置き方は どの ひろさでも そろっている（はんいの 中・かさならない）');
-  let st = child(loveFor(12));   /* 6×6 */
+  ok(ROOM_SIZES.every(([lv, n]) => roomSize(lv) === n && (lv === 1 || roomSize(lv - 1) === n - 1)) && roomSize(1) === 5 && roomSize(100) === 8
+    && JSON.stringify(ROOM_SIZES) === JSON.stringify([[1, 5], [8, 6], [20, 7], [40, 8]]), 'おへやの ひろさ：Lv1 5・Lv8 6・Lv20 7・Lv40 8（2026-12-14 オーナー決定）', ROOM_SIZES);
+  ok(ROOM_MAX === 9 && roomSize(1, 2) === 6 && roomSize(20, 2) === 8 && roomSize(39, 3) === 8 && roomSize(40, 2) === 9 && roomSize(100, 3) === 9 && roomSize(100, 1) === 8 && roomSize(7, 1) === 5,
+    'おへやの ひろさ：2ひき いじょうで +1マス（3びきでも +1・さいだい 9×9）', [roomSize(1, 2), roomSize(20, 2), roomSize(40, 2), roomSize(100, 3)]);
+  ok([5, 6, 7, 8, 9].every(n => { const p = furnPlace(furnDefault(n), n); return p && JSON.stringify(p) === JSON.stringify(furnDefault(n)); }), 'はじめの 置き方は どの ひろさでも そろっている（はんいの 中・かさならない）');
+  let st = child(loveFor(8));   /* 6×6 */
+  ok(Rules.roomN(child(loveFor(7))) === 5 && Rules.roomN(st) === 6 && Rules.roomN(child(loveFor(20))) === 7 && Rules.roomN(child(loveFor(40))) === 8, '1ぴきの セーブ：Lv7 5・Lv8 6・Lv20 7・Lv40 8');
   ok(Rules.roomN(st) === 6 && !('place' in st.room) && JSON.stringify(Rules.furn(st)) === JSON.stringify(furnDefault(6)), '古い セーブ（place なし）は はじめの 置き方', st.room);
   let r = act(st, 'place', { id:'bed', at:[1, 3] });
   ok(r.ok && r.ev.length === 0 && JSON.stringify(st.room.place) === JSON.stringify(Object.assign(furnDefault(6), { bed:[1, 3] })), 'ベッドを うごかす → 5つ ぜんぶの 場所が セーブに 入る（ほうび・記録は なし）', { r, place:st.room.place });
@@ -518,9 +522,9 @@ console.log('家具を マスに おく（2026-12-03 ななめの おへや だ�
   r = act(st, 'place', { id:'bowl', at:['2.5', '4'] });
   ok(!r.ok && r.why === 'spot' && st.room.place.bowl[0] === 1, '文字の 数（"2.5"）も ことわる（数だけ）', r);
   /* おへやが ひろく なっても 置いた 場所は うごかない。ひろく なった ぶんにも おける */
-  st.stats.love = loveFor(30);
+  st.stats.love = loveFor(20);
   ensureState(st);
-  ok(Rules.roomN(st) === 7 && st.room.place.bed[0] === 1 && st.room.place.bed[1] === 3, 'Lv30 で 7×7 に なっても 置いた 場所は そのまま', st.room.place);
+  ok(Rules.roomN(st) === 7 && st.room.place.bed[0] === 1 && st.room.place.bed[1] === 3, 'Lv20 で 7×7 に なっても 置いた 場所は そのまま', st.room.place);
   r = act(st, 'place', { id:'plant', at:[6.5, 6.5] });
   ok(r.ok, 'ひろく なった ぶんにも おける', r);
   /* 引っこしコード：置き方を 運ぶ（おへやの ひろさは なかよしから）。Lv を 下げた コードでは はんいの 外に なるので はじめの 置き方に */
@@ -539,6 +543,110 @@ console.log('家具を マスに おく（2026-12-03 ななめの おへや だ�
   ok(r.ok && !('place' in st.room) && JSON.stringify(Rules.furn(st)) === JSON.stringify(furnDefault(7)), 'もとの ばしょに もどす＝place を けす（はじめの 置き方）', st.room);
   r = act(st, 'place', { id:'reset' });
   ok(!r.ok && r.why === 'same', 'もう もとの ばしょなら なにも しない', r);
+}
+
+console.log('おきもの（2026-12-14 多頭飼い だんかい 4）：おうちの Lv で ひらく・出す／しまう・場所は ルールが さがす・うごかす・かさならない・こわれた ものは 1こずつ はずす・引っこしコードで 運ぶ');
+{
+  const { OKI, OKI_BY_ID, FURN, furnDefault, furnPlace, okiPlace, roomOf, homeLv } = g;
+  const loveFor = lv => { let l = 1, acc = 0; while (l < lv){ acc += 20 + (l - 1) * 5; l++; } return acc; };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const code = s => { const b = Buffer.from(JSON.stringify(s)).toString('base64'); return 'UCHINOKO2:' + b.length + ':' + b; };
+  const grid = x => Number.isFinite(x) && (x * 2) % 1 === 0;
+  ok(OKI.length === 8 && OKI.every(o => !FURN.some(f => f.id === o.id) && o.at.every(grid) && o.lv >= 1 && o.lv <= 100) && new Set(OKI.map(o => o.id)).size === 8
+    && OKI.every((o, i) => !i || OKI[i - 1].lv < o.lv), 'おきもの 8こ：家具と かぶらない id・候補は 0.5 きざみ・Lv の じゅん', OKI.map(o => [o.id, o.lv]));
+  /* ひらいて いる ものを ぜんぶ 出しても おける（どの Lv でも・1ぴき／2ひき）。かさならない・まんなかは あく・「もとの ばしょに」は かわらない */
+  const bad = [];
+  for (let lv = 1; lv <= 100; lv++) for (const two of [false, true]){
+    if (two && lv < 20) continue;
+    const s = child(loveFor(lv));
+    if (two && !act(s, 'kid', { pet:{ name:'こむぎ', species:'dog', breedId:'shiba', look:{ species:'dog', breedId:'shiba' }, colorName:'' } }).ok){ bad.push([lv, 'kid']); continue; }
+    const want = OKI.filter(o => o.lv <= homeLv(s));
+    for (const o of want){ const r = act(s, 'oki', { id:o.id, on:true }); if (!r.ok) bad.push([lv, two, o.id, r.why]); }
+    const W = Rules.where(s), ids = Object.keys(W), n = Rules.roomN(s);
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++){
+      const a = FURN.find(f => f.id === ids[i]) || OKI_BY_ID[ids[i]], b = FURN.find(f => f.id === ids[j]) || OKI_BY_ID[ids[j]];
+      if (!a.flat && !b.flat && Math.hypot(W[ids[i]][0] - W[ids[j]][0], W[ids[i]][1] - W[ids[j]][1]) < (a.d + b.d) / 2 - .01) bad.push([lv, two, 'clash', ids[i], ids[j]]);
+    }
+    if (Rules.okis(s).some(x => Math.hypot(x.at[0] - n / 2, x.at[1] - n / 2) < 1.5)) bad.push([lv, two, 'center']);
+    if (want.length && (Rules.canReset(s) || JSON.stringify(s.room.place) !== JSON.stringify(furnDefault(n)))) bad.push([lv, two, 'reset']);
+    if (want.length !== Rules.okis(s).length) bad.push([lv, two, 'count', want.length, Rules.okis(s).length]);
+  }
+  ok(!bad.length, 'どの Lv でも ひらいて いる おきものを ぜんぶ 出せる（かさならない・まんなかは あく・家具は はじめの 置き方の まま セーブに）', bad.slice(0, 6));
+  /* 出す・しまう */
+  let st = child(loveFor(2));
+  let r = act(st, 'oki', { id:'bear', on:true });
+  ok(!r.ok && r.why === 'locked' && !('oki' in st.room), 'Lv が たりない ものは 出せない', r);
+  st = child(loveFor(20));
+  const daily0 = JSON.stringify(st.room);
+  r = act(st, 'oki', { id:'bear', on:true });
+  ok(r.ok && st.room.oki.length === 1 && st.room.oki[0].id === 'bear' && JSON.stringify(st.room.oki[0].at) === JSON.stringify(r.at) && JSON.stringify(st.room.place) === JSON.stringify(furnDefault(7)),
+    'くまを 出す：場所は ルールが きめる・家具の 置き方も セーブに', st.room);
+  ok(st.firsts.room === true && st.album.some(a => a.ti === 'はじめてのもようがえ' && a.su === 'くまの ぬいぐるみを おいたよ'), '出すのは もようがえ（はじめての 記録）', st.album.slice(0, 2));
+  r = act(st, 'oki', { id:'bear', on:true });
+  ok(!r.ok && r.why === 'same', '出して いる ものを また 出しても なにも しない', r);
+  const whys = [{ id:'sofa' }, { id:'__proto__', on:true }, { id:'constructor', on:true }, { id:['bear'], on:true }, { id:null, on:true }, { on:true }, { id:'bed', on:true }, { id:{ toString:1 }, on:true }]
+    .map(p => { try { return act(st, 'oki', p).why; } catch(e){ return 'throw'; } });
+  ok(JSON.stringify(whys) === JSON.stringify(['same', 'bad', 'bad', 'bad', 'bad', 'bad', 'bad', 'bad']), 'おかしな id は ことわる（例外に ならない）・出して いない ものを しまっても なにも しない', whys);
+  ok(st.room.oki.length === 1, 'セーブは そのまま');
+  /* うごかす：かさなる ところは ことわる（家具 ⇔ おきもの どちらも）。出して いない おきものは うごかせない */
+  const bear = st.room.oki[0].at, bed = Rules.furn(st).bed;
+  r = act(st, 'place', { id:'bear', at:[bed[0], bed[1] + .5] });
+  ok(!r.ok && r.why === 'clash' && r.hit === 'bed', 'おきものを 家具に かさねられない', r);
+  r = act(st, 'place', { id:'lamp', at:bear.slice() });
+  ok(!r.ok && r.why === 'clash' && r.hit === 'bear', '家具を おきものに かさねられない', r);
+  r = act(st, 'place', { id:'toybox', at:[3, 3] });
+  ok(!r.ok && r.why === 'spot', '出して いない おきものは うごかせない', r);
+  r = act(st, 'place', { id:'bear', at:[3.5, 3.5] });
+  ok(r.ok && JSON.stringify(st.room.oki[0].at) === '[3.5,3.5]', 'おきものを うごかす（まんなかへも 手で なら おける）', st.room.oki);
+  r = act(st, 'place', { id:'bear', at:[.25, 3] });
+  ok(!r.ok && r.why === 'spot', 'はんいの 外・0.5 きざみで ない ところは ことわる', r);
+  ok(Rules.canReset(st), '「もとの ばしょに」が つかえる');
+  r = act(st, 'place', { id:'reset' });
+  ok(r.ok && JSON.stringify(st.room.oki) === JSON.stringify(Rules.layout0(st).oki) && !Rules.canReset(st) && Rules.okis(st).length === 1, 'もとの ばしょに：おきものも はじめの 場所へ', st.room);
+  r = act(st, 'place', { id:'reset' });
+  ok(!r.ok && r.why === 'same', 'もう もとの ばしょなら なにも しない', r);
+  /* おへやが ひろがっても おきもの・家具は うごかない */
+  const before = clone(st.room);
+  st.stats.love = loveFor(40); ensureState(st);
+  ok(Rules.roomN(st) === 8 && JSON.stringify(st.room.oki) === JSON.stringify(before.oki) && JSON.stringify(st.room.place) === JSON.stringify(before.place), 'ひろがっても 場所は そのまま', st.room);
+  r = act(st, 'oki', { id:'bear', on:false });
+  ok(r.ok && !('oki' in st.room) && st.room.place, 'しまう（さいごの 1こなら oki を けす）', st.room);
+  /* おく ところが ない（せまい ところに ものが いっぱい） */
+  { const W = furnDefault(5), got = OKI.map(o => { const at = Rules.okiSpot(o, W, 5); if (at) W[o.id] = at; return at; });
+    ok(got.every(Boolean) && okiPlace(OKI.map((o, i) => ({ id:o.id, at:got[i] })), furnDefault(5), 5).length === 8, '5×5 に 8こ ぜんぶ おいても かさならない', got);
+    ok(Rules.okiSpot(OKI_BY_ID.bear, furnDefault(3), 3) === null, 'おく ところが なければ null'); }
+  { const keep = Rules.okiSpot; Rules.okiSpot = () => null; const s = child(loveFor(20)); r = act(s, 'oki', { id:'bear', on:true }); Rules.okiSpot = keep;
+    ok(!r.ok && r.why === 'space' && !('oki' in s.room) && !('place' in s.room), 'おく ところが ない ときは space（セーブは そのまま）', r); }
+  /* ensureState：こわれた ものは 1こずつ はずす・のこりは そのまま・2回 とおしても かわらない */
+  st = child(loveFor(60));
+  for (const o of OKI) act(st, 'oki', { id:o.id, on:true });
+  const good = clone(st.room.oki);
+  const messy = clone(st);
+  messy.room.oki = [good[0], { id:'bear', at:[2, 2] }, null, 'x', [1, 2], { id:'sofa' }, { id:'nope', at:[2, 2] }, { id:'__proto__', at:[2, 2] }, { id:'table', at:Rules.furn(st).bed },
+    { id:'toybox', at:['1', 2] }, { id:'shelf', at:[99, 1] }, { id:{ toString:1 }, at:[1, 1] }].concat(good.slice(1));
+  let threw = null; try { ensureState(messy); } catch(e){ threw = String(e); }
+  const keep = good.filter(x => x.id !== 'table' && x.id !== 'toybox' && x.id !== 'shelf');
+  ok(!threw && JSON.stringify(messy.room.oki.filter(x => keep.some(k => k.id === x.id))) === JSON.stringify(keep), 'こわれた おきもの・同じ id・知らない id は はずす（のこりは そのまま）', { threw, oki:messy.room.oki });
+  ok(!threw && messy.room.oki.every(x => Object.keys(x).join() === 'id,at'), 'よけいな キーは のこさない');
+  const huge = clone(st); huge.room.oki = Array.from({ length:200000 }, () => ({ id:'bear', at:[1, 1] }));
+  threw = null; const t0 = Date.now(); try { ensureState(huge); } catch(e){ threw = String(e); }
+  ok(!threw && Date.now() - t0 < 500 && huge.room.oki.length <= 1, 'とても 長い 配列でも すぐ おわる', { threw, ms:Date.now() - t0 });
+  for (const v of [{}, 'x', 7, null, [], [null]]){ const s = clone(st); s.room.oki = v; ensureState(s); if ('oki' in s.room) bad.push(['shape', v]); }
+  ok(!bad.length, 'おきものが ない・へんな 形は oki を けす（前と 同じ 形）', bad);
+  const twice = clone(st); ensureState(twice); const tj = JSON.stringify(twice); ensureState(twice);
+  ok(JSON.stringify(twice) === tj, 'ensureState を 2回 とおしても かわらない');
+  /* 家具の 置き方が ない（こわれた）セーブ ＋ おきもの → 家具は はじめの 置き方で セーブに 書く */
+  const noPlace = clone(st); delete noPlace.room.place; ensureState(noPlace);
+  ok(noPlace.room.place && JSON.stringify(noPlace.room.place) === JSON.stringify(furnDefault(roomOf(noPlace))) && noPlace.room.oki.length === 8, '置き方が ない セーブでも おきものが あれば 家具の 置き方を 書く', noPlace.room);
+  /* 引っこしコード：おきものを 運ぶ。Lv を 下げた コードでは はんいの 外の ものだけ はずれる */
+  let moved = g.readMoveCode(code(st)).st;
+  ok(moved && JSON.stringify(moved.room.oki) === JSON.stringify(st.room.oki), '引っこしコードで おきものを 運ぶ', moved && moved.room.oki);
+  const low = clone(st); low.stats.love = 0;
+  moved = g.readMoveCode(code(low)).st;
+  ok(moved && Rules.roomN(moved) === 5 && (moved.room.oki || []).every(x => x.at[0] <= 4.5 && x.at[1] <= 4.5), 'なかよしを 下げた コード：5×5 に 入らない おきものは はずれる', moved && moved.room);
+  /* 1ぴきだけの 古い セーブ（oki なし）は かわらない */
+  const old = child(loveFor(30)), oj = JSON.stringify(old); ensureState(old);
+  ok(JSON.stringify(old) === oj && !('oki' in old.room) && !('place' in old.room), 'おきものを 出して いない セーブは 前と 同じ 形');
 }
 
 console.log('多頭飼い（2026-12-14）：2ひきめは Lv20・3びきめは Lv50・おせわは who で その子へ・なかよしLv は 1ぴきずつ・きせかえ／もようがえ／おへやは いちばん なかよしの 子の Lv・引っこしコードで 運ぶ');
@@ -600,7 +708,7 @@ console.log('多頭飼い（2026-12-14）：2ひきめは Lv20・3びきめは L
   /* きせかえは おうちで いちばん なかよしの 子の Lv（2ひきめ Lv1 でも Lv17 の マフラー） */
   r = act(st, 'dress', { slot:'neck', id:'scarf_tri', who:2 });
   ok(r.ok && st.kids[0].pet.wear.neck === 'scarf_tri' && st.pet.wear.neck === null, 'きせかえ：2ひきめ（Lv1）も Lv17 の マフラーを つけられる・その子だけ', { r, w:st.kids[0].pet.wear, root:st.pet.wear });
-  ok(homeLv(st) === 20 && Rules.roomN(st) === 6, 'おへやの ひろさは いちばん なかよしの 子の Lv', homeLv(st));
+  ok(homeLv(st) === 20 && Rules.roomN(st) === 8, 'おへやの ひろさは いちばん なかよしの 子の Lv（Lv20 の 7×7）と 子の 数（2ひきで +1）', { lv:homeLv(st), n:Rules.roomN(st) });
   /* げいは その子ごと */
   r = act(st, 'trick', { id:'paw', who:2 });
   ok(!r.ok && r.why === 'locked', 'げい「お手」（Lv3）は 2ひきめには まだ', r);
@@ -659,9 +767,9 @@ console.log('多頭飼い（2026-12-14）：2ひきめは Lv20・3びきめは L
   const twice = clone(st); ensureState(twice); const tj = JSON.stringify(twice); ensureState(twice);
   ok(JSON.stringify(twice) === tj, 'ensureState を 2回 とおしても かわらない');
   /* 家具の 置き方は いちばん なかよしの 子の Lv で 見る（1ぴきめの Lv が ひくくても 消えない） */
-  const pl = clone(st); pl.room.place = furnDefault(7); pl.stats.love = 0; pl.kids[0].stats.love = loveFor(30);
+  const pl = clone(st); pl.room.place = furnDefault(9); pl.stats.love = 0; pl.kids[0].stats.love = loveFor(40);
   ensureState(pl);
-  ok(pl.room.place && Rules.roomN(pl) === 7, '1ぴきめの Lv が ひくくても、2ひきめが Lv30 なら 7×7 の 置き方は のこる', pl.room);
+  ok(pl.room.place && Rules.roomN(pl) === 9 && pl.room.place.lamp[0] === 8.5, '1ぴきめの Lv が ひくくても、2ひきめが Lv40 なら 9×9（3びき）の 置き方は のこる', pl.room);
   /* 引っこしコードで 運ぶ（写真の控えも。おやつの 時刻は 運ばない） */
   const withPhoto = clone(st); withPhoto.kids[0].pet.photo = 'data:image/jpeg;base64,AAAA'; withPhoto.kids[1].pet.photo = 'data:image/jpeg;base64,' + 'A'.repeat(400010);
   withPhoto.kids[0].tricks.fly = { p:1, ok:true }; withPhoto.kids[0].milestones['bad key!'] = true;
