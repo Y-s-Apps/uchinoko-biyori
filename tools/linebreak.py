@@ -281,6 +281,10 @@ def scenes(line, run=False, home=False, claude=False, room3d=False):
     add('oki_tab_all', oki_all + "dressSlot='room'; roomCat='oki'; openDress()", '#sheet')
     for f in ['', 'bear', 'tower', 'bigplant']:
         add('oki_edit' + ('_' + f if f else ''), oki_all + "RoomEdit.open(); await new Promise(r => setTimeout(r, 250)); " + ("RoomEdit.pick('%s')" % f if f else ''), '#roomEdit')
+    # ごはん皿（2026-12-15 多頭飼い）：もようがえの「おさら」（1ぴき・3びきで 2ひきめを えらんで いる とき・ひらいて いない もの）
+    add('bowl_tab', "dressSlot='room'; roomCat='bowl'; openDress()", '#sheet')
+    add('kid_bowl_tab', three + "Kids.pick(2); dressSlot='room'; roomCat='bowl'; openDress()", '#sheet')
+    add('kid_long_bowl_tab', longn + "Kids.sel = 1; dressSlot='room'; roomCat='bowl'; openDress()", '#sheet')
     # 家具を うごかす メニュー（2026-12-03 だんかい 2。メーターと 下の ボタンの 場所に 出る）：はじめ・家具を えらんだ とき（5つ）・かさなる・またせる・もとに もどした
     for name, js in ([('roomedit', '')] + [('roomedit_' + f, "RoomEdit.pick('%s')" % f) for f in ['rug', 'bed', 'bowl', 'plant', 'lamp']]
                      + [('roomedit_say', "RoomEdit.say(%s)" % json.dumps(t, ensure_ascii=False)) for t in

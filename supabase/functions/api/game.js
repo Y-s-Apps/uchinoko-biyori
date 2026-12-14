@@ -495,6 +495,28 @@ function okiPlace(list, F, n){
   }
   return out.length ? out : null;
 }
+/* ごはん皿（2026-12-15 多頭飼い。オーナー「ご飯皿は並べてあげても可愛いね 色やデザインも変えられるようにしたらいいね」。docs/TATOU_DESIGN.md 8章）：
+   家具の「おさら」の 場所に、いっしょに くらす 子の 数だけ ならべる（1ぴきなら 前と 同じ 1まい）。いろ・もようは その子ごとに えらぶ
+   （きせかえ →「おへや」→「おさら」。lv＝おうちの Lv＝homeLv で ひらく）。c＝からだ・r＝ふち・i＝うちがわ・l＝線・mk＝もよう（mc＝その 色）・band＝おびの 色（上から）。
+   絵は js_app.js の bowlArt（mint は 前の #bowl と 同じ 絵）、3D は src/room3d/room.js（からだの 色と おび）。
+   セーブは st.room.bowls＝{ "子の 番号": id }（はじめの 皿 bowlDef と ちがう 子だけ・ない＝みんな はじめの 皿＝前と 同じ 形）。id は けさない（かえる ときは つなぐ） */
+const BOWLS = [
+  { id:'mint',      ja:'ミントの おさら',       lv:1,  c:'#6FC3AE', r:'#A6E0D2', i:'#4E9F8D', l:'#3C8C7A', mk:'heart', mc:'#FFFFFF' },
+  { id:'pink',      ja:'ピンクの おさら',       lv:1,  c:'#F3A6BA', r:'#FAD3DD', i:'#D9849B', l:'#B5577A', mk:'heart', mc:'#FFFFFF' },
+  { id:'lemon',     ja:'レモンの おさら',       lv:1,  c:'#F4CF5E', r:'#FBE6A2', i:'#D7AE40', l:'#B08424', mk:'heart', mc:'#FFFFFF' },
+  { id:'sky',       ja:'みずいろの おさら',     lv:5,  c:'#8EC1EC', r:'#C6E0F6', i:'#6C9FCC', l:'#4F86B8', mk:'paw',   mc:'#FFFFFF' },
+  { id:'bone',      ja:'ほねがらの おさら',     lv:9,  c:'#F3E6D2', r:'#FFF8EC', i:'#D9C6AA', l:'#A8896A', mk:'bone',  mc:'#C99D6A' },
+  { id:'fish',      ja:'おさかなの おさら',     lv:14, c:'#7FB3DE', r:'#C0DCF2', i:'#5C92C0', l:'#3F6FA0', mk:'fish',  mc:'#FFFFFF' },
+  { id:'coral',     ja:'コーラルの おさら',     lv:18, c:'#F2A7A0', r:'#FAD2CD', i:'#D9867F', l:'#B9665F', mk:'paw',   mc:'#FFFFFF' },
+  { id:'wood',      ja:'木の おさら',           lv:23, c:'#D9A86C', r:'#EDCB98', i:'#B98552', l:'#8A5A3B', mk:'grain', mc:'#B98552' },
+  { id:'tricolore', ja:'トリコロールの おさら', lv:31, c:'#1F4FA3', r:'#9DB5E0', i:'#173E82', l:'#14336E', mk:'none',  mc:'#FFFFFF', band:['#FFFFFF', '#D9272E'] },
+  { id:'star',      ja:'ほしぞらの おさら',     lv:40, c:'#46508A', r:'#8B93CC', i:'#343C6E', l:'#2A3163', mk:'star',  mc:'#FFF3B0' },
+  { id:'gold',      ja:'きんいろの おさら',     lv:52, c:'#E9C45C', r:'#F8E3A0', i:'#C9A040', l:'#9C7A24', mk:'gem',   mc:'#FFFFFF' },
+];
+const BOWL_BY_ID = Object.fromEntries(BOWLS.map(b => [b.id, b]));
+/* はじめの 皿：1ぴきめ ミント・2ひきめ ピンク・3びきめ レモン（ならべた とき 見わけが つく） */
+const BOWL_DEF = ['mint', 'pink', 'lemon'];
+const bowlDef = no => BOWL_DEF[(Number.isInteger(no) && no >= 1 ? no - 1 : 0) % BOWL_DEF.length];
 
 /* ---- src/js_pet.js（絵の 関数より 前まで） ---- */
 /* ===== color utils ===== */
@@ -1226,12 +1248,27 @@ const Rules = {
     return { ok:true };
   },
   room(st, p, ev){
+    if (p.cat === 'bowl') return this.bowl(st, p, ev);
     const cat = DECOR_CATS.some(([k]) => k === p.cat) ? p.cat : null;
     const d = cat && DECOR[cat].find(x => x.id === p.id);
     if (!d || homeLv(st) < d.lv) return { ok:false, why:'locked' };
     if (st.room[cat] === d.id) return { ok:false, why:'same' };
     st.room[cat] = d.id;
     this.track(st, 'room', { ja:d.ja }, ev);
+    return { ok:true };
+  },
+  /* ごはん皿（2026-12-15 多頭飼い。js_data3.js の BOWLS）：その子（p.who）の 皿の いろ・もよう。おうちの Lv で ひらく・はじめの 皿は いつでも。
+     はじめの 皿に もどしたら セーブから けす（だれも かえて いなければ room.bowls ごと ない＝前と 同じ 形）。もようがえ（おねがい・はじめて の 記録） */
+  bowls(st){ const b = rootOf(st).room.bowls; return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; },
+  bowlOf(st, no){ const b = this.bowls(st), id = hasId(b, String(no)) ? b[no] : null; return hasId(BOWL_BY_ID, id) ? id : bowlDef(no); },
+  bowl(st, p, ev){
+    const b = hasId(BOWL_BY_ID, p.id) ? BOWL_BY_ID[p.id] : null, no = noOf(st);
+    if (!b || homeLv(st) < b.lv) return { ok:false, why:'locked' };
+    if (this.bowlOf(st, no) === b.id) return { ok:false, why:'same' };
+    const m = Object.assign({}, this.bowls(st));
+    if (b.id === bowlDef(no)) delete m[no]; else m[no] = b.id;
+    if (Object.keys(m).length) st.room.bowls = m; else delete st.room.bowls;
+    this.track(st, 'room', { ja:b.ja }, ev);
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
@@ -1560,6 +1597,13 @@ function ensureState(st){
     st.kids = st.kids.map(fixKid).filter(k => k && !seen.has(k.no) && seen.add(k.no)).sort((a, b) => a.no - b.no).slice(0, KID_MAX - 1);
     if (!st.kids.length) delete st.kids;
   } else if ('kids' in st) delete st.kids;
+  /* ごはん皿（2026-12-15 多頭飼い）：ない セーブは ない まま（＝みんな はじめの 皿）。いる 子の 番号・知っている 皿・はじめの 皿と ちがう ものだけ のこす */
+  { const b = obj(st.room.bowls) ? st.room.bowls : null, out = {};
+    if (b) for (const no of [1].concat((st.kids || []).map(k => k.no))){
+      const id = hasId(b, String(no)) ? b[no] : null;
+      if (typeof id === 'string' && hasId(BOWL_BY_ID, id) && id !== bowlDef(no)) out[no] = id;
+    }
+    if (Object.keys(out).length) st.room.bowls = out; else delete st.room.bowls; }
   /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
      おへやの ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（roomOf。1ぴきだけなら その子の Lv だけ） */
   /* おきもの（2026-12-14 多頭飼い だんかい 4）：ない セーブは ない まま。だめな 1こは はずす（okiPlace）。出して いる ものが あれば 家具の 置き方も
@@ -1727,4 +1771,4 @@ Clock.dayKey = function(t){
 Clock.rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 
 
-export { cleanText, ensureState, carryExtras, readMoveCode, safePhoto, levelInfo, normalizeLook, dayKey, MOVE_MAX, Rules, Clock, newState, wearFrom, buildPrompt, parseAI, Puzzle, PUZZLE, RUN, ROOM_SIZES, ROOM_MAX, roomSize, roomOf, OKI, OKI_BY_ID, okiPlace, FURN, furnDefault, furnPlace, homeLv, kidSlots, KID_LV, KID_MAX, fixKid };
+export { cleanText, ensureState, carryExtras, readMoveCode, safePhoto, levelInfo, normalizeLook, dayKey, MOVE_MAX, Rules, Clock, newState, wearFrom, buildPrompt, parseAI, Puzzle, PUZZLE, RUN, ROOM_SIZES, ROOM_MAX, roomSize, roomOf, OKI, OKI_BY_ID, okiPlace, BOWLS, BOWL_BY_ID, bowlDef, FURN, furnDefault, furnPlace, homeLv, kidSlots, KID_LV, KID_MAX, fixKid };

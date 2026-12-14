@@ -171,6 +171,8 @@ button{font:inherit;color:inherit}
 .lampglow{position:absolute;width:calc(var(--cw) * 2.6);aspect-ratio:1;transform:translate(-50%,-50%);z-index:397;pointer-events:none;opacity:0;transition:opacity 1.2s;border-radius:50%;background:radial-gradient(circle,rgba(255,206,130,.44),rgba(255,206,130,0) 68%)}
 .stage[data-tod="night"] .lampglow{opacity:1}
 .bowl{position:absolute;width:calc(var(--cw) * .64);transform:translate(-50%,-78%)}
+/* ごはん皿を 2まい いじょう ならべる ときは すこし 小さく（多頭飼い。js_app.js の Bowls） */
+.bowl.many{width:calc(var(--cw) * .52)}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .bowl.filled .food{opacity:1;transform:none}
 .cushion{position:absolute;width:calc(var(--cw) * 1.3);transform:translate(-50%,-52%);z-index:3}
@@ -826,6 +828,7 @@ button{font:inherit;color:inherit}
 .rsw-win svg{position:absolute;inset:0;width:100%;height:100%}
 .rsw-oki{background:linear-gradient(#F4EDE2,#E9DCC6)}
 .rsw-oki svg{position:absolute;left:12%;top:10%;width:76%;height:80%}
+.rsw-bowl svg{left:10%;top:18%;width:80%;height:66%}
 .seasonrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13px;color:var(--ink-soft);flex-wrap:wrap}
 .mini-seg{margin:0;min-width:140px}
 .mini-seg button{padding:6px 10px;font-size:13px}

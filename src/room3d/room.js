@@ -69,7 +69,7 @@ export function makeRoom(scene, aniso){
   const keep = new Set([skyTex]);
 
   const R = {
-    n:5, tod:'day', room:null, shell:null, items:null, oki:null, okiIt:{}, walls:[], posts:[], clock:null, lampShade:null, food:null, viewImg:null, weather:null, wAcc:0,
+    n:5, tod:'day', room:null, shell:null, items:null, oki:null, okiIt:{}, walls:[], posts:[], clock:null, lampShade:null, foods:{}, fill:{}, viewImg:null, weather:null, wAcc:0,
     frame:null, spots:{}, obstacles:[], bed:{ u:3.5, v:1.1, r:.9 }, season:null, dirty:true, keys:{}, lights:{ hemi, sun, fill, lampLight },
   };
   const season = R.season = makeSeason(scene, aniso, () => { R.dirty = true; });
@@ -219,15 +219,27 @@ export function makeRoom(scene, aniso){
       const rim = mesh(g, new T.TorusGeometry(.62, .25, 18, 44), std(B.c, .95), 0, .2, 0); rim.rotation.x = Math.PI / 2; rim.scale.z = .8;
       const pad = mesh(g, new T.SphereGeometry(.64, 32, 16), std(B.i, 1), 0, .14, 0, false); pad.scale.y = .26;
     }
-    { // ごはんの うつわ（中身は ごはんの ときだけ）
-      const g = it.bowl = mk('bowl');
+    { // ごはんの うつわ（中身は ごはんの ときだけ）。多頭飼い（2026-12-15）：子の 数だけ・その子の 色（room.bowls＝[{ no, c, band }]。
+      // ない ときは 1まい・前と 同じ 色。2まい いじょうは 2D と 同じく 小さく。おびは 2D の 絵と 同じ じゅん〈上から〉）
+      const hex = c => typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c) ? c : null;
+      const list = Array.isArray(room.bowls) && room.bowls.length ? room.bowls : [{ no:1, c:'#6FC3AE' }];
       const prof = [[0, 0], [.27, 0], [.31, .04], [.37, .26], [.39, .29], [.36, .3], [.33, .27], [.3, .2], [0, .2]].map(p => new T.Vector2(p[0], p[1]));
-      mesh(g, new T.LatheGeometry(prof, 36), std('#6FC3AE', .55));
-      const food = R.food = new T.Group(); g.add(food);
-      [[-.13, .02, '#C98A48'], [-.04, -.1, '#B57638'], [.09, -.08, '#C98A48'], [.15, .05, '#B57638'], [.02, .08, '#D39A5A'], [-.06, .14, '#B57638']].forEach(([x, z, c]) => {
-        const k = mesh(food, new T.SphereGeometry(.085, 14, 10), std(c, 1), x, .215, z, false); k.scale.y = .7;
+      it.bowls = []; R.foods = {};
+      list.forEach((b, i) => {
+        const g = mk('bowl'); if (!i) it.bowl = g;
+        it.bowls.push(g);
+        mesh(g, new T.LatheGeometry(prof, 36), std(hex(b.c) || '#6FC3AE', .55));
+        const band = Array.isArray(b.band) ? b.band.map(hex) : [];
+        if (band[0]) mesh(g, new T.CylinderGeometry(.3576, .344, .05, 36, 1, true), std(band[0], .55), 0, .175, 0, false);
+        if (band[1]) mesh(g, new T.CylinderGeometry(.344, .3304, .05, 36, 1, true), std(band[1], .55), 0, .125, 0, false);
+        const food = new T.Group(); g.add(food);
+        [[-.13, .02, '#C98A48'], [-.04, -.1, '#B57638'], [.09, -.08, '#C98A48'], [.15, .05, '#B57638'], [.02, .08, '#D39A5A'], [-.06, .14, '#B57638']].forEach(([x, z, c]) => {
+          const k = mesh(food, new T.SphereGeometry(.085, 14, 10), std(c, 1), x, .215, z, false); k.scale.y = .7;
+        });
+        const no = Number.isInteger(b.no) ? b.no : i + 1;
+        R.foods[no] = food; food.visible = !!R.fill[no];
+        if (list.length > 1) g.scale.setScalar(.82);
       });
-      food.visible = !!R.filled;
     }
     { // うえき
       const g = it.plant = mk('plant');
@@ -258,14 +270,23 @@ export function makeRoom(scene, aniso){
   }
   /* 家具の 場所（マス。2D の 家具の left・top から＝アプリが わたす）。うちのこが めりこまない まる（obstacles）も ここで。
      おきもの（oki＝[{ id, u, v, r }]）は その マスに、かべを せに して（いちばん ちかい かべから 1.6マスより はなれて いたら 手前の かどの ほうを むく） */
-  function place(spots, oki){
+  function place(spots, oki, bowls){
     const n = R.n, it = R.it, d = { rug:[n / 2, n / 2], bed:[n - 1.5, 1.1], bowl:[1, n - 1.5], plant:[.5, n - .5], lamp:[n - .5, .5], deco:[n * .4, .55] }, at = {};
     for (const k in d){ const p = spots && spots[k]; at[k] = p && isFinite(p.u) && isFinite(p.v) ? [clamp(p.u, 0, n), clamp(p.v, 0, n)] : d[k]; }
     R.spots = at;
     for (const k of ['rug', 'bed', 'bowl', 'plant', 'lamp']) if (it[k]){ it[k].position.x = at[k][0]; it[k].position.z = at[k][1]; }
     lampLight.position.set(at.lamp[0], 1.42, at.lamp[1]);
     R.bed = { u:at.bed[0], v:at.bed[1], r:.9 };
-    R.obstacles = [{ id:'bowl', u:at.bowl[0], v:at.bowl[1], r:.42 }, { id:'plant', u:at.plant[0], v:at.plant[1], r:.3 }, { id:'lamp', u:at.lamp[0], v:at.lamp[1], r:.26 }];
+    /* ごはん皿（多頭飼い）：ならべた 皿は その マスに。えらんで いる 子の 皿（sel）を obstacles の 1つめに（director.js が たべる むきに つかう）・ほかの 皿は 小さめに よける */
+    let bo = [{ id:'bowl', u:at.bowl[0], v:at.bowl[1], r:.42 }];
+    const bl = Array.isArray(bowls) ? bowls.filter(b => b && isFinite(b.u) && isFinite(b.v)) : [];
+    if (bl.length && it.bowls && it.bowls.length === bl.length){
+      const sc = bl.length > 1 ? .82 : 1;
+      bo = bl.map((b, i) => { const u = clamp(b.u, 0, n), v = clamp(b.v, 0, n); it.bowls[i].position.x = u; it.bowls[i].position.z = v; return { id:b.sel ? 'bowl' : 'bowlx', u, v, r:(b.sel ? .42 : .26) * sc }; });
+      bo.sort((a, b) => (a.id === 'bowl' ? 0 : 1) - (b.id === 'bowl' ? 0 : 1));
+      if (bo[0].id !== 'bowl'){ bo[0].id = 'bowl'; bo[0].r = .42 * sc; }
+    }
+    R.obstacles = bo.concat([{ id:'plant', u:at.plant[0], v:at.plant[1], r:.3 }, { id:'lamp', u:at.lamp[0], v:at.lamp[1], r:.26 }]);
     season.place(at.deco[0], at.deco[1]);
     if (season.solid) R.obstacles.push({ id:'deco', u:at.deco[0], v:at.deco[1], r:season.solid });
     for (const o of oki || []){
@@ -298,7 +319,8 @@ export function makeRoom(scene, aniso){
   R.set = room => {
     R.room = room;
     const n = clamp(Math.round(room.n) || 5, 3, 12), K = R.keys, j = JSON.stringify;
-    const kShell = j([n, room.wall, room.floor]), kItems = j([room.rug, room.bed]), kView = j([room.view || '']), kSeason = j([n, room.season || null]);
+    const bowls = Array.isArray(room.bowls) ? room.bowls : null;
+    const kShell = j([n, room.wall, room.floor]), kItems = j([room.rug, room.bed, bowls ? bowls.map(b => [b && b.no, b && b.c, b && b.band || 0]) : 0]), kView = j([room.view || '']), kSeason = j([n, room.season || null]);
     let tod = false;
     if (K.shell !== kShell){ R.n = n; buildShell(room); K.shell = kShell; tod = true; }
     if (K.items !== kItems || !R.items){ buildItems(room); K.items = kItems; tod = true; }
@@ -311,14 +333,19 @@ export function makeRoom(scene, aniso){
     R.weather = room.season && room.season.weather || null;
     const oki = Array.isArray(room.oki) ? room.oki.filter(o => o && typeof o.id === 'string') : [], kOki = j(oki.map(o => o.id));
     if (K.oki !== kOki){ buildOki(oki.map(o => o.id)); K.oki = kOki; }
-    place(room.spots, oki);
+    place(room.spots, oki, bowls);
     if (room.tod && room.tod !== R.tod){ R.tod = room.tod; tod = true; }
     if (tod) applyTod();
     R.setPhoto(room.photo || null);
     R.dirty = true;
   };
   R.setTod = tod => { if (tod && tod !== R.tod && TOD[tod]){ R.tod = tod; applyTod(); R.dirty = true; } };
-  R.setBowl = on => { R.filled = !!on; if (R.food) R.food.visible = R.filled; R.dirty = true; };
+  /* ごはんが 入って いるか（no＝子の 番号。なし＝ぜんぶの 皿） */
+  R.setBowl = (on, no) => {
+    if (no == null){ for (const k in R.foods) R.fill[k] = !!on; } else R.fill[no] = !!on;
+    for (const k in R.foods) R.foods[k].visible = !!R.fill[k];
+    R.dirty = true;
+  };
   R.setPhoto = src => {
     const F = R.frame; if (!F) return;
     if (R.keys.frame === src) return;

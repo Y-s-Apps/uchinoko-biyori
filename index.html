@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SXm6Tn6vX0ynqE/Pq2oHb23PGX3g8j6bA93BlAkVMrk=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GyMn/ZyoTcULyxAIE5+D5xNM1+dDkT/H2vOeLwKQxA0=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -198,6 +198,8 @@ button{font:inherit;color:inherit}
 .lampglow{position:absolute;width:calc(var(--cw) * 2.6);aspect-ratio:1;transform:translate(-50%,-50%);z-index:397;pointer-events:none;opacity:0;transition:opacity 1.2s;border-radius:50%;background:radial-gradient(circle,rgba(255,206,130,.44),rgba(255,206,130,0) 68%)}
 .stage[data-tod="night"] .lampglow{opacity:1}
 .bowl{position:absolute;width:calc(var(--cw) * .64);transform:translate(-50%,-78%)}
+/* ごはん皿を 2まい いじょう ならべる ときは すこし 小さく（多頭飼い。js_app.js の Bowls） */
+.bowl.many{width:calc(var(--cw) * .52)}
 .bowl .food{opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .bowl.filled .food{opacity:1;transform:none}
 .cushion{position:absolute;width:calc(var(--cw) * 1.3);transform:translate(-50%,-52%);z-index:3}
@@ -853,6 +855,7 @@ button{font:inherit;color:inherit}
 .rsw-win svg{position:absolute;inset:0;width:100%;height:100%}
 .rsw-oki{background:linear-gradient(#F4EDE2,#E9DCC6)}
 .rsw-oki svg{position:absolute;left:12%;top:10%;width:76%;height:80%}
+.rsw-bowl svg{left:10%;top:18%;width:80%;height:66%}
 .seasonrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13px;color:var(--ink-soft);flex-wrap:wrap}
 .mini-seg{margin:0;min-width:140px}
 .mini-seg button{padding:6px 10px;font-size:13px}
@@ -1436,7 +1439,7 @@ html.pome-open body{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden
       <path d="M25 40v70M14 112h22" stroke="#8C7A86" stroke-width="4" stroke-linecap="round"/>
       <path d="M12 40L18 14h14l6 26z" fill="#FFF3D6" stroke="#C9A97A" stroke-width="2.4" stroke-linejoin="round"/>
     </svg>
-      <svg class="bowl" id="bowl" viewBox="0 0 100 62" aria-hidden="true">
+      <svg class="bowl" id="bowl" data-bw="mint" viewBox="0 0 100 62" aria-hidden="true">
         <ellipse cx="50" cy="54.5" rx="40" ry="6" fill="rgba(58,40,60,.16)"/>
         <path d="M6 22l9 27a8 8 0 0 0 8 6h54a8 8 0 0 0 8-6l9-27z" fill="#6FC3AE" stroke="#3C8C7A" stroke-width="3" stroke-linejoin="round"/>
         <ellipse cx="50" cy="22" rx="44" ry="12" fill="#A6E0D2" stroke="#3C8C7A" stroke-width="3"/>
@@ -1997,6 +2000,28 @@ function okiPlace(list, F, n){
   }
   return out.length ? out : null;
 }
+/* ごはん皿（2026-12-15 多頭飼い。オーナー「ご飯皿は並べてあげても可愛いね 色やデザインも変えられるようにしたらいいね」。docs/TATOU_DESIGN.md 8章）：
+   家具の「おさら」の 場所に、いっしょに くらす 子の 数だけ ならべる（1ぴきなら 前と 同じ 1まい）。いろ・もようは その子ごとに えらぶ
+   （きせかえ →「おへや」→「おさら」。lv＝おうちの Lv＝homeLv で ひらく）。c＝からだ・r＝ふち・i＝うちがわ・l＝線・mk＝もよう（mc＝その 色）・band＝おびの 色（上から）。
+   絵は js_app.js の bowlArt（mint は 前の #bowl と 同じ 絵）、3D は src/room3d/room.js（からだの 色と おび）。
+   セーブは st.room.bowls＝{ "子の 番号": id }（はじめの 皿 bowlDef と ちがう 子だけ・ない＝みんな はじめの 皿＝前と 同じ 形）。id は けさない（かえる ときは つなぐ） */
+const BOWLS = [
+  { id:'mint',      ja:'ミントの おさら',       lv:1,  c:'#6FC3AE', r:'#A6E0D2', i:'#4E9F8D', l:'#3C8C7A', mk:'heart', mc:'#FFFFFF' },
+  { id:'pink',      ja:'ピンクの おさら',       lv:1,  c:'#F3A6BA', r:'#FAD3DD', i:'#D9849B', l:'#B5577A', mk:'heart', mc:'#FFFFFF' },
+  { id:'lemon',     ja:'レモンの おさら',       lv:1,  c:'#F4CF5E', r:'#FBE6A2', i:'#D7AE40', l:'#B08424', mk:'heart', mc:'#FFFFFF' },
+  { id:'sky',       ja:'みずいろの おさら',     lv:5,  c:'#8EC1EC', r:'#C6E0F6', i:'#6C9FCC', l:'#4F86B8', mk:'paw',   mc:'#FFFFFF' },
+  { id:'bone',      ja:'ほねがらの おさら',     lv:9,  c:'#F3E6D2', r:'#FFF8EC', i:'#D9C6AA', l:'#A8896A', mk:'bone',  mc:'#C99D6A' },
+  { id:'fish',      ja:'おさかなの おさら',     lv:14, c:'#7FB3DE', r:'#C0DCF2', i:'#5C92C0', l:'#3F6FA0', mk:'fish',  mc:'#FFFFFF' },
+  { id:'coral',     ja:'コーラルの おさら',     lv:18, c:'#F2A7A0', r:'#FAD2CD', i:'#D9867F', l:'#B9665F', mk:'paw',   mc:'#FFFFFF' },
+  { id:'wood',      ja:'木の おさら',           lv:23, c:'#D9A86C', r:'#EDCB98', i:'#B98552', l:'#8A5A3B', mk:'grain', mc:'#B98552' },
+  { id:'tricolore', ja:'トリコロールの おさら', lv:31, c:'#1F4FA3', r:'#9DB5E0', i:'#173E82', l:'#14336E', mk:'none',  mc:'#FFFFFF', band:['#FFFFFF', '#D9272E'] },
+  { id:'star',      ja:'ほしぞらの おさら',     lv:40, c:'#46508A', r:'#8B93CC', i:'#343C6E', l:'#2A3163', mk:'star',  mc:'#FFF3B0' },
+  { id:'gold',      ja:'きんいろの おさら',     lv:52, c:'#E9C45C', r:'#F8E3A0', i:'#C9A040', l:'#9C7A24', mk:'gem',   mc:'#FFFFFF' },
+];
+const BOWL_BY_ID = Object.fromEntries(BOWLS.map(b => [b.id, b]));
+/* はじめの 皿：1ぴきめ ミント・2ひきめ ピンク・3びきめ レモン（ならべた とき 見わけが つく） */
+const BOWL_DEF = ['mint', 'pink', 'lemon'];
+const bowlDef = no => BOWL_DEF[(Number.isInteger(no) && no >= 1 ? no - 1 : 0) % BOWL_DEF.length];
 /* ===== color utils ===== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* 外から 来た 値を 数に（数・文字・真偽・null だけ。オブジェクトや 配列は NaN）。Number(v) は {"toString":1} の ような 値で 例外を 出す ため
@@ -3725,12 +3750,27 @@ const Rules = {
     return { ok:true };
   },
   room(st, p, ev){
+    if (p.cat === 'bowl') return this.bowl(st, p, ev);
     const cat = DECOR_CATS.some(([k]) => k === p.cat) ? p.cat : null;
     const d = cat && DECOR[cat].find(x => x.id === p.id);
     if (!d || homeLv(st) < d.lv) return { ok:false, why:'locked' };
     if (st.room[cat] === d.id) return { ok:false, why:'same' };
     st.room[cat] = d.id;
     this.track(st, 'room', { ja:d.ja }, ev);
+    return { ok:true };
+  },
+  /* ごはん皿（2026-12-15 多頭飼い。js_data3.js の BOWLS）：その子（p.who）の 皿の いろ・もよう。おうちの Lv で ひらく・はじめの 皿は いつでも。
+     はじめの 皿に もどしたら セーブから けす（だれも かえて いなければ room.bowls ごと ない＝前と 同じ 形）。もようがえ（おねがい・はじめて の 記録） */
+  bowls(st){ const b = rootOf(st).room.bowls; return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; },
+  bowlOf(st, no){ const b = this.bowls(st), id = hasId(b, String(no)) ? b[no] : null; return hasId(BOWL_BY_ID, id) ? id : bowlDef(no); },
+  bowl(st, p, ev){
+    const b = hasId(BOWL_BY_ID, p.id) ? BOWL_BY_ID[p.id] : null, no = noOf(st);
+    if (!b || homeLv(st) < b.lv) return { ok:false, why:'locked' };
+    if (this.bowlOf(st, no) === b.id) return { ok:false, why:'same' };
+    const m = Object.assign({}, this.bowls(st));
+    if (b.id === bowlDef(no)) delete m[no]; else m[no] = b.id;
+    if (Object.keys(m).length) st.room.bowls = m; else delete st.room.bowls;
+    this.track(st, 'room', { ja:b.ja }, ev);
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },
@@ -4019,6 +4059,7 @@ function nextReward(lv, hl = lv, sp = me().pet.species, pets = S ? petsOf(S).len
   (TREATS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'おやつ「' + t.ja + '」' }); });
   WEAR.forEach(w => { if (w.lv > h) items.push({ lv:w.lv, ja:'きせかえ「' + w.ja + '」' }); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > h) items.push({ lv:d.lv, ja:'もようがえ「' + d.ja + '」' }); }));
+  BOWLS.forEach(b => { if (b.lv > h) items.push({ lv:b.lv, ja:'もようがえ「' + b.ja + '」' }); });   /* ごはん皿（多頭飼い 2026-12-15） */
   OKI.forEach(o => { if (o.lv > h) items.push({ lv:o.lv, ja:'おきもの「' + o.ja + '」' }); });
   (TRICKS[sp] || []).forEach(t => { if (t.lv > lv) items.push({ lv:t.lv, ja:'げい「' + t.ja + '」' }); });
   /* 同じ Lv なら 2ひきめ／3びきめを さきに（Lv20 は 7×7 と 2ひきめが いっしょ）。おへやの ひろさは いまの 子の 数で */
@@ -4304,7 +4345,7 @@ const Room = {
     Object.assign(BOWL, at('bowl')); Object.assign(BED, at('bed')); Object.assign(RUG, at('rug'));
     put('.rug', RUG, true);
     put('.cushion', BED, true);
-    put('.bowl', BOWL);
+    Bowls.render();   /* ごはん皿：子の 数だけ ならべる（1ぴきなら BOWL に 1まい＝前と 同じ） */
     put('.plant', at('plant'));
     put('.lamp', lamp);
     put('#evDeco', this.pt(deco[0], deco[1]));   /* 季節の 置きもの：右の かべぎわ（まんなかに すわる うちのこの うしろに かさならない） */
@@ -4430,6 +4471,67 @@ const Room = {
       const r = localStorage.getItem(ROT_KEY);
       this.r = r === '1' ? 1 : r === '2' ? 2 : r === '3' ? 3 : 0;
     } catch(e){}
+  },
+};
+/* ----- ごはん皿（2026-12-15 多頭飼い。オーナー「ご飯皿は並べてあげても可愛いね 色やデザインも変えられるようにしたらいいね」。docs/TATOU_DESIGN.md 8章）-----
+   家具の「おさら」の 場所（BOWL＝ならびの まんなか）に、いっしょに くらす 子の 数だけ ならべる。1ぴきなら 前と 同じ 1まい・同じ 場所・同じ 絵。
+   ならべる むきは いちばん ちかい かべに そって（かべぎわに ならぶ。マスで きめる＝おへやを まわしても 3D でも 同じ）。じゅんばんは 子の 番号の じゅん。
+   1ぴきめの 皿は #bowl（body.html）、2ひきめから .bowl[data-no]（ここで 作る）。いろ・もようは その子ごと（Rules.bowlOf・js_data3.js の BOWLS）。
+   場所は セーブに 持たない（家具の「おさら」の 場所と 子の 数から） */
+const BOWL_FOOD = '<g class="food"><circle cx="33" cy="22" r="6.5" fill="#C98A48"/><circle cx="43" cy="18" r="7" fill="#B57638"/><circle cx="55" cy="18.5" r="6.5" fill="#C98A48"/><circle cx="66" cy="22" r="6.5" fill="#B57638"/><circle cx="49" cy="24" r="6.5" fill="#D39A5A"/></g>';
+const bowlBone = (x, y) => `<rect x="${x - 4.5}" y="${y - 1.6}" width="9" height="3.2" rx="1"/><circle cx="${x - 4.5}" cy="${y - 1.6}" r="2"/><circle cx="${x - 4.5}" cy="${y + 1.6}" r="2"/><circle cx="${x + 4.5}" cy="${y - 1.6}" r="2"/><circle cx="${x + 4.5}" cy="${y + 1.6}" r="2"/>`;
+const BOWL_MARK = {
+  heart:d => `<path d="M44 42c-2-3 2-6 6-3 4-3 8 0 6 3l-6 5z" fill="${d.mc}" opacity=".85"/>`,
+  paw:d => `<g fill="${d.mc}" opacity=".85"><ellipse cx="50" cy="45.4" rx="4.6" ry="3.8"/><circle cx="44.6" cy="40.6" r="1.9"/><circle cx="48.2" cy="38.3" r="1.9"/><circle cx="51.8" cy="38.3" r="1.9"/><circle cx="55.4" cy="40.6" r="1.9"/></g>`,
+  bone:d => `<g fill="${d.mc}">${bowlBone(36, 41)}${bowlBone(64, 41)}${bowlBone(50, 46.5)}</g>`,
+  fish:d => `<g fill="${d.mc}" opacity=".9"><path d="M40.5 43c4.2-5.6 11.3-5.6 15.5 0-4.2 5.6-11.3 5.6-15.5 0z"/><path d="M55 43l6.5-4.6v9.2z"/></g><circle cx="44.6" cy="42" r="1.1" fill="${d.c}"/>`,
+  grain:d => `<path d="M17 37.5c9 2 18 2 27 0s18-2 27 0 8 1 12 0M20.5 45c8 2 16 2 24 0s16-2 24 0 7 1 11 0" stroke="${d.mc}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+  star:d => `<g fill="${d.mc}"><path d="M50 36.3L51.53 40.4 55.9 40.58 52.47 43.3 53.64 47.52 50 45.1 46.36 47.52 47.53 43.3 44.1 40.58 48.47 40.4z"/><circle cx="35" cy="40" r="1.2"/><circle cx="64.5" cy="45" r="1.3"/><circle cx="40" cy="47.5" r=".9"/><circle cx="61" cy="38.5" r=".9"/></g>`,
+  gem:d => `<path d="M50 36.5l5.5 5-5.5 7-5.5-7z" fill="${d.mc}" opacity=".92"/><path d="M44.5 41.5h11M50 36.5v12" stroke="${d.l}" stroke-width=".8" opacity=".45"/><path d="M61.5 36.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="#FFFFFF"/>`,
+};
+/* ごはん皿の 絵（viewBox 0 0 100 62。d＝BOWLS の 1つ。food＝ごはんの 入れもの〈.bowl.filled で 見える〉も 入れる。ミントは 前の #bowl と 同じ 絵） */
+function bowlArt(d, food = true){
+  const band = d.band ? `<path d="M11.83 35H88.17L86.33 40.5H13.67z" fill="${d.band[0]}"/><path d="M13.67 40.5H86.33L84.5 46H15.5z" fill="${d.band[1]}"/>` : '';
+  return '<ellipse cx="50" cy="54.5" rx="40" ry="6" fill="rgba(58,40,60,.16)"/>'
+    + `<path d="M6 22l9 27a8 8 0 0 0 8 6h54a8 8 0 0 0 8-6l9-27z" fill="${d.c}" stroke="${d.l}" stroke-width="3" stroke-linejoin="round"/>${band}`
+    + `<ellipse cx="50" cy="22" rx="44" ry="12" fill="${d.r}" stroke="${d.l}" stroke-width="3"/><ellipse cx="50" cy="23.5" rx="35" ry="8" fill="${d.i}"/>`
+    + (food ? BOWL_FOOD : '') + (hasId(BOWL_MARK, d.mk) ? BOWL_MARK[d.mk](d) : '');
+}
+const Bowls = {
+  GAP:.66,   /* ならべた 皿の あいだ（マス。2ひき いじょうの ときの 皿の はばは head.html の .bowl.many） */
+  nos(){ return S ? petsOf(S).map(noOf) : [1]; },
+  /* 子の 番号 → ゆかの マス [u, v]。at＝ならびの まんなか（家具を ひっぱって いる あいだ。なければ 家具の「おさら」の 場所） */
+  cells(at){
+    const nos = this.nos(), n = Room.n, c = (at || Room.furn().bowl).slice(), k = nos.length, out = {};
+    /* u の かべ（まど・ドア）が ちかければ v に そって、v の かべ（とけい・たな）が ちかければ u に そって ならべる。はしの 皿も ゆかの 上に */
+    const ax = Math.min(c[0], n - c[0]) <= Math.min(c[1], n - c[1]) ? 1 : 0, half = (k - 1) / 2 * this.GAP;
+    const mid = k > 1 ? clamp(c[ax], .4 + half, Math.max(.4 + half, n - .4 - half)) : c[ax];
+    nos.forEach((no, i) => { const p = c.slice(); p[ax] = mid + (i - (k - 1) / 2) * this.GAP; out[no] = p; });
+    return out;
+  },
+  /* その子の 皿の 場所（#world の %）・絵・いろ */
+  pt(no){ const c = this.cells()[no] || Room.furn().bowl; return Room.pt(c[0], c[1]); },
+  el(no){ return (no === 1 ? $('#bowl') : world.querySelector(`.bowl[data-no="${no}"]`)) || $('#bowl'); },
+  all(){ return Array.from(world.querySelectorAll('.bowl')); },
+  design(no){ return BOWL_BY_ID[S ? Rules.bowlOf(S, no) : bowlDef(no)]; },
+  /* おへやに 出す（Room.place・家具を ひっぱる あいだ）。いない 子の 皿は けす。絵は いろ・もようが かわった ときだけ かきなおす（ごはんの .filled は のこる） */
+  render(at){
+    const first = $('#bowl'); if (!first) return;
+    const nos = this.nos(), cells = this.cells(at), many = nos.length > 1;
+    for (const no of nos){
+      let el = no === 1 ? first : world.querySelector(`.bowl[data-no="${no}"]`);
+      if (!el){
+        this.all().pop().insertAdjacentHTML('afterend', `<svg class="bowl" data-no="${no}" viewBox="0 0 100 62" aria-hidden="true"></svg>`);
+        el = world.querySelector(`.bowl[data-no="${no}"]`);
+        if (stage.classList.contains('editing') && RoomEdit.sel === 'bowl') el.classList.add('furn-sel');
+      }
+      const d = this.design(no);
+      if (el.dataset.bw !== d.id){ el.innerHTML = bowlArt(d); el.dataset.bw = d.id; }
+      el.classList.toggle('many', many);
+      const p = Room.pt(cells[no][0], cells[no][1]);
+      el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; el.style.zIndex = String(Room.zi(p.y));
+    }
+    this.all().forEach(el => { if (el !== first && nos.indexOf(Number(el.dataset.no)) < 0) el.remove(); });
   },
 };
 /* 画面の 点 → #world の 中の px（ズームで わった もの）。fx・おやつ・ハートは #world の 中に おく＝ズームと いっしょに 大きさが かわる */
@@ -4828,6 +4930,7 @@ const Mates = {
       this.label(m);
     });
     this.list.sort((a, b) => a.no - b.no);
+    if (Room.cw) Bowls.render();   /* ごはん皿も 子の 数だけ（2026-12-15） */
   },
   /* はじめの 場所：まんなかの うちのこの うしろ 左・右（見た目の 場所。おへやの 向きに よらない） */
   spot(i){
@@ -4945,7 +5048,7 @@ function idleTick(delay){
    うごく 多さは「おちつき」（2026-11-26 オーナー）：あるく（行き先も）・しぐさ は それぞれ 3回に 1回 くらい。体勢が かわるのは 15〜20秒に 1回 くらい。
    行き先：ベッドで ふせる、ごはん皿の 前で すわる、まどの 下で たつ、ラグの まんなかで ごろん（ねこは 多め）、ゆかの においを かぐ */
 const SIT_POSES = ['sit','stand'];
-function bowlSide(){ return BOWL.x <= 50 ? 1 : -1; }
+function bowlSide(b = BOWL){ return b.x <= 50 ? 1 : -1; }
 const IDLE = [
   { id:'walk',  w:() => 20, run:() => { const p = Room.rand(Math.random(), Math.random()); return Pet.moveTo(p.x, p.y, .7 + Math.random() * .4, Math.random() < .5 ? 'sit' : 'stand'); } },
   { id:'sit',   w:c => c.pose === 'stand' ? 24 : c.pose === 'sit' ? 0 : POSE[c.pose] && POSE[c.pose].back ? 14 : 30, run:() => Pet.setPose('sit', true) },
@@ -4953,9 +5056,9 @@ const IDLE = [
   { id:'hop',   w:c => c.mood > 60 && SIT_POSES.indexOf(c.pose) >= 0 ? 6 : 0, run:() => { Pet.jump(); Pet.flash('happy', 1000); Pet.wag(1200); } },
   { id:'chat',  w:c => c.chat ? 14 : 0, run:() => { lastChat = now(); Pet.say(ambientLine()); } },
   /* おなかが すいたら ごはん皿の 前へ 行って すわって まわりを 見る */
-  /* お皿の よこ（おへやの まんなかの がわ＝まわした 向きで 左右が かわる。bowlSide） */
-  { id:'bowl',  w:c => c.full < 25 && Room.old(Math.hypot(Pet.x - BOWL.x - bowlSide() * Room.len(12), Pet.y - BOWL.y + Room.len(2))) > 6 ? 14 : 0,
-    run:async () => { await Pet.moveTo(BOWL.x + bowlSide() * Room.len(12), BOWL.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
+  /* お皿の よこ（おへやの まんなかの がわ＝まわした 向きで 左右が かわる。bowlSide）。多頭飼いでは その子の 皿（Bowls） */
+  { id:'bowl',  w:c => { const b = Bowls.pt(Kids.sel); return c.full < 25 && Room.old(Math.hypot(Pet.x - b.x - bowlSide(b) * Room.len(12), Pet.y - b.y + Room.len(2))) > 6 ? 14 : 0; },
+    run:async () => { const b = Bowls.pt(Kids.sel); await Pet.moveTo(b.x + bowlSide(b) * Room.len(12), b.y - Room.len(2), .8, 'sit'); if (!Pet.busy) await Pet.gesture('look'); } },
   /* ベッドで ふせる（夕方・夜・おなか いっぱいは 多め） */
   { id:'bed',   w:c => c.pose === 'down' ? 0 : (c.tod === 'evening' || c.tod === 'night' || c.full > 85) ? 8 : 4,
     run:() => Pet.moveTo(BED.x, BED.y - Room.len(.5), .8, 'down') },
@@ -5202,20 +5305,21 @@ async function feed(){
   }
   begin();
   const job = Act.run('feed');
-  $('#bowl').classList.add('filled');
+  const bowl = Bowls.el(Kids.sel), at = Bowls.pt(Kids.sel);   /* その子の 皿（多頭飼い。1ぴきなら #bowl・BOWL＝前と 同じ） */
+  bowl.classList.add('filled');
   await sleep(300);
   Pet.say(me().pet.species === 'cat' ? 'ごはんだ！' : 'ごはん！ごはん！', 1400);
   Pet.wag(4000);
   /* お皿の 前で おねだり（前あしを ふって まつ）してから すわって たべる（だんかい 3。おねだりは 1.2秒＝オーナー「もう少し 長く」。
      たべる 長さ・かけらの 数は 前と 同じ） */
-  await Pet.moveTo(BOWL.x, BOWL.y - Room.len(2), 1.3, 'beg');
+  await Pet.moveTo(at.x, at.y - Room.len(2), 1.3, 'beg');
   await sleep(1200);
   Pet.setPose('sit', true);
   Pet.setExpr('eat');
   const crumbs = setInterval(() => { const m = Pet.mouthPoint(); fx('crumb', m.x + (Math.random() * 30 - 15), m.y + 26, '', { '--dx': (Math.random() * 30 - 15).toFixed(0) + 'px' }); }, 260);
   await sleep(2700);
   clearInterval(crumbs);
-  $('#bowl').classList.remove('filled');
+  bowl.classList.remove('filled');
   const r = await job;
   if (!r.ok){ Pet.setExpr(null); careRefused(r); finish(); return; }
   playEvents(r.ev);
@@ -5514,6 +5618,7 @@ function unlocksBetween(from, to, sp = me().pet.species, other = 0, pets = S ? p
   (TREATS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to) list.push('おやつ「' + t.ja + '」'); });
   WEAR.forEach(w => { if (w.lv > f && w.lv <= t2) list.push('きせかえ「' + w.ja + '」'); });
   DECOR_CATS.forEach(([k]) => DECOR[k].forEach(d => { if (d.lv > f && d.lv <= t2 && d.lv > 1) list.push('もようがえ「' + d.ja + '」'); }));
+  BOWLS.forEach(b => { if (b.lv > f && b.lv <= t2 && b.lv > 1) list.push('もようがえ「' + b.ja + '」'); });
   OKI.forEach(o => { if (o.lv > f && o.lv <= t2) list.push('おきもの「' + o.ja + '」'); });
   (TRICKS[sp] || []).forEach(t => { if (t.lv > from && t.lv <= to && t.lv > 1) list.push('げい「' + t.ja + '」'); });
   ROOM_SIZES.forEach(([l]) => { const n = roomSize(l, pets); if (l > f && l <= t2 && l > 1) list.push('おへやが ひろく なった（' + n + '×' + n + 'マス）'); });
@@ -6088,6 +6193,13 @@ function ensureState(st){
     st.kids = st.kids.map(fixKid).filter(k => k && !seen.has(k.no) && seen.add(k.no)).sort((a, b) => a.no - b.no).slice(0, KID_MAX - 1);
     if (!st.kids.length) delete st.kids;
   } else if ('kids' in st) delete st.kids;
+  /* ごはん皿（2026-12-15 多頭飼い）：ない セーブは ない まま（＝みんな はじめの 皿）。いる 子の 番号・知っている 皿・はじめの 皿と ちがう ものだけ のこす */
+  { const b = obj(st.room.bowls) ? st.room.bowls : null, out = {};
+    if (b) for (const no of [1].concat((st.kids || []).map(k => k.no))){
+      const id = hasId(b, String(no)) ? b[no] : null;
+      if (typeof id === 'string' && hasId(BOWL_BY_ID, id) && id !== bowlDef(no)) out[no] = id;
+    }
+    if (Object.keys(out).length) st.room.bowls = out; else delete st.room.bowls; }
   /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
      おへやの ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（roomOf。1ぴきだけなら その子の Lv だけ） */
   /* おきもの（2026-12-14 多頭飼い だんかい 4）：ない セーブは ない まま。だめな 1こは はずす（okiPlace）。出して いる ものが あれば 家具の 置き方も
@@ -6619,10 +6731,15 @@ function roomSwatch(cat, d){
 }
 function roomTabHtml(){
   const lv = homeLv(S);   /* もようがえは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
-  const chips = DECOR_CATS.concat([['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
+  const chips = DECOR_CATS.concat([['bowl', 'おさら'], ['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
   /* おきもの（多頭飼い だんかい 4）：タップで 出す／しまう（出して いる ものは えらんだ しるし）。場所は ルールが さがす・うごかすのは「家具を うごかす」 */
   const out = Rules.okis(S).map(x => x.id);
-  const tiles = roomCat === 'oki' ? OKI.map(o => {
+  /* ごはん皿（多頭飼い 2026-12-15）：えらんで いる 子の 皿（ほかの 子は おへやで タップして えらんでから） */
+  const myBowl = Rules.bowlOf(S, Kids.sel);
+  const tiles = roomCat === 'bowl' ? BOWLS.map(b => {
+    const locked = lv < b.lv;
+    return `<button class="tile rtile" type="button" data-rb="${b.id}" aria-pressed="${myBowl === b.id}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki rsw-bowl"><svg viewBox="0 0 100 62" aria-hidden="true">${bowlArt(b, false)}</svg></span><span class="tname">${softName(b.ja)}</span>${locked ? `<span class="lockpill">Lv${b.lv}で解放</span>` : ''}</button>`;
+  }).join('') : roomCat === 'oki' ? OKI.map(o => {
     const locked = lv < o.lv;
     return `<button class="tile rtile" type="button" data-ro="${o.id}" aria-pressed="${out.indexOf(o.id) >= 0}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki">${okiSvg(o.id)}</span><span class="tname">${softName(o.ja)}</span>${locked ? `<span class="lockpill">Lv${o.lv}で解放</span>` : ''}</button>`;
   }).join('') : DECOR[roomCat].map(d => {
@@ -6630,7 +6747,9 @@ function roomTabHtml(){
     return `<button class="tile rtile" type="button" data-rd="${d.id}" aria-pressed="${S.room[roomCat] === d.id}" ${locked ? 'aria-disabled="true"' : ''}>${roomSwatch(roomCat, d)}<span class="tname">${softName(d.ja)}</span>${locked ? `<span class="lockpill">Lv${d.lv}で解放</span>` : ''}</button>`;
   }).join('');
   const ev = activeEvent();
-  return `<div class="chips rchips">${chips}</div>${roomCat === 'oki' ? '<p class="sheet-sub">タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。</p>' : ''}<div class="tiles">${tiles}</div>
+  const sub = roomCat === 'oki' ? 'タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。'
+    : roomCat === 'bowl' ? `${esc(me().pet.name)}の おさらを えらべます。${petsOf(S).length > 1 ? 'ほかの 子の おさらは、おへやで その子を タップしてから えらんでね。' : ''}` : '';
+  return `<div class="chips rchips">${chips}</div>${sub ? `<p class="sheet-sub">${sub}</p>` : ''}<div class="tiles">${tiles}</div>
     <div class="seasonrow"><span>家具の ばしょ</span><button class="chip" type="button" id="furnGo">家具を うごかす</button></div>
     <div class="seasonrow"><span>${ev ? `いまは<b>${esc(ev.ja)}</b>。` : ''}季節のかざりつけ</span><div class="seg mini-seg"><button type="button" data-season="1" aria-pressed="${S.room.season}">あり</button><button type="button" data-season="0" aria-pressed="${!S.room.season}">なし</button></div></div>`;
 }
@@ -6645,6 +6764,19 @@ function wireRoomTab(root, rerender){
     applyRoom();
     playEvents(r.ev);
     if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
+    commit();
+    rerender();
+  }));
+  /* ごはん皿：えらんで いる 子の 皿の いろ・もよう（Rules.bowl。Act.run が その子の 番号を つける） */
+  root.querySelectorAll('[data-rb]').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true' || Act.waiting() || !hasId(BOWL_BY_ID, b.dataset.rb)) return;
+    const d = BOWL_BY_ID[b.dataset.rb];
+    if (Rules.bowlOf(S, Kids.sel) === d.id) return;
+    const r = await Act.run('room', { cat:'bowl', id:d.id });
+    if (!r.ok){ if (r.why !== 'same') careRefused(r); rerender(); return; }
+    applyRoom();
+    playEvents(r.ev);
+    if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['あたらしい おさら！','すてき！','ごはんが たのしみ！'])); }
     commit();
     rerender();
   }));
@@ -6683,6 +6815,8 @@ const RoomEdit = {
   EL:{ rug:'.rug', bed:'.cushion', bowl:'.bowl', plant:'.plant', lamp:'.lamp' },
   /* 家具か 出して いる おきもの（多頭飼い だんかい 4）の 絵 */
   el(id){ return hasId(this.EL, id) ? world.querySelector(this.EL[id]) : hasId(OKI_BY_ID, id) ? world.querySelector(`.oki[data-oki="${id}"]`) : null; },
+  /* その 家具の 絵 ぜんぶ（ごはん皿は 子の 数だけ ならぶ＝いっしょに えらぶ・うごかす。多頭飼い 2026-12-15） */
+  els(id){ if (id === 'bowl') return Bowls.all(); const e = this.el(id); return e ? [e] : []; },
   /* うごかせる もの（家具＝「ラグなし」の ときは ラグを 出さない・出して いる おきもの）の [id, なまえ] */
   items(){ return FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden).map(f => [f.id, f.ja]).concat(Rules.okis(S).map(x => [x.id, OKI_BY_ID[x.id].ja])); },
   /* シートを とじた すぐ あと（きせかえを 見せる「にあう？」の とちゅう など）は おせわが あくまで まつ（4秒まで） */
@@ -6730,7 +6864,7 @@ const RoomEdit = {
   pick(id){
     const W = Room.where();
     this.sel = roomItem(id) && hasId(W, id) ? id : null;
-    for (const k of Object.keys(W)){ const e = this.el(k); if (e) e.classList.toggle('furn-sel', k === this.sel); }
+    for (const k of Object.keys(W)) this.els(k).forEach(e => e.classList.toggle('furn-sel', k === this.sel));
     $('#reItems').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === this.sel)));
     this.reveal();
     this.mark(null);
@@ -6750,10 +6884,12 @@ const RoomEdit = {
   hitEl(cx, cy){
     let best = null, bz = -1;
     for (const k of Object.keys(Room.where())){
-      const f = roomItem(k), e = this.el(k);
-      if (f.flat || !e) continue;
-      const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
-      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
+      const f = roomItem(k);
+      if (f.flat) continue;
+      for (const e of this.els(k)){
+        const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
+        if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
+      }
     }
     return best;
   },
@@ -6782,7 +6918,7 @@ const RoomEdit = {
     m.style.width = m.style.height = (Math.max(f.d, .9) / n * 100) + '%';
     m.classList.toggle('bad', s.bad); m.hidden = false;
   },
-  no(id){ const e = this.el(id); if (e){ e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); } },
+  no(id){ this.els(id).forEach(e => { e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); }); },
   async put(id, s){
     if (this.busy) return;
     const F = Room.where();
@@ -6823,24 +6959,25 @@ const RoomEdit = {
     const d = this.drag;
     if (!this.on || !d || d.pid !== e.pointerId || !d.id) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
-    if (!d.moved){ d.moved = true; this.pick(d.id); this.el(d.id).classList.add('furn-drag'); }
+    if (!d.moved){ d.moved = true; this.pick(d.id); this.els(d.id).forEach(el => el.classList.add('furn-drag')); }
     const c = this.cellAt(e.clientX, e.clientY);
     const s = d.s = this.snap(d.id, { u:c.u + d.du, v:c.v + d.dv }), p = Room.pt(s.at[0], s.at[1]), el = this.el(d.id);
-    el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%';
+    if (d.id === 'bowl') Bowls.render(s.at);   /* ならんだ 皿は いっしょに */
+    else { el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; }
     this.mark(d.id, s);
   },
   up(e){
     const d = this.drag;
     if (!this.on || !d || d.pid !== e.pointerId) return;
     this.drag = null;
-    if (d.id) this.el(d.id).classList.remove('furn-drag');
+    if (d.id) this.els(d.id).forEach(el => el.classList.remove('furn-drag'));
     if (d.moved){ this.mark(null); if (d.s) this.put(d.id, d.s); return; }
     /* タップ：家具の 上なら えらぶ（えらんでいた 家具なら やめる）。えらんで あれば、その マスへ うごかす */
     const c = this.cellAt(e.clientX, e.clientY);
     if (d.id && (d.id !== 'rug' || !this.sel)){ this.pick(this.sel === d.id ? null : d.id); return; }
     if (this.sel && c.u > -.5 && c.v > -.5 && c.u < Room.n + .5 && c.v < Room.n + .5) this.put(this.sel, this.snap(this.sel, c));
   },
-  cancel(e){ const d = this.drag; if (d && d.pid === e.pointerId){ this.drag = null; if (d.id) this.el(d.id).classList.remove('furn-drag'); this.mark(null); Room.place(); } },
+  cancel(e){ const d = this.drag; if (d && d.pid === e.pointerId){ this.drag = null; if (d.id) this.els(d.id).forEach(el => el.classList.remove('furn-drag')); this.mark(null); Room.place(); } },
   /* キーボード：家具を えらんで やじるしで 半マスずつ（上＝画面の 奥。おへやを まわして いても 見た目の むき＝Room.dir） */
   key(e){
     if (!this.on) return;

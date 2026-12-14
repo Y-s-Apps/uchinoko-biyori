@@ -1500,6 +1500,17 @@ async def browser_tests(srv_port):
         s = state('Ukids'); kids = s['kids']
         feeds = [json.loads(b) for (u, b) in bodies if u == '/act' and b and json.loads(b).get('type') == 'feed']
         ok(kids[0]['counts']['meals'] == 1 and s['meals'] == m0 and feeds and feeds[-1].get('who') == 2, 'えらんだ 子の ごはんは その子に 数える（who 2）', {'kid': kids[0]['counts'], 'root': s['meals'], 'body': feeds[-1:] })
+        # ごはん皿（2026-12-15）：えらんだ 子の 皿を えらぶ（/act room cat bowl who 2）＝サーバーの セーブにも その子の ぶんだけ。おへやには 2まい
+        await page.click('#actDress'); await page.wait_for_timeout(450)
+        await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+        await page.click('[data-rc="bowl"]'); await page.wait_for_timeout(300)
+        await page.click('[data-rb="sky"]'); await page.wait_for_timeout(1500)
+        v = await page.evaluate("() => ({ on: [...document.querySelectorAll('[data-rb][aria-pressed=\"true\"]')].map(b => b.dataset.rb), bw: [...document.querySelectorAll('#world .bowl')].map(e => e.dataset.bw), save: S.room.bowls })")
+        await page.click('#sheet [data-close]'); await page.wait_for_timeout(450)
+        s = state('Ukids')
+        rooms = [json.loads(b) for (u, b) in bodies if u == '/act' and b and json.loads(b).get('type') == 'room']
+        ok(v == {'on': ['sky'], 'bw': ['mint', 'sky'], 'save': {'2': 'sky'}} and s['bowls'] == {'2': 'sky'} and rooms and rooms[-1].get('who') == 2 and rooms[-1].get('cat') == 'bowl',
+           'えらんだ 子の ごはん皿を えらぶ（/act room bowl who 2・サーバーにも その子の ぶんだけ・おへやに 2まい）', {'page': v, 'server': s['bowls'], 'body': rooms[-1:]})
         # 写真の 控え（この 端末だけ）：サーバーの 返事で 入れかえても のこる・サーバーには おくらない
         await page.evaluate("p => { S.kids[0].pet.photo = p; Persist.saveLocal(); }", PNG)
         await tap_kid(page, 1)

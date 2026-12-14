@@ -670,12 +670,27 @@ const Rules = {
     return { ok:true };
   },
   room(st, p, ev){
+    if (p.cat === 'bowl') return this.bowl(st, p, ev);
     const cat = DECOR_CATS.some(([k]) => k === p.cat) ? p.cat : null;
     const d = cat && DECOR[cat].find(x => x.id === p.id);
     if (!d || homeLv(st) < d.lv) return { ok:false, why:'locked' };
     if (st.room[cat] === d.id) return { ok:false, why:'same' };
     st.room[cat] = d.id;
     this.track(st, 'room', { ja:d.ja }, ev);
+    return { ok:true };
+  },
+  /* ごはん皿（2026-12-15 多頭飼い。js_data3.js の BOWLS）：その子（p.who）の 皿の いろ・もよう。おうちの Lv で ひらく・はじめの 皿は いつでも。
+     はじめの 皿に もどしたら セーブから けす（だれも かえて いなければ room.bowls ごと ない＝前と 同じ 形）。もようがえ（おねがい・はじめて の 記録） */
+  bowls(st){ const b = rootOf(st).room.bowls; return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; },
+  bowlOf(st, no){ const b = this.bowls(st), id = hasId(b, String(no)) ? b[no] : null; return hasId(BOWL_BY_ID, id) ? id : bowlDef(no); },
+  bowl(st, p, ev){
+    const b = hasId(BOWL_BY_ID, p.id) ? BOWL_BY_ID[p.id] : null, no = noOf(st);
+    if (!b || homeLv(st) < b.lv) return { ok:false, why:'locked' };
+    if (this.bowlOf(st, no) === b.id) return { ok:false, why:'same' };
+    const m = Object.assign({}, this.bowls(st));
+    if (b.id === bowlDef(no)) delete m[no]; else m[no] = b.id;
+    if (Object.keys(m).length) st.room.bowls = m; else delete st.room.bowls;
+    this.track(st, 'room', { ja:b.ja }, ev);
     return { ok:true };
   },
   season(st, p){ st.room.season = !!p.on; return { ok:true }; },

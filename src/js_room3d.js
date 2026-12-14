@@ -209,7 +209,7 @@ const Room3D = {
     this.on = true;   /* ここから Room.camera・Room.midZ などは 3D の もの */
     this.rkey = ''; this.rn = 0; this.pkey = ''; this.mkeys = []; this.mobs = new Map();
     this.pushRoom();
-    api.setBowl($('#bowl').classList.contains('filled'));
+    this.fillBowls(api);
     this.setPet();
     this.setMates();
     /* むき：2D の おへやの 向きから（さっきまで 3D で 見ていた むきが あって、2D の 向きが その ときの ままなら そこから） */
@@ -460,8 +460,15 @@ const Room3D = {
     const fp = framePhoto();   /* 多頭飼い：2D の 写真立てと 同じ 子の 写真（js_app.js） */
     const ph = typeof fp === 'string' && fp ? fp.length + fp.slice(-12) : fr && !fr.hidden && fr.classList.contains('art') ? JSON.stringify(me().pet.look) : '';
     const sp = ['.rug', '.cushion', '.bowl', '.plant', '.lamp', '#evDeco'].map(q => { const e = world.querySelector(q); return e ? e.style.left + e.style.top : ''; }).join('|');
-    return [Room.n, Room.r, R.wall, R.floor, R.rug, R.bed, R.view, R.season ? 1 : 0, stage.dataset.tod, stage.dataset.event || '', $('#weather').className, ph, sp, JSON.stringify(Rules.okis(S))].join(',');
+    return [Room.n, Room.r, R.wall, R.floor, R.rug, R.bed, R.view, R.season ? 1 : 0, stage.dataset.tod, stage.dataset.event || '', $('#weather').className, ph, sp, JSON.stringify(Rules.okis(S)), JSON.stringify(this.bowls())].join(',');
   },
+  /* ごはん皿（多頭飼い 2026-12-15。js_app.js の Bowls）：子の 番号・マス・色・おび・えらんで いる 子か */
+  bowls(){
+    const cells = Bowls.cells();
+    return Bowls.nos().map(no => { const d = Bowls.design(no), c = cells[no]; return { no, u:c[0], v:c[1], c:d.c, band:d.band || null, sel:no === Kids.sel }; });
+  },
+  /* ごはんが 入って いる 皿（2D の .bowl.filled）を 3D へ */
+  fillBowls(a){ Bowls.all().forEach(e => a.setBowl(e.classList.contains('filled'), e.id === 'bowl' ? 1 : Number(e.dataset.no))); },
   /* 3D に わたす おへや（src/room3d/room.js の R.set の 形）。もようがえは データの 行ごと、まどの けしきは 色を 入れた SVG、季節の かざりは 2D と 同じ 絵、
      家具の 場所は 2D の 家具の left・top（%）を マスに なおした もの（いまは きまった 場所。家具を うごかせる ように なっても 同じ 読み方）。おきものは セーブの マス */
   roomState(){
@@ -478,6 +485,7 @@ const Room3D = {
     return { n:Room.n, wall:findDecor('wall', R.wall), floor:findDecor('floor', R.floor), rug:findDecor('rug', R.rug), bed:findDecor('bed', R.bed), view,
       tod:stage.dataset.tod || 'day', season, photo,
       spots:{ rug:at('.rug'), bed:at('.cushion'), bowl:at('.bowl'), plant:at('.plant'), lamp:at('.lamp'), deco:at('#evDeco') },
+      bowls:this.bowls(),   /* ごはん皿：子の 数だけ（多頭飼い） */
       /* おきもの（多頭飼い だんかい 4）：セーブの マス（おへやの 場所＝回転に よらない）・うちのこが よける まる */
       oki:Rules.okis(S).map(x => ({ id:x.id, u:x.at[0], v:x.at[1], r:OKI_BY_ID[x.id].d / 2 * .85 })) };
   },
@@ -567,7 +575,9 @@ const Room3D = {
         r.removedNodes.forEach(n => { if (n === this.toy) this.toyOff(); });
       }
     }, world, { childList:true });
-    obs(() => this.safe(a => { a.setBowl($('#bowl').classList.contains('filled')); this.kick(); }), $('#bowl'), { attributes:true, attributeFilter:['class'] });
+    /* ごはん皿は 子の 数だけ（多頭飼い。あとから ふえる＝#world の 中の .bowl の クラスを 見る） */
+    obs(list => { if (list.some(r => r.target.classList && r.target.classList.contains('bowl'))) this.safe(a => { this.fillBowls(a); this.kick(); }); },
+      world, { attributes:true, attributeFilter:['class'], subtree:true });
     const t = world.querySelector('.toy');
     if (t) this.toyOn(t);
   },

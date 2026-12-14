@@ -96,6 +96,13 @@ function ensureState(st){
     st.kids = st.kids.map(fixKid).filter(k => k && !seen.has(k.no) && seen.add(k.no)).sort((a, b) => a.no - b.no).slice(0, KID_MAX - 1);
     if (!st.kids.length) delete st.kids;
   } else if ('kids' in st) delete st.kids;
+  /* ごはん皿（2026-12-15 多頭飼い）：ない セーブは ない まま（＝みんな はじめの 皿）。いる 子の 番号・知っている 皿・はじめの 皿と ちがう ものだけ のこす */
+  { const b = obj(st.room.bowls) ? st.room.bowls : null, out = {};
+    if (b) for (const no of [1].concat((st.kids || []).map(k => k.no))){
+      const id = hasId(b, String(no)) ? b[no] : null;
+      if (typeof id === 'string' && hasId(BOWL_BY_ID, id) && id !== bowlDef(no)) out[no] = id;
+    }
+    if (Object.keys(out).length) st.room.bowls = out; else delete st.room.bowls; }
   /* 家具の 置き方（2026-12-03 だんかい 2）：ない 古い セーブは ない まま（＝はじめの 置き方）。そろっていない・はんいの 外・かさなる ものは 捨てる。
      おへやの ひろさは おうちで いちばん なかよしの 子の Lv と 子の 数（roomOf。1ぴきだけなら その子の Lv だけ） */
   /* おきもの（2026-12-14 多頭飼い だんかい 4）：ない セーブは ない まま。だめな 1こは はずす（okiPlace）。出して いる ものが あれば 家具の 置き方も
@@ -627,10 +634,15 @@ function roomSwatch(cat, d){
 }
 function roomTabHtml(){
   const lv = homeLv(S);   /* もようがえは おうちで いちばん なかよしの 子の Lv（多頭飼い） */
-  const chips = DECOR_CATS.concat([['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
+  const chips = DECOR_CATS.concat([['bowl', 'おさら'], ['oki', 'おきもの']]).map(([k, ja]) => `<button class="chip" type="button" data-rc="${k}" aria-pressed="${k === roomCat}">${ja}</button>`).join('');
   /* おきもの（多頭飼い だんかい 4）：タップで 出す／しまう（出して いる ものは えらんだ しるし）。場所は ルールが さがす・うごかすのは「家具を うごかす」 */
   const out = Rules.okis(S).map(x => x.id);
-  const tiles = roomCat === 'oki' ? OKI.map(o => {
+  /* ごはん皿（多頭飼い 2026-12-15）：えらんで いる 子の 皿（ほかの 子は おへやで タップして えらんでから） */
+  const myBowl = Rules.bowlOf(S, Kids.sel);
+  const tiles = roomCat === 'bowl' ? BOWLS.map(b => {
+    const locked = lv < b.lv;
+    return `<button class="tile rtile" type="button" data-rb="${b.id}" aria-pressed="${myBowl === b.id}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki rsw-bowl"><svg viewBox="0 0 100 62" aria-hidden="true">${bowlArt(b, false)}</svg></span><span class="tname">${softName(b.ja)}</span>${locked ? `<span class="lockpill">Lv${b.lv}で解放</span>` : ''}</button>`;
+  }).join('') : roomCat === 'oki' ? OKI.map(o => {
     const locked = lv < o.lv;
     return `<button class="tile rtile" type="button" data-ro="${o.id}" aria-pressed="${out.indexOf(o.id) >= 0}" ${locked ? 'aria-disabled="true"' : ''}><span class="rsw rsw-oki">${okiSvg(o.id)}</span><span class="tname">${softName(o.ja)}</span>${locked ? `<span class="lockpill">Lv${o.lv}で解放</span>` : ''}</button>`;
   }).join('') : DECOR[roomCat].map(d => {
@@ -638,7 +650,9 @@ function roomTabHtml(){
     return `<button class="tile rtile" type="button" data-rd="${d.id}" aria-pressed="${S.room[roomCat] === d.id}" ${locked ? 'aria-disabled="true"' : ''}>${roomSwatch(roomCat, d)}<span class="tname">${softName(d.ja)}</span>${locked ? `<span class="lockpill">Lv${d.lv}で解放</span>` : ''}</button>`;
   }).join('');
   const ev = activeEvent();
-  return `<div class="chips rchips">${chips}</div>${roomCat === 'oki' ? '<p class="sheet-sub">タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。</p>' : ''}<div class="tiles">${tiles}</div>
+  const sub = roomCat === 'oki' ? 'タップで おへやに 出したり しまったり できます。ばしょは「家具を うごかす」で かえられます。'
+    : roomCat === 'bowl' ? `${esc(me().pet.name)}の おさらを えらべます。${petsOf(S).length > 1 ? 'ほかの 子の おさらは、おへやで その子を タップしてから えらんでね。' : ''}` : '';
+  return `<div class="chips rchips">${chips}</div>${sub ? `<p class="sheet-sub">${sub}</p>` : ''}<div class="tiles">${tiles}</div>
     <div class="seasonrow"><span>家具の ばしょ</span><button class="chip" type="button" id="furnGo">家具を うごかす</button></div>
     <div class="seasonrow"><span>${ev ? `いまは<b>${esc(ev.ja)}</b>。` : ''}季節のかざりつけ</span><div class="seg mini-seg"><button type="button" data-season="1" aria-pressed="${S.room.season}">あり</button><button type="button" data-season="0" aria-pressed="${!S.room.season}">なし</button></div></div>`;
 }
@@ -653,6 +667,19 @@ function wireRoomTab(root, rerender){
     applyRoom();
     playEvents(r.ev);
     if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['すてき！','いいかんじ！','わくわくする！'])); }
+    commit();
+    rerender();
+  }));
+  /* ごはん皿：えらんで いる 子の 皿の いろ・もよう（Rules.bowl。Act.run が その子の 番号を つける） */
+  root.querySelectorAll('[data-rb]').forEach(b => b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true' || Act.waiting() || !hasId(BOWL_BY_ID, b.dataset.rb)) return;
+    const d = BOWL_BY_ID[b.dataset.rb];
+    if (Rules.bowlOf(S, Kids.sel) === d.id) return;
+    const r = await Act.run('room', { cat:'bowl', id:d.id });
+    if (!r.ok){ if (r.why !== 'same') careRefused(r); rerender(); return; }
+    applyRoom();
+    playEvents(r.ev);
+    if (!Pet.busy && !Pet.sleeping){ Pet.flash('happy', 1400); Pet.say(pick(['あたらしい おさら！','すてき！','ごはんが たのしみ！'])); }
     commit();
     rerender();
   }));
@@ -691,6 +718,8 @@ const RoomEdit = {
   EL:{ rug:'.rug', bed:'.cushion', bowl:'.bowl', plant:'.plant', lamp:'.lamp' },
   /* 家具か 出して いる おきもの（多頭飼い だんかい 4）の 絵 */
   el(id){ return hasId(this.EL, id) ? world.querySelector(this.EL[id]) : hasId(OKI_BY_ID, id) ? world.querySelector(`.oki[data-oki="${id}"]`) : null; },
+  /* その 家具の 絵 ぜんぶ（ごはん皿は 子の 数だけ ならぶ＝いっしょに えらぶ・うごかす。多頭飼い 2026-12-15） */
+  els(id){ if (id === 'bowl') return Bowls.all(); const e = this.el(id); return e ? [e] : []; },
   /* うごかせる もの（家具＝「ラグなし」の ときは ラグを 出さない・出して いる おきもの）の [id, なまえ] */
   items(){ return FURN.filter(f => f.id !== 'rug' || !$('.rug').hidden).map(f => [f.id, f.ja]).concat(Rules.okis(S).map(x => [x.id, OKI_BY_ID[x.id].ja])); },
   /* シートを とじた すぐ あと（きせかえを 見せる「にあう？」の とちゅう など）は おせわが あくまで まつ（4秒まで） */
@@ -738,7 +767,7 @@ const RoomEdit = {
   pick(id){
     const W = Room.where();
     this.sel = roomItem(id) && hasId(W, id) ? id : null;
-    for (const k of Object.keys(W)){ const e = this.el(k); if (e) e.classList.toggle('furn-sel', k === this.sel); }
+    for (const k of Object.keys(W)) this.els(k).forEach(e => e.classList.toggle('furn-sel', k === this.sel));
     $('#reItems').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === this.sel)));
     this.reveal();
     this.mark(null);
@@ -758,10 +787,12 @@ const RoomEdit = {
   hitEl(cx, cy){
     let best = null, bz = -1;
     for (const k of Object.keys(Room.where())){
-      const f = roomItem(k), e = this.el(k);
-      if (f.flat || !e) continue;
-      const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
-      if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
+      const f = roomItem(k);
+      if (f.flat) continue;
+      for (const e of this.els(k)){
+        const r = e.getBoundingClientRect(), z = Number(e.style.zIndex) || 0;
+        if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4 && z > bz){ best = k; bz = z; }
+      }
     }
     return best;
   },
@@ -790,7 +821,7 @@ const RoomEdit = {
     m.style.width = m.style.height = (Math.max(f.d, .9) / n * 100) + '%';
     m.classList.toggle('bad', s.bad); m.hidden = false;
   },
-  no(id){ const e = this.el(id); if (e){ e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); } },
+  no(id){ this.els(id).forEach(e => { e.classList.remove('furn-no'); void e.offsetWidth; e.classList.add('furn-no'); }); },
   async put(id, s){
     if (this.busy) return;
     const F = Room.where();
@@ -831,24 +862,25 @@ const RoomEdit = {
     const d = this.drag;
     if (!this.on || !d || d.pid !== e.pointerId || !d.id) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
-    if (!d.moved){ d.moved = true; this.pick(d.id); this.el(d.id).classList.add('furn-drag'); }
+    if (!d.moved){ d.moved = true; this.pick(d.id); this.els(d.id).forEach(el => el.classList.add('furn-drag')); }
     const c = this.cellAt(e.clientX, e.clientY);
     const s = d.s = this.snap(d.id, { u:c.u + d.du, v:c.v + d.dv }), p = Room.pt(s.at[0], s.at[1]), el = this.el(d.id);
-    el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%';
+    if (d.id === 'bowl') Bowls.render(s.at);   /* ならんだ 皿は いっしょに */
+    else { el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; }
     this.mark(d.id, s);
   },
   up(e){
     const d = this.drag;
     if (!this.on || !d || d.pid !== e.pointerId) return;
     this.drag = null;
-    if (d.id) this.el(d.id).classList.remove('furn-drag');
+    if (d.id) this.els(d.id).forEach(el => el.classList.remove('furn-drag'));
     if (d.moved){ this.mark(null); if (d.s) this.put(d.id, d.s); return; }
     /* タップ：家具の 上なら えらぶ（えらんでいた 家具なら やめる）。えらんで あれば、その マスへ うごかす */
     const c = this.cellAt(e.clientX, e.clientY);
     if (d.id && (d.id !== 'rug' || !this.sel)){ this.pick(this.sel === d.id ? null : d.id); return; }
     if (this.sel && c.u > -.5 && c.v > -.5 && c.u < Room.n + .5 && c.v < Room.n + .5) this.put(this.sel, this.snap(this.sel, c));
   },
-  cancel(e){ const d = this.drag; if (d && d.pid === e.pointerId){ this.drag = null; if (d.id) this.el(d.id).classList.remove('furn-drag'); this.mark(null); Room.place(); } },
+  cancel(e){ const d = this.drag; if (d && d.pid === e.pointerId){ this.drag = null; if (d.id) this.els(d.id).forEach(el => el.classList.remove('furn-drag')); this.mark(null); Room.place(); } },
   /* キーボード：家具を えらんで やじるしで 半マスずつ（上＝画面の 奥。おへやを まわして いても 見た目の むき＝Room.dir） */
   key(e){
     if (!this.on) return;

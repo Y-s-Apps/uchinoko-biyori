@@ -81,7 +81,7 @@ export function create(opts){
   /* おへやの ようす（room.js の R.set の 形）。ひろさが かわったら カメラは すぐ 合わせる */
   api.setRoom = room => { const n0 = R.n, first = !R.room; R.set(room); P.light(); for (const q of mates) if (q) q.P.light(); if (first || R.n !== n0) fresh = true; };
   api.setTod = tod => { R.setTod(tod); P.light(); for (const q of mates) if (q) q.P.light(); };
-  api.setBowl = on => R.setBowl(on);
+  api.setBowl = (on, no) => R.setBowl(on, no);   /* no＝子の 番号（多頭飼い。なし＝ぜんぶの 皿） */
   api.setPhoto = src => R.setPhoto(src);
   api.setPet = (look, wear) => { P.mount(look, wear); R.dirty = true; };
   api.moveTo = (u, v, ms) => P.moveTo(u, v, ms);

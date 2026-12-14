@@ -119,7 +119,7 @@ serve({ port:Number(PORT), hostname:'127.0.0.1', onListen(){ console.log('e2e se
       s.data->'pet'->>'name' as name, s.data->'pet'->'photo' as photo, (s.data->>'created')::bigint as created,
       s.data->'pet'->'look'->>'ear' as ear, s.data->'pet'->'look'->>'tail' as tail,
       (s.data->'stats'->>'love')::float as love, (s.data->'counts'->>'meals')::int as meals, (s.data->'counts'->>'pets')::int as pets, s.data->'puzzle' as puzzle,
-      s.data->'run' as run, s.data->'srv'->'run' as run_start, s.data->'kids' as kids,
+      s.data->'run' as run, s.data->'srv'->'run' as run_start, s.data->'kids' as kids, s.data->'room'->'bowls' as bowls,
       (select b.data->'pet'->>'name' from app.save_backups b where b.member_id = m.id) as backup
       from app.line_accounts a join app.members m on m.id = a.member_id left join app.saves s on s.member_id = m.id order by a.sub`;
     return j(rows);

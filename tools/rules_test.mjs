@@ -649,6 +649,59 @@ console.log('おきもの（2026-12-14 多頭飼い だんかい 4）：おう�
   ok(JSON.stringify(old) === oj && !('oki' in old.room) && !('place' in old.room), 'おきものを 出して いない セーブは 前と 同じ 形');
 }
 
+console.log('ごはん皿（2026-12-15 多頭飼い）：その子ごとに えらぶ・おうちの Lv で ひらく・はじめの 皿に もどすと けす・こわれた ものは けす・引っこしコードで 運ぶ');
+{
+  const { BOWLS, BOWL_BY_ID, bowlDef } = g;
+  const loveFor = lv => { let l = 1, acc = 0; while (l < lv){ acc += 20 + (l - 1) * 5; l++; } return acc; };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const code = s => { const b = Buffer.from(JSON.stringify(s)).toString('base64'); return 'UCHINOKO2:' + b.length + ':' + b; };
+  const kidPet = name => ({ name, species:'dog', breedId:'shiba', look:{ species:'dog', breedId:'shiba' }, colorName:'' });
+  ok(BOWLS.length === 11 && new Set(BOWLS.map(b => b.id)).size === 11 && BOWLS.every((b, i) => !i || BOWLS[i - 1].lv <= b.lv) && BOWLS.every(b => /^#[0-9A-F]{6}$/.test(b.c) && /^#[0-9A-F]{6}$/.test(b.l)),
+    'おさら 11しゅるい：id は ひとつずつ・Lv の じゅん・色は #RRGGBB', BOWLS.map(b => [b.id, b.lv]));
+  ok(bowlDef(1) === 'mint' && bowlDef(2) === 'pink' && bowlDef(3) === 'lemon' && ['mint', 'pink', 'lemon'].every(id => BOWL_BY_ID[id].lv === 1), 'はじめの 皿：1ぴきめ ミント・2ひきめ ピンク・3びきめ レモン（Lv1）');
+  let st = child(loveFor(8));
+  const one = JSON.stringify(st); ensureState(st);
+  ok(JSON.stringify(st) === one && !('bowls' in st.room) && Rules.bowlOf(st, 1) === 'mint', 'かえて いない セーブは 前と 同じ 形（room.bowls なし）');
+  let r = act(st, 'room', { cat:'bowl', id:'fish' });
+  ok(!r.ok && r.why === 'locked' && !('bowls' in st.room), 'Lv が たりない 皿は えらべない', r);
+  r = act(st, 'room', { cat:'bowl', id:'sky' });
+  ok(r.ok && JSON.stringify(st.room.bowls) === '{"1":"sky"}' && Rules.bowlOf(st, 1) === 'sky', 'Lv5 いじょうで みずいろの おさら', st.room);
+  r = act(st, 'room', { cat:'bowl', id:'sky' });
+  ok(!r.ok && r.why === 'same', '同じ 皿は なにも しない', r);
+  r = act(st, 'room', { cat:'bowl', id:'mint' });
+  ok(r.ok && !('bowls' in st.room) && Rules.bowlOf(st, 1) === 'mint', 'はじめの 皿に もどすと room.bowls ごと けす', st.room);
+  const bad = [];
+  for (const id of [null, 7, {}, [], 'nope', '__proto__', 'toString', { toString:1 }]){ let w; try { w = act(st, 'room', { cat:'bowl', id }).why; } catch(e){ w = 'throw'; } if (w !== 'locked') bad.push([id, w]); }
+  ok(!bad.length && !('bowls' in st.room), 'へんな id は ことわる（例外に ならない）', bad);
+  /* 2ひきめ・3びきめ：その子の 皿だけ かわる（Act.run の who） */
+  st = child(loveFor(60));
+  act(st, 'kid', { pet:kidPet('こむぎ') }); act(st, 'kid', { pet:kidPet('あずき') });
+  ok(Rules.bowlOf(st, 2) === 'pink' && Rules.bowlOf(st, 3) === 'lemon', '2ひきめは ピンク・3びきめは レモン（はじめ）');
+  r = act(st, 'room', { cat:'bowl', id:'star', who:2 });
+  ok(r.ok && r.who === 2 && JSON.stringify(st.room.bowls) === '{"2":"star"}' && Rules.bowlOf(st, 1) === 'mint' && Rules.bowlOf(st, 3) === 'lemon', 'who 2：2ひきめの 皿だけ', st.room);
+  r = act(st, 'room', { cat:'bowl', id:'pink', who:3 });
+  ok(r.ok && st.room.bowls[3] === 'pink' && Rules.bowlOf(st, 3) === 'pink', '3びきめも ピンクに できる（ほかの 子と 同じ 皿でも よい）', st.room);
+  r = act(st, 'room', { cat:'bowl', id:'gold', who:9 });
+  ok(!r.ok && r.why === 'who', 'いない 子は ことわる', r);
+  r = act(st, 'room', { cat:'bowl', id:'pink', who:2 });
+  ok(r.ok && JSON.stringify(st.room.bowls) === '{"3":"pink"}', '2ひきめを はじめの ピンクに もどすと その子の ぶんだけ けす', st.room);
+  /* ensureState：いない 子・知らない 皿・はじめの 皿・へんな 形は けす */
+  const messy = clone(st); messy.room.bowls = { 1:'gold', 2:'pink', 3:'nope', 4:'star', __proto__x:'star', x:{} };
+  ensureState(messy);
+  ok(JSON.stringify(messy.room.bowls) === '{"1":"gold"}', 'こわれた 皿の 記録は けす（のこりは そのまま）', messy.room.bowls);
+  for (const v of [{}, 'x', 7, null, [], ['gold'], { 2:'pink' }]){ const s = clone(st); s.room.bowls = v; ensureState(s); if ('bowls' in s.room) bad.push(['shape', v]); }
+  ok(!bad.length, 'のこる ものが ない・へんな 形は room.bowls を けす', bad);
+  const twice = clone(st); ensureState(twice); const tj = JSON.stringify(twice); ensureState(twice);
+  ok(JSON.stringify(twice) === tj, 'ensureState を 2回 とおしても かわらない');
+  /* 引っこしコード：皿も 運ぶ（子の 番号も そのまま） */
+  st.room.bowls = { 1:'wood', 3:'pink' };
+  const moved = g.readMoveCode(code(st)).st;
+  ok(moved && JSON.stringify(moved.room.bowls) === '{"1":"wood","3":"pink"}', '引っこしコードで 皿を 運ぶ', moved && moved.room.bowls);
+  const solo = clone(st); delete solo.kids;
+  const m2 = g.readMoveCode(code(solo)).st;
+  ok(m2 && JSON.stringify(m2.room.bowls) === '{"1":"wood"}', '1ぴきだけの コード：いない 子の 皿は はずれる', m2 && m2.room.bowls);
+}
+
 console.log('多頭飼い（2026-12-14）：2ひきめは Lv20・3びきめは Lv50・おせわは who で その子へ・なかよしLv は 1ぴきずつ・きせかえ／もようがえ／おへやは いちばん なかよしの 子の Lv・引っこしコードで 運ぶ');
 {
   const { homeLv, kidSlots, KID_MAX, levelInfo, furnDefault } = g;

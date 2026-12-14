@@ -923,20 +923,86 @@ async def kid_checks(page, snap, errors, close_popups):
         bad.append(f'マウスで 1ぴきめに：{pt} {await page.evaluate("() => [Kids.sel, Mates.list.map(m => m.no)]")}')
     # ごはん皿に ほかの 子が いる ときに おせわして いる 子が 行くと、その子は よこへ よける（ぴったり かさなって タップ できなく ならない）
     y = await page.evaluate("""async () => { const m = Mates.list.find(x => x.no === 2); Mates.stopAll(); m.el.style.transition = 'none'; m.x = BOWL.x; m.y = BOWL.y; m.apply();
-      await Pet.moveTo(BOWL.x, BOWL.y, 1.5); await sleep(2600); Mates.stopAll(); m.el.style.transition = 'none'; m.apply();
+      clearTimeout(idleT); Pet.busy = true;   /* とちゅうで ひまな ときの うごきが 入らない ように */
+      try { await Pet.moveTo(BOWL.x, BOWL.y, 1.5); await sleep(2600); } finally { Pet.busy = false; }
+      Mates.stopAll(); m.el.style.transition = 'none'; m.apply();
       return { gap: Room.old(Math.hypot(m.x - Pet.x, (m.y - Pet.y) * 2)), pet: Room.old(Math.hypot(Pet.x - BOWL.x, (Pet.y - BOWL.y) * 2)) }; }""")
     pt = await page.evaluate(KID_TAP_JS, 2)
     if not (y['gap'] >= 28 and y['pet'] < 3 and pt):
         bad.append(f'ごはん皿で かさなる：{y} {pt}')
     print('多頭飼い（タップで おせわする 子に）：', a['n'], '×', a['n'], a['mates'], '→', d)
+    await bowl_checks(page, snap, bad)
     # もどす
     await page.evaluate("b => { S = JSON.parse(b); ensureState(S); Kids.sel = 1; Game.start(); Persist.saveLocal(); Room.setZoom(0, 0, true); }", before)
     await close_popups()
-    e = await page.evaluate("() => ({ kids: !!S.kids, mates: Mates.list.length, n: Room.n, want: Rules.roomN(S) })")
-    if not (not e['kids'] and e['mates'] == 0 and e['n'] == e['want']):
+    e = await page.evaluate("""() => { const b = [...document.querySelectorAll('#world .bowl')], el = document.querySelector('#bowl');
+      return { kids: !!S.kids, mates: Mates.list.length, n: Room.n, want: Rules.roomN(S), bowls: b.length, many: el.classList.contains('many'), bw: el.dataset.bw,
+               at: Math.abs(parseFloat(el.style.left) - BOWL.x) < .01 && Math.abs(parseFloat(el.style.top) - BOWL.y) < .01 }; }""")
+    if not (not e['kids'] and e['mates'] == 0 and e['n'] == e['want'] and e['bowls'] == 1 and not e['many'] and e['bw'] == 'mint' and e['at']):
         bad.append(f'もとに もどす：{e}')
     for x in bad:
         errors.append('多頭飼い：' + x)
+
+
+async def bowl_checks(page, snap, bad):
+    """ごはん皿（2026-12-15。docs/TATOU_DESIGN.md 8章）：3びきなら 3まい（はじめは ミント・ピンク・レモン）・かべに そって 1れつ・ゆかの 上・小さめ・
+    きせかえ →「おへや」→「おさら」で えらんで いる 子の 皿だけ かわる（ひらいて いない 皿は えらべない）・ごはんは その子の 皿に 入る・
+    「家具を うごかす」で 3まい いっしょに えらぶ・うごかす"""
+    await page.evaluate("() => { clearTimeout(idleT); Mates.stopAll(); Room.setZoom(0, 0); }")
+    a = await page.evaluate("""() => { const n = Room.n, cs = Bowls.cells(), nos = Object.keys(cs).map(Number), els = [...document.querySelectorAll('#world .bowl')];
+      const same = i => nos.every(no => Math.abs(cs[no][i] - cs[nos[0]][i]) < 1e-9), ax = same(0) ? 1 : same(1) ? 0 : -1;
+      const gaps = ax < 0 ? [] : nos.slice(1).map((no, i) => +(cs[no][ax] - cs[nos[i]][ax]).toFixed(3));
+      const s = document.querySelector('#stage').getBoundingClientRect();
+      return { nos, bw: els.map(e => [e.id || e.dataset.no, e.dataset.bw]), many: els.every(e => e.classList.contains('many')), ax, gaps,
+               inside: nos.every(no => cs[no].every(x => x >= .3 && x <= n - .3)), drawn: els.every(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.left >= s.left && r.right <= s.right; }),
+               at: els.every((e, i) => { const p = Bowls.pt(i ? Number(e.dataset.no) : 1); return Math.abs(parseFloat(e.style.left) - p.x) < .01 && Math.abs(parseFloat(e.style.top) - p.y) < .01; }) }; }""")
+    if not (a['nos'] == [1, 2, 3] and a['bw'] == [['bowl', 'mint'], ['2', 'pink'], ['3', 'lemon']] and a['many'] and a['ax'] >= 0 and a['gaps'] == [.66, .66]
+            and a['inside'] and a['drawn'] and a['at']):
+        bad.append(f'ごはん皿を ならべる：{a}')
+    # みけ（3）の おさらを えらぶ
+    await page.evaluate("() => Kids.pick(3)"); await page.wait_for_timeout(500)
+    await page.click('#actDress'); await page.wait_for_timeout(450)
+    await page.click('[data-slot="room"]'); await page.wait_for_timeout(300)
+    await page.click('[data-rc="bowl"]'); await page.wait_for_timeout(300)
+    t = await page.evaluate("""() => ({ tiles: document.querySelectorAll('[data-rb]').length, on: [...document.querySelectorAll('[data-rb][aria-pressed="true"]')].map(b => b.dataset.rb),
+      sub: document.querySelector('#sheet .sheet-sub') ? document.querySelector('#sheet .sheet-sub').textContent : '', lv: homeLv(S),
+      locked: [...document.querySelectorAll('[data-rb][aria-disabled="true"]')].map(b => b.dataset.rb) })""")
+    await page.click('[data-rb="fish"]'); await page.wait_for_timeout(450)
+    for lk in t['locked'][:1]:
+        await page.click(f'[data-rb="{lk}"]'); await page.wait_for_timeout(300)
+    f = await page.evaluate("""() => ({ save: S.room.bowls, on: [...document.querySelectorAll('[data-rb][aria-pressed="true"]')].map(b => b.dataset.rb),
+      bw: [...document.querySelectorAll('#world .bowl')].map(e => e.dataset.bw) })""")
+    await snap('kids_bowl_tab')
+    await page.click('#sheet [data-close]'); await page.wait_for_timeout(450)
+    want_locked = [b for b, lv in (('tricolore', 31), ('star', 40), ('gold', 52)) if t['lv'] < lv]
+    if not (t['tiles'] == 11 and t['on'] == ['lemon'] and t['sub'].startswith('みけの おさらを えらべます。') and 'タップしてから' in t['sub'] and t['locked'] == want_locked
+            and f['save'] == {'3': 'fish'} and f['on'] == ['fish'] and f['bw'] == ['mint', 'pink', 'fish']):
+        bad.append(f'おさらを えらぶ：{t} {f}')
+    # ごはん：みけの 皿だけに 入る
+    await page.evaluate("() => { S.kids[1].stats.full = 30; Pet.busy = false; feed(); }")
+    await page.wait_for_timeout(900)
+    g = await page.evaluate("() => [...document.querySelectorAll('#world .bowl')].map(e => e.classList.contains('filled'))")
+    await page.wait_for_timeout(2600)
+    await snap('kids_bowl_feed')
+    await poll(page, '() => !Pet.busy', timeout=12000)
+    h = await page.evaluate("() => ({ meals: S.kids[1].counts.meals > 0, empty: [...document.querySelectorAll('#world .bowl')].every(e => !e.classList.contains('filled')) })")
+    if not (g == [False, False, True] and h['meals'] and h['empty']):
+        bad.append(f'ごはんは その子の 皿に：{g} {h}')
+    # 家具を うごかす：3まい いっしょに えらんで、いっしょに うごく
+    r = await page.evaluate("""async () => { if (!RoomEdit.open()) return { open: false };
+      await sleep(400); RoomEdit.pick('bowl'); const sel = Bowls.all().filter(e => e.classList.contains('furn-sel')).length;
+      const W = Room.where(), n = Room.n, f = FURN_BY_ID.bowl; let to = null;
+      for (let u = n - 1.5; u > 1 && !to; u -= .5) for (let v = 1; v < n - 1 && !to; v += .5) if (Object.keys(W).every(k => k === 'bowl' || !furnClash(f, [u, v], roomItem(k), W[k])) && Math.hypot(u - W.bowl[0], v - W.bowl[1]) > 2) to = [u, v];
+      await RoomEdit.put('bowl', RoomEdit.snap('bowl', { u: to[0], v: to[1] })); await sleep(300);
+      const cs = Bowls.cells(), els = Bowls.all(), mid = cs[2];
+      const ok = els.every((e, i) => { const p = Bowls.pt(i ? Number(e.dataset.no) : 1); return Math.abs(parseFloat(e.style.left) - p.x) < .01 && Math.abs(parseFloat(e.style.top) - p.y) < .01; });
+      const res = { open: true, sel, to, mid, ok, save: S.room.place && S.room.place.bowl, near: Math.hypot(mid[0] - to[0], mid[1] - to[1]) < .1 };
+      await RoomEdit.reset(); RoomEdit.close(); return res; }""")
+    await page.wait_for_timeout(800)
+    if not (r.get('open') and r['sel'] == 3 and r['ok'] and r['save'] == r['to'] and r['near']):
+        bad.append(f'ごはん皿を うごかす：{r}')
+    print('ごはん皿：', a['bw'], 'あいだ', a['gaps'], '→ みけ', f['save'], 'ごはん', g, 'うごかす', r.get('to'))
+    # もどす のは kid_checks
 
 
 async def oki_checks(page, snap, errors):
@@ -2159,6 +2225,21 @@ async def room3d_checks(browser, port, args, errors, shots):
     print('3D の おきもの：', oki_on, oki_2d, '→ しまう', oki_off)
     if not (oki_on and oki_2d == ['none', 'none', 'none'] and oki_off):
         bad.append(f'3D の おきもの：出す {oki_on} 2D {oki_2d} しまう {oki_off}')
+    # ごはん皿（2026-12-15）：3D にも 子の 数だけ・その子の 色（3びきめを ほしぞらに）・えらんで いる 子の 皿が よける まるの 1つめ・ごはんは その子の 皿だけ・2D の 皿は かくれる
+    await pk.evaluate("async () => { await Act.run('room', { cat:'bowl', id:'star', who:3 }); applyRoom(); }")
+    bw_on = await poll(pk, """() => { const R = Room3D.api._.R, sel = Kids.sel, cs = Bowls.cells();
+      return R.it.bowls && R.it.bowls.length === 3 && R.obstacles[0].id === 'bowl' && Math.abs(R.obstacles[0].u - cs[sel][0]) < 1e-6 && Math.abs(R.obstacles[0].v - cs[sel][1]) < 1e-6
+        && R.it.bowls[2].children[0].material.color.getHexString() === '46508a' && R.it.bowls[0].children[0].material.color.getHexString() === '6fc3ae' && Math.abs(R.it.bowls[0].scale.x - .82) < 1e-6; }""", 10000)
+    bw_2d = await pk.evaluate("() => [...document.querySelectorAll('#world .bowl')].map(e => getComputedStyle(e).display)")
+    await pk.evaluate("() => { me().stats.full = 30; feed(); }")
+    bw_fill = await poll(pk, "() => { const R = Room3D.api._.R, sel = Kids.sel; return Object.keys(R.foods).every(k => R.foods[k].visible === (Number(k) === sel)); }", 6000)
+    await pk.wait_for_timeout(1200)
+    await shot(pk, 'room3d_bowls')
+    await poll(pk, '() => !Pet.busy', 12000)
+    bw_off = await pk.evaluate("() => Object.values(Room3D.api._.R.foods).every(f => !f.visible)")
+    print('3D の ごはん皿：', bw_on, bw_2d, 'ごはん', bw_fill, '→', bw_off)
+    if not (bw_on and bw_2d == ['none', 'none', 'none'] and bw_fill and bw_off):
+        bad.append(f'3D の ごはん皿：{bw_on} 2D {bw_2d} ごはん {bw_fill} {bw_off}')
     await pk.evaluate("() => { S.kids = S.kids.filter(k => k.no === 3); ensureState(S); Kids.sel = 1; Game.start(); }")   # ほかの 子が へる（2ひきめを けす）
     one = await poll(pk, "() => Room3D.on && Room3D.api.mates().filter(Boolean).length === 1 && Mates.list.length === 1", 10000)
     await pk.evaluate('() => Room3D.toggle()')
