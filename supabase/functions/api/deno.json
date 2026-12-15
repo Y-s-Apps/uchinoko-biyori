@@ -1,5 +1,5 @@
 {
   "imports": {
-    "uchinoko-game": "https://raw.githubusercontent.com/Y-s-Apps/uchinoko-biyori/9ef32ba5e0408d2770af7afa511bc099b8ef7e90/supabase/functions/api/game.js"
+    "uchinoko-game": "https://raw.githubusercontent.com/Y-s-Apps/uchinoko-biyori/ff8f5726a49b9a3f60c3a1165fe2618b6d2295cb/supabase/functions/api/game.js"
   }
 }
