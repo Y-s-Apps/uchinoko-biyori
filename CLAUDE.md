@@ -11,7 +11,7 @@
 
 | 場所 | 中身 |
 | --- | --- |
-| `docs/PROJECT.md`・`docs/HANDOFF.md` | 仕様・数値・決めたこと・さいきんの 更新履歴（`PROJECT.md`）と、いまの 状況の 引き継ぎ（`HANDOFF.md`。チャットの おわりに 毎回 書きなおす）。レビューの プロンプトを 作る ときは `docs/REVIEW_PROMPT.md` に 作り、使いおわったら `_archive/` へ。作業中の 設計書も `docs/` に 作り、おわったら `_archive/` へ（いまは 多頭飼いの `docs/TATOU_DESIGN.md`〈2026-12-14 から〉。3D の おへやの 設計書は 2026-12-10 に 完了して `_archive/ROOM3D_DESIGN.md` へ） |
+| `docs/PROJECT.md`・`docs/HANDOFF.md` | 仕様・数値・決めたこと・さいきんの 更新履歴（`PROJECT.md`）と、いまの 状況の 引き継ぎ（`HANDOFF.md`。チャットの おわりに 毎回 書きなおす）。レビューの プロンプトを 作る ときは `docs/REVIEW_PROMPT.md` に 作り、使いおわったら `_archive/` へ。作業中の 設計書も `docs/` に 作り、おわったら `_archive/` へ（いまは なし。多頭飼いの 設計書は 2026-12-15 に 完了して `_archive/TATOU_DESIGN.md` へ・3D の おへやの 設計書は 2026-12-10 に 完了して `_archive/ROOM3D_DESIGN.md` へ） |
 | `src/head.html` | `<title>`、フォント、すべてのCSS（色はトークン＋ダークモード。ダークの ブルーベリーだけ おやつの 絵の 色の 属性 `g[fill="#5A6FC2"][stroke="#33427E"]` で えらんで 明るく する＝`js_data2.js` の `treatIcon` の ブルーベリーの 色を かえたら ここも。2026-12-02。**タイトル画面の 中身の クラスと アニメ〈`.title-logo`・`.title-ring`・`.title-sub`・`.title-paws svg`・`titlePaw`・`.out`〉を かえたら `room3d.css` の あしあとと `js_room3d.js` の `titleIn` も**＝LINE版で 3D を えらんで ある 端末の タイトル。2026-12-10） |
 | `src/body.html` | 画面のHTML（ヘッダー、おへや、メーター、下の5ボタン、シート、オンボーディング）。**タイトル画面 `#title`（2026-12-03。ページの いちばん 上・`hidden` なし＝はじめの 1コマから 画面を おおう〈うしろの おへやを 一瞬も 見せない〉。下へ うごかさない・`aria-hidden`）。** **おへやは ななめの 箱庭（2026-12-03）：`.stage` の 中の `#world` に かべ 4まい `#wallL`〈まど〉・`#wallR`〈とけい・写真立て〉・`#wallC`〈ドア〉・`#wallD`〈たな〉（見えるのは 奥の 2まい＝`Room.walls` が `wl`・`wr` を つける。かざりは かべの 中）・ゆか `#floor`・家具・うちのこ・よるの `.shade`。`.stage` に じかに 置くのは トースト・ヒント・虫めがね `#zoomBtn`・`#zoomHint`・回転ボタン `#rotL`・`#rotR` だけ** |
 | `src/home_head.html` | ホーム画面版だけの `<head>`（manifest、apple-touch-icon、safe-area） |
