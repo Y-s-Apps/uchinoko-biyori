@@ -9,7 +9,8 @@
 
 ## 中身
 
-- `CLAUDE.md` … 開発の進め方と守ること（Claude向けのメモ）
+- `CLAUDE.md` … 開発の進め方と、毎回守ること（Claude向けのメモ）
+- `docs/notes/` … ファイルごとの細かい注意（さわるところの分だけ読む）
 - `docs/product.md`・`docs/design.md`・`docs/guardrails.md` … 3つの基準書（目的と成功基準／見た目と操作／越えない線）
 - `docs/PROJECT.md` … 仕様、数値、決めたこと、更新履歴
 - `src/` … アプリのもとになるファイル。`sh src/build.sh` を実行すると、公開用の `index.html` と `sw.js` を組み立てます

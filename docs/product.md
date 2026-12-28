@@ -2,7 +2,7 @@
 
 うちのこ日和が「何のために、だれに、どんな体験を届けるか」と「できたと言える条件」を決めるページです。作業の前に、[design.md](design.md)（見た目と操作）・[guardrails.md](guardrails.md)（越えない線）と合わせて読みます。サブエージェントに作業をたのむときも、この3つを読むように書きます。
 
-- 方針と越えない線は3つの基準書、仕様と数値は [PROJECT.md](PROJECT.md)、ファイルごとの書き方と道具は `CLAUDE.md` が正です。ここには仕様を写さず、PROJECT.md の章の番号で案内します。
+- 方針と越えない線は3つの基準書、仕様と数値は [PROJECT.md](PROJECT.md)、進め方と道具は `CLAUDE.md`、ファイルごとの細かい注意は `docs/notes/` が正です。ここには仕様を写さず、PROJECT.md の章の番号で案内します。
 - オーナーの新しい言葉とプロジェクトの指示が、どの書類よりも先です。書類どうしの食い違いを見つけたら、同じコミットで直します。前にオーナーが決めたことを取り消す形になるときは、直さずに［要判断］としてきます。
 - 最終更新：2026-12-28（新しく作成）
 
@@ -59,11 +59,11 @@
 | LINE版とサーバーの通し | 失敗0件 | `python3 tools/line_e2e.py` |
 | セーブの引き継ぎ | 古い形のセーブと引っこしファイルが、すべて読めて欠けない | `node tools/rules_test.mjs`、`smoke.py` の引っこしの確かめ、`line_e2e.py` の取りこみ |
 | セキュリティ | XSS、不正な入力、連打、リロードでの破綻が0件 | 上の道具に加えて、変えたところを自分で壊しに行く（[guardrails.md](guardrails.md) の7章） |
-| いまいる子の見た目 | 変えるつもりのない絵が、出ている版と同じ | `node tools/looks_same.mjs --ref origin/main`、3Dは `python3 tools/room3d/same.py --ref origin/main --breeds --looks`、動きと体勢は `python3 tools/poses.py`。この道具が見ないところは手でくらべる（`CLAUDE.md`「守ること」） |
+| いまいる子の見た目 | 変えるつもりのない絵が、出ている版と同じ | `node tools/looks_same.mjs --ref origin/main`、3Dは `python3 tools/room3d/same.py --ref origin/main --breeds --looks`、動きと体勢は `python3 tools/poses.py`。この道具が見ないところは手でくらべる（`docs/notes/pet.md`） |
 | UI・演出の変更 | 前の版と並べて、使いやすさか見やすさがはっきり良くなっている | 前と後のスクリーンショット。良くなったと言えない変更は入れない |
 
 iPhone の実機での手触りと見え方は、作業環境では確かめられません。「未実行（実機確認依頼）」と書いて、見てほしいところをオーナーに伝えます。
 
 ## 7. 技術と構成
 
-採用している技術と役割の分け方は PROJECT.md の2章「採用技術と役割分担」、ファイルごとの中身は `CLAUDE.md`「ファイル構成」にあります。
+採用している技術と役割の分け方は PROJECT.md の2章「採用技術と役割分担」、どこに何があるかは `CLAUDE.md`「ファイル構成」、ファイルごとの細かい注意は `docs/notes/` にあります。

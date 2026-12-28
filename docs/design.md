@@ -50,7 +50,7 @@
 - 動きは「おちつき」が基本です。体勢ごとに絵をかきおこし、同じ返事を続けません。
 - 端末の「視差効果を減らす」設定（`prefers-reduced-motion`）では、動きを減らします。
 - 重い処理（3Dの準備など）は、画面の動きが終わってから始めます。止まって見えても、出おわった絵になっているようにします。
-- iPhone の Safari では、`#world` に `transform`・`opacity` の transition や animation を書くと家具が消えたことがあります。動かし方は `CLAUDE.md`「守ること」に従います。
+- iPhone の Safari では、`#world` に `transform`・`opacity` の transition や animation を書くと家具が消えたことがあります。動かし方は `CLAUDE.md`「守ること」と `docs/notes/pages.md` に従います。
 
 ## 5. ことば
 
