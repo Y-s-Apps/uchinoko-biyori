@@ -2,16 +2,27 @@
 
 スマホ向けのペット育成Webアプリです。写真の犬・猫をそっくりなイラストのペットにして、ごはん・おやつ・なでなでで、のんびり育てます。年齢、寿命、死はありません。
 
-- 公開URL：https://y-s-apps.github.io/uchinoko-biyori/（オーナーはiPhoneのホーム画面に追加して毎日使っています）
-- リポジトリ：GitHub の `Y-s-Apps/uchinoko-biyori`（組織 Y-s-Apps）。
-- `main` ブランチのルートが、そのまま GitHub Pages で公開されます。
-- 仕様、数値、決めたこと、更新履歴は `docs/PROJECT.md` にあります。作業の前にかならず読んでください。
+- **主体は LINE版（LINEミニアプリ）です。** https://uchinoko-biyori.pages.dev/ （LINE でひらくURL：https://miniapp.line.me/2012410265-PutgsCLS ）。セーブはサーバー（Supabase）にあり、オーナーは毎日ここで だいずを育てています。
+- ホーム画面版：https://y-s-apps.github.io/uchinoko-biyori/ （引き続き動く状態を保つ。だいずの控えがある）。Claude版は予備です（URL は「守ること」の「Claude版」）。
+- リポジトリ：GitHub の `Y-s-Apps/uchinoko-biyori`（組織 Y-s-Apps。公開リポジトリ）。
+- `main` に入れると、両方がそのまま公開されます：LINE版は Cloudflare Pages が `src/build.sh` で組み立てた `src/out/line/`、ホーム画面版は GitHub Pages が `main` のルート。
+
+## はじめに読むもの
+
+作業の前にかならず読みます。サブエージェントに作業をたのむときも、3つの基準書のパスを渡して読ませます。
+
+1. 3つの基準書：`docs/product.md`（目的・体験・成功基準）、`docs/design.md`（見た目・操作・ことば）、`docs/guardrails.md`（越えない線・オーナーの OK が先にいること・品質チェック）
+2. `docs/PROJECT.md`（仕様・数値・決めたこと・更新履歴）のうち、さわるところの章
+3. `docs/HANDOFF.md`（いまの状況）の いちばん上と「次にやること」
+
+プロジェクトのナレッジや古い会話と食い違うときは、GitHub の `main` が正です。依頼が明確なら自律的に進め、決めないと前に進めないときだけ1つ質問します。
 
 ## ファイル構成
 
 | 場所 | 中身 |
 | --- | --- |
-| `docs/PROJECT.md`・`docs/HANDOFF.md` | 仕様・数値・決めたこと・さいきんの 更新履歴（`PROJECT.md`）と、いまの 状況の 引き継ぎ（`HANDOFF.md`。チャットの おわりに 毎回 書きなおす）。レビューの プロンプトを 作る ときは `docs/REVIEW_PROMPT.md` に 作り、使いおわったら `_archive/` へ。作業中の 設計書も `docs/` に 作り、おわったら `_archive/` へ（いまは なし。多頭飼いの 設計書は 2026-12-15 に 完了して `_archive/TATOU_DESIGN.md` へ・3D の おへやの 設計書は 2026-12-10 に 完了して `_archive/ROOM3D_DESIGN.md` へ） |
+| `docs/product.md`・`docs/design.md`・`docs/guardrails.md` | 3つの基準書（2026-12-28）。方針と線だけを書き、仕様と数値は `PROJECT.md` を参照する。仕様や決めたことが変わって食い違ったら、同じコミットで直す |
+| `docs/PROJECT.md`・`docs/HANDOFF.md` | 仕様・数値・決めたこと・さいきんの 更新履歴（`PROJECT.md`）と、いまの 状況の 引き継ぎ（`HANDOFF.md`。作業の おわりに 書きなおす）。レビューの プロンプトを 作る ときは `docs/REVIEW_PROMPT.md` に 作り、使いおわったら `_archive/` へ。作業中の 設計書も `docs/` に 作り、おわったら `_archive/` へ（いまは なし。多頭飼いの 設計書は 2026-12-15 に 完了して `_archive/TATOU_DESIGN.md` へ・3D の おへやの 設計書は 2026-12-10 に 完了して `_archive/ROOM3D_DESIGN.md` へ） |
 | `src/head.html` | `<title>`、フォント、すべてのCSS（色はトークン＋ダークモード。ダークの ブルーベリーだけ おやつの 絵の 色の 属性 `g[fill="#5A6FC2"][stroke="#33427E"]` で えらんで 明るく する＝`js_data2.js` の `treatIcon` の ブルーベリーの 色を かえたら ここも。2026-12-02。**タイトル画面の 中身の クラスと アニメ〈`.title-logo`・`.title-ring`・`.title-sub`・`.title-paws svg`・`titlePaw`・`.out`〉を かえたら `room3d.css` の あしあとと `js_room3d.js` の `titleIn` も**＝LINE版で 3D を えらんで ある 端末の タイトル。2026-12-10） |
 | `src/body.html` | 画面のHTML（ヘッダー、おへや、メーター、下の5ボタン、シート、オンボーディング）。**タイトル画面 `#title`（2026-12-03。ページの いちばん 上・`hidden` なし＝はじめの 1コマから 画面を おおう〈うしろの おへやを 一瞬も 見せない〉。下へ うごかさない・`aria-hidden`）。** **おへやは ななめの 箱庭（2026-12-03）：`.stage` の 中の `#world` に かべ 4まい `#wallL`〈まど〉・`#wallR`〈とけい・写真立て〉・`#wallC`〈ドア〉・`#wallD`〈たな〉（見えるのは 奥の 2まい＝`Room.walls` が `wl`・`wr` を つける。かざりは かべの 中）・ゆか `#floor`・家具・うちのこ・よるの `.shade`。`.stage` に じかに 置くのは トースト・ヒント・虫めがね `#zoomBtn`・`#zoomHint`・回転ボタン `#rotL`・`#rotR` だけ** |
 | `src/home_head.html` | ホーム画面版だけの `<head>`（manifest、apple-touch-icon、safe-area） |
@@ -77,18 +88,29 @@ JSは1つの `<script>` に `build.sh` の順でつなげられます。`const H
 
 ## 作業の流れ
 
+確かめの範囲：下の道具は、**変えたところとその影響が届くところに当たるものだけ**を、原則1回通します。不具合を直したときは、直したところと影響範囲だけをもう一度確かめます。関係のない古い課題は直さず、報告の「確認・改善リスト」に書きます。セキュリティ、セーブと引っこし、大きなUIの変更は厚く確かめます（`docs/guardrails.md` の7章・8章）。書類だけの変更では、アプリの道具は通さず、`git diff` で `src/`・`supabase/`・ルートの公開ファイルが変わっていないことを見ます。
+
 1. `src/` だけを編集します。ルートの `index.html` は手で直しません。
 2. `sh src/build.sh` を実行します（`src/run/` を 変えたときは 先に `node tools/run/build_run.mjs`。push の 前に `--check`。`src/room3d/` を 変えたときは 先に `node tools/room3d/build_room3d.mjs`・push の 前に `--check`〈きせかえの 形を 変えたら `node tools/room3d/wear_test.mjs`、季節の かざりを 変えたら `node tools/room3d/decor_test.mjs`、うちのこの 形〈`pet/`〉を 変えたら `node tools/room3d/breed_test.mjs` と `node tools/room3d/wear_test.mjs --breeds` も。**`pet/`・`director.js` を 変えたら うちのこの 3D の 絵が 出て いる 版と 同じかを 見る**＝`python3 tools/room3d/same.py --ref origin/main --breeds --looks`〈見本の 子・41種・見本に ない みため＝オーナーの 子 だいずも。通さないと `tools/smoke.py` が ページエラーに する〉。ためし版を 出す 前は `python3 tools/room3d/try_check.py`〉。**`sh src/build.sh` の 既定は 3D の おへやを LINE版の 3ページ とも 入れる**〈`ROOM3D_LINE=1`。2026-12-10 から＝LINE版の みんなに 出て いる〉＝3D の ファイルを かえると LINE版の 3ページ（`src/out/line/index.html`・`review/`・`dev/`。3つは 同じ 中身）が かわり、main に 入れると **みんなに 出る**。`index.html`・`sw.js`・`src/out/claude/` は 前と 同じ はず〈push の 前に 見る〉。開発用の ページだけに 入れた 形は `ROOM3D_LINE=dev sh src/build.sh`、入れない 形は `ROOM3D_LINE=0`＝ためしの あとは 既定の `sh src/build.sh` に もどす）。`node --check` 相当の構文チェックは、ビルド結果を `node --check` に通して確認します。
 3. `python3 tools/smoke.py` で、スマホ幅（390×844）の主要画面を確認します。スクリーンショットを見て、ページエラー（見た目の 数も ふくむ）が0件であることを確かめます。色や CSS を変えたときは `--dark` も、Claude版の保存や はじめての画面・うちのこランを変えたときは `--claude` も通します。文言や CSS を変えたときは `python3 tools/linebreak.py`（LINE版は `--line` も）で、ことばの まんなかの改行が0件か確かめます。LINE版にかかわる変更では `python3 tools/smoke.py --line --android-inset 48` と `python3 tools/line_e2e.py`（サーバーと画面の通し確認）も通します。
    - **おせわのルール（`js_rules.js`）や おせわの画面を、動きを変えるつもりなしに直したとき：** `python3 tools/compare_home.py` で、ホーム画面版の最後のセーブが前の版（HEAD）と同じか確かめます。
    - **うちのこの 絵に かかわる ファイル（2D：`js_pet.js`・`js_wear.js`・`js_data.js`・`js_data2.js`・`js_data3.js`／3D：`src/room3d/`）を 直したとき（2026-12-04）：** `node tools/looks_same.mjs --ref origin/main`（2D。みための 組み合わせ ぜんぶ）と `python3 tools/room3d/same.py --ref origin/main --breeds --looks`（3D）で、**いま いる 子の 絵が かわって いないか**を 確かめます（`tools/smoke.py` も さいごに 同じ ことを 見て、ちがえば ページエラーに します）。ちがいが 出たら push しません：見た目を かえる つもりなら、前と 後の 絵を オーナーに 見せて OK を もらって から（下の「守ること」）。
-   - **サーバー（`supabase/`）や、サーバーでも使う関数（`ensureState`・`carryExtras`・引っこしコードの読みとり、`js_rules.js`、データのファイル。`js_pet.js` は 絵の 行より 上だけ＝`renderPet` を かえても サーバーは かわらない）を変えたとき：** `python3 tools/build_server.py` → `python3 tools/line_e2e.py` → main に push → `python3 tools/build_server.py --pin <そのコミットのSHA>` → Supabase の MCP で `api` に `index.ts` と `deno.json` をデプロイ（`verify_jwt: false`、`import_map_path: deno.json`）→ `--check` → `execute_sql` から pg_net（`net.http_get` / `net.http_post`）で `/health` などを確かめる → deno.json を含めてもう一度 push。表を変えるときは `supabase/migrations/` に足して `apply_migration` し、`get_advisors` で確かめます（`docs/PROJECT.md` の10章）。
-4. 日本語のコミットメッセージで `main` に push します。1〜2分で GitHub Pages に反映されます（Actions の「pages build and deployment」で確認できます）。
+   - **サーバー（`supabase/`）や、サーバーでも使う関数（`ensureState`・`carryExtras`・引っこしコードの読みとり、`js_rules.js`、データのファイル。`js_pet.js` は 絵の 行より 上だけ＝`renderPet` を かえても サーバーは かわらない）を変えたとき：** `python3 tools/build_server.py` → `python3 tools/line_e2e.py` → 作業ブランチに push → `python3 tools/build_server.py --pin <そのコミットのSHA>` → 手順4の見直しと品質チェックを済ませ、［要判断］が0件なのを確かめる → Supabase の MCP で `api` に `index.ts` と `deno.json` をデプロイ（`verify_jwt: false`、`import_map_path: deno.json`）→ `--check` → `execute_sql` から pg_net（`net.http_get` / `net.http_post`）で `/health` などを確かめる → deno.json を含めて `main` に入れる（画面も変わるときは、**サーバーが先・画面があと**。2026-12-15 の多頭飼いと同じ順）。表を変えるときは、先に中身をオーナーに伝えて OK をもらってから（`docs/guardrails.md` の1章）、`supabase/migrations/` に足して `apply_migration` し、`get_advisors` で確かめます（`docs/PROJECT.md` の10章）。
+4. 作業ブランチに日本語のコミットメッセージで commit し、初めて見る人の厳しい目で差分を見直して、わざと壊すテストをします。`docs/guardrails.md` 8章の品質チェック3つが通り、その変更にかかわる直せていない不具合と［要判断］が0件なら、**指示を待たずに `main` に入れます**（マージコミットか fast-forward で。squash と rebase でのマージはしない＝コミットの SHA が変わると、`deno.json` が指すコミットが `main` に残らない）。1つでも残れば、サーバーも `main` も出さずに保留して、判断の材料と一緒に伝えます。同じ書類の1章「先にオーナーの OK がいること」は、いつも［要判断］です。`main` に入れたら、GitHub Pages（Actions の「pages build and deployment」）と Cloudflare Pages（コミットのチェック）の成功まで見ます。1〜2分で反映されます。
 5. 仕様や決めたことが変わったら、`docs/PROJECT.md` の該当箇所と「更新履歴」も同じコミットで更新します。`docs/PROJECT.md` の先頭の「最終更新」の日付も、push のたびに更新します。更新履歴（8章）が ながく なったら（めやす 15,000字）、古い ほうを `_archive/HISTORY.md` へ うつします。おわった 設計書・使いおわった プロンプトも `_archive/` へ うつし、まだ 守る 決まりだけ `docs/PROJECT.md` に 短く のこします（`_archive/README.md`）。
-6. 最後に、オーナーへ「プロジェクトのナレッジで『Sync now』（同期）を押してください」と一言添えます。ナレッジは自動では更新されず、同期した時点の GitHub の中身に置きかわります。新しいフォルダをルートに足したときは、ナレッジのファイル選択にも追加してもらいます（`supabase/` は 2026-11-06 に追加をお願いずみ）。**ナレッジに 入れるのは `src/`・`docs/`・`CLAUDE.md`・`supabase/` だけで、生成物 `src/run_bundle.js`・`supabase/functions/api/game.js` は はずしてもらった**（2026-11-28。容量の 3割を しめていた）。3D の おへやの 生成物 `src/room3d_bundle.js`（約 663KB。2026-12-04 に main へ）も 入れない＝ナレッジを 同期する ときは オーナーに はずして もらう（この プロジェクトでは 同期の おねがいを もう して いない＝`docs/HANDOFF.md`）。大きい 生成物や 資料を ふやしたときも、ナレッジに 入れるかを 考えて、要らなければ オーナーに はずしてもらうか `_archive/`・`tools/` に 置きます。
-7. ひとまとまりの作業が終わったら、オーナーに「完了」と伝え、`docs/HANDOFF.md` を書き直したうえで、新しいチャットで続きから始めるためのプロンプト（コピーして貼れる形）を作ります。オーナーは作業ごとに新しいチャットへ移ります。
+   方針、見た目と操作の基準、越えない線が変わったときは、3つの基準書も同じコミットで直します。
+6. ナレッジの「Sync now」（同期）は、もうお願いしません（2026-12-03 から）。GitHub の `main` が正です。大きい生成物や資料は `_archive/`・`tools/` に置きます。
+7. ひとまとまりの作業が終わったら、`docs/HANDOFF.md` をいまの状況に合わせて書き直し、オーナーに報告します。報告には次の4つを毎回書きます。途中経過は、きかれたときだけ伝えます。
+   1. 変更の要約（依頼の分と、検証で見つけて直した分を分ける。コードを読まなくても分かるように）と、実機での確かめ方（例：LINE でうちのこ日和をひらきなおす）
+   2. 品質チェック3つの判定（対症療法／副作用・デグレ／検証の妥当性：OK・修正済・要確認）
+   3. 実行した確かめと結果。できなかったものは「未実行（実機確認依頼）」
+   4. 確認・改善リスト（`［要判断］`か`［改善提案］`、放っておいたときの影響、おすすめ。番号は閉じるまで変えない）と、「問題なし・マージ完了」か「マージ保留（理由）」
+
+   新しいチャットに貼るプロンプトは、オーナーが新しいチャットへ移るときか、たのまれたときに作ります。
 
 ## オーナーとの約束（その時が来たら、ソーイから伝える）
+
+**2つとも済み**（① 2026-11-15、② 2026-11-16）。下は記録です。新しい約束ができたら、ここに足します。
 
 2026-11-13 にオーナーと約束したこと。作業のはじめに、いまが「その時」か確かめ、そうなら作業の前にオーナーへ伝えます。迷ったら（リリースや公開の話が出たら）一言たずねます。終わったら、ここと `docs/PROJECT.md` 10章「決めたこと（2026-11-13、リリースと認証の順番）」に「済み」と書きます。
 
