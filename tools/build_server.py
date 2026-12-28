@@ -5,7 +5,7 @@
   python3 tools/build_server.py --check      … game.js が src/ と同じか、deno.json が指すコミットの game.js とも同じかを確かめる
   python3 tools/build_server.py --pin <SHA>  … deno.json の "uchinoko-game" を、push したコミット <SHA> の game.js にする
 
-デプロイの流れ：game.js を作り直す → main に push → --pin <そのコミット> → index.ts と deno.json をデプロイ
+デプロイの流れ：game.js を作り直す → 作業ブランチに push → --pin <そのコミット> → index.ts と deno.json をデプロイ
 （Edge Function は deno.json の URL から game.js を読みこむので、デプロイで game.js を送らなくてよい）。
 
 画面と同じ ensureState()・carryExtras()・引っこしコードの読みとりと、おせわのルール（js_rules.js の Rules）を、
