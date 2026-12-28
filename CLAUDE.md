@@ -25,28 +25,28 @@
 | さわる場所 | 中身 | 先に読む注意書き |
 | --- | --- | --- |
 | `src/head.html`・`body.html`・`home_head.html` | 画面の HTML と、すべての CSS。ホーム画面版だけの `<head>` | `docs/notes/pages.md` |
-| `src/js_data.js`・`js_data2.js`・`js_data3.js` | 種類、おやつ、きせかえ、げい、季節イベント、家具のデータ（サーバーでも使う） | `pages.md`、`line.md` |
+| `src/js_data.js`・`js_data2.js`・`js_data3.js` | 種類、おやつ、きせかえ、げい、季節イベント、家具、おきもののデータ（サーバーでも使う） | `pages.md`、`line.md`。きせかえ、おきもの、季節、げいを足すときは `room3d.md` も（3D の形も要る） |
 | `src/js_rules.js` | おせわのルール `Rules` と時計 `Clock`（サーバーでも使う） | `pages.md`、`line.md` |
-| `src/js_app.js`・`js_features.js`・`js_onboard.js`・`js_home.js` | おへや、保存、おせわの画面、シート、パズル、迎える流れ。セーブの移行 `ensureState` | `pages.md`。`ensureState`・`carryExtras` は `line.md` も。`Title`・`Room`・`Pet`・プロフィールのシートは `room3d.md` も（3D が外から包んでいる） |
-| `src/build.sh`・`sw.js`・`icons/`、ルートの公開ファイル | 組み立てと公開。**ルートの `index.html`・`sw.js`・`run-*.js` はビルド結果なので手で直さない** | `pages.md` |
-| `src/js_pet.js`・`js_wear.js`、うちのこの動きと体勢 | うちのこの絵（2D） | `pet.md` |
+| `src/js_app.js`・`js_features.js`・`js_onboard.js`・`js_home.js` | おへや、保存、おせわの画面、シート、パズル、迎える流れ。セーブの移行 `ensureState` | `pages.md`。**サーバーでも使う関数**（`ensureState`・`carryExtras`・`cleanText`・`fixPet`・`fixKid`・`buildPrompt`・`parseAI`・`safePhoto`・引っこしコードの読みとり。正しい一覧は `tools/build_server.py` の `PICK`）は `line.md` も。`Title`・`Room`・`Pet`・プロフィールのシート・おきものと季節の絵は `room3d.md` も（3D が外から包み、同じ形を持っている） |
+| `src/build.sh`・`sw.js`・`src/icons/`・`manifest.webmanifest`、ルートの公開ファイル | 組み立てと公開。**ルートの `index.html`・`sw.js`・`run-*.js` はビルド結果なので手で直さない** | `pages.md` |
+| `src/js_pet.js`・`js_wear.js`、うちのこの動きと体勢（`js_app.js` の `Pet`、`head.html` の CSS） | うちのこの絵（2D） | `pet.md`。きせかえの形、みための値（`ENUMS`）、げいとしぐさの長さは `room3d.md` も |
 | `src/js_room3d.js`・`room3d.css`・`src/room3d/`・`tools/room3d/` | 3D のおへや（LINE版だけ） | `room3d.md`、`pet.md` |
-| `src/js_run.js`・`src/run/`・`tools/run/`、`_ref/wanrun-v33/` | うちのこラン | `run.md` |
+| `src/js_run.js`・`src/run/`・`tools/run/`、`_ref/wanrun-v33/` | うちのこラン | `run.md`。`src/run/pet3d.js` は `pet.md` も |
 | `games/pome/`・`src/js_pome.js`・`js_pome_claude.js`・`pome.css`・`tools/pome/`・`tools/pome_check.py`、`_ref/pome-kit/` | ぼうけん（ポメと風の帰り道） | `pome.md` |
 | `src/line_head.html`・`js_line.js`・`src/legal/`・`supabase/`・`tools/build_server.py`・`.github/workflows/` | LINE版の画面とサーバー、規約とポリシー | `line.md` |
 | `src/claude_head.html`、Claude版を出しなおすとき | 予備の Claude版 | `claude-artifact.md` |
-| `tools/smoke.py`・`linebreak.py`・`line_e2e.py`・`rules_test.mjs`・`compare_home.py`・`room_try.py`・`tatou_try.py` など | 確かめの道具、見本、ためし版 | `check.md`（2D の絵をくらべる道具は `pet.md`） |
+| `tools/smoke.py`・`linebreak.py`・`line_e2e.py`・`rules_test.mjs`・`compare_home.py`・`room_try.py`・`tatou_try.py`・`tools/server/` など | 確かめの道具、見本、ためし版 | `check.md`。`line_e2e.py`・`tools/server/` は `line.md` も、`poses.py`・`looks_same.mjs` は `pet.md` |
 | `docs/`・`_archive/` | 書類。3つの基準書は方針と線だけを書き、仕様と数値は `PROJECT.md`、いまの状況は `HANDOFF.md`。作業中の設計書とレビューのプロンプト（`docs/REVIEW_PROMPT.md`）は `docs/` に作り、終わったら `_archive/` へ移す。コードのコメントにある `docs/RUN_DESIGN.md` などは `_archive/` の同じ名前のファイル | `_archive/README.md` |
 
 - まとめたファイル `src/run_bundle.js`・`src/room3d_bundle.js` と、サーバーの `supabase/functions/api/game.js` も生成物です。手で直さず、もとを直して作りなおします。
-- ファイルの名前からさがすときは `grep -hF 'src/js_app.js' docs/notes/*.md` のようにします（1行が長いので、当たった行だけで足ります）。
+- `grep -lF 'js_app.js' docs/notes/*.md` で、そのファイルの名前が出てくる注意書きをさがせます。さがすための手がかりで、直すファイルの行が指す注意書きは全部読みます。1行が長く、`cat` では途中で切れることがあるので、Read で読みます。
 
 ## 作業の流れ
 
 確かめの範囲：下の道具は、**変えたところとその影響が届くところに当たるものだけ**を、原則1回通します。不具合を直したときは、直したところと影響範囲だけをもう一度確かめます。関係のない古い課題は直さず、報告の「確認・改善リスト」に書きます。セキュリティ、セーブと引っこし、大きなUIの変更は厚く確かめます（`docs/guardrails.md` の7章・8章）。書類だけの変更では、アプリの道具は通さず、`git diff` で `src/`・`supabase/`・ルートの公開ファイルが変わっていないことを見ます。
 
 1. `src/` だけを編集します。ルートの `index.html` は手で直しません。
-2. `sh src/build.sh` で組み立て、ビルド結果を `node --check` に通します。`src/run/` を変えたときは先に `node tools/run/build_run.mjs`、`src/room3d/` を変えたときは先に `node tools/room3d/build_room3d.mjs` です（どちらも push の前に `--check`）。**`src/room3d/`・`js_room3d.js`・`room3d.css` を変えて `main` に入れると、LINE版のみんなに出ます。**
+2. `sh src/build.sh` で組み立て、ビルド結果を `node --check` に通します。`src/run/` を変えたときは先に `node tools/run/build_run.mjs`、`src/room3d/` を変えたときは先に `node tools/room3d/build_room3d.mjs` です（どちらも push の前に `--check`）。**`src/room3d/`・`js_room3d.js`・`room3d.css` を変えて `main` に入れると、LINE版のみんなに出ます。先にためし版でオーナーに見せて OK をもらいます（`docs/notes/room3d.md`）。**
 3. 変えたものに当たる確かめを通します。スクリーンショットは目でも見ます。くわしい使い方は `docs/notes/check.md` です。
 
    | 変えたもの | 通すもの |
@@ -58,13 +58,14 @@
    | LINE版にかかわるもの | ＋ `smoke.py --line --android-inset 48` と `python3 tools/line_e2e.py` |
    | おせわのルールや画面を、動きを変えないつもりで直した | ＋ `python3 tools/compare_home.py`（前の版と同じ） |
    | うちのこの絵にかかわるもの（`js_pet.js`・`js_wear.js`・`js_data*.js`・`src/room3d/`） | ＋ `node tools/looks_same.mjs --ref origin/main`（2D）と `python3 tools/room3d/same.py --ref origin/main --breeds --looks`（3D）。**ちがいが出たら push しない**（下の「守ること」） |
-   | 3D の形、きせかえ、季節のかざり | ＋ `tools/room3d/` の `breed_test.mjs`・`wear_test.mjs`・`decor_test.mjs`。ためし版を出す前に `try_check.py`（`room3d.md`） |
+   | うちのこの動きと体勢の CSS | ＋ `python3 tools/poses.py`（見本の41種だけを見る）と、手でのくらべ |
+   | 3D の形 | ＋ `tools/room3d/` の、うちのこは `breed_test.mjs` と `wear_test.mjs --breeds`、きせかえは `wear_test.mjs`、季節のかざりは `decor_test.mjs`、おきものは `oki_test.mjs`。ためし版を出す前に `try_check.py`（`room3d.md`） |
    | ぼうけん | ＋ `python3 tools/pome_check.py`（`pome.md`） |
    | LINE版だけ、Claude版だけの直し | ＋ ビルドの前後で、ほかの版の出力（`index.html`・`sw.js`・`src/out/`）が同じか |
    | サーバー、またはサーバーでも使う関数とデータ | 下の「サーバーを変えるとき」 |
    | 書類だけ | アプリの道具は通さず、`git diff` で `src/`・`supabase/`・ルートの公開ファイルが変わっていないことを見る |
 
-   **サーバーを変えるとき**（`supabase/`、`js_rules.js`、データのファイル、`ensureState`・`carryExtras`・引っこしコードの読みとり、`js_pet.js` の「ここから 下は 絵」の行より上）：`python3 tools/build_server.py` → `python3 tools/line_e2e.py` → 作業ブランチに push → `build_server.py --pin <そのコミットのSHA>` → 4 の見直しと品質チェック（［要判断］0件）→ Supabase に `api` をデプロイ → `--check` → `/health` などを確かめる → `deno.json` を含めて `main` に入れる。**サーバーが先、画面があと**です。表を変えるときは、先に中身をオーナーに伝えて OK をもらってからです。手順の全文は `docs/notes/line.md` です。
+   **サーバーを変えるとき**（`supabase/`、`js_rules.js`、データのファイル、`build_server.py` の `PICK` にある関数＝`ensureState`・`carryExtras`・`cleanText`・`buildPrompt`・`parseAI`・引っこしコードの読みとりなど、`js_pet.js` の「ここから 下は 絵」の行より上）：`python3 tools/build_server.py` → `python3 tools/line_e2e.py` → 作業ブランチに push → `build_server.py --pin <そのコミットのSHA>` → 4 の見直しと品質チェック（［要判断］0件）→ Supabase に `api` をデプロイ → `--check` → `/health` などを確かめる → `deno.json` を含めて `main` に入れる。**サーバーが先、画面があと**です。表を変えるときは、先に中身をオーナーに伝えて OK をもらってからです。手順の全文は `docs/notes/line.md` です。
 4. 作業ブランチに日本語のコミットメッセージで commit し、初めて見る人の厳しい目で差分を見直して、わざと壊すテストをします。`docs/guardrails.md` 8章の品質チェック3つが通り、その変更にかかわる直せていない不具合と［要判断］が0件なら、**指示を待たずに `main` に入れます**（マージコミットか fast-forward で。squash と rebase でのマージはしない＝コミットの SHA が変わると、`deno.json` が指すコミットが `main` に残らない）。1つでも残れば、サーバーも `main` も出さずに保留して、判断の材料と一緒に伝えます。同じ書類の1章「先にオーナーの OK がいること」は、いつも［要判断］です。`main` に入れたら、GitHub Pages（Actions の「pages build and deployment」）と Cloudflare Pages（コミットのチェック）の成功まで見ます。1〜2分で反映されます。
 5. 仕様や決めたことが変わったら、`docs/PROJECT.md` の該当箇所と「更新履歴」も同じコミットで更新します。`docs/PROJECT.md` の先頭の「最終更新」の日付も、push のたびに更新します。更新履歴（8章）が ながく なったら（めやす 15,000字）、古い ほうを `_archive/HISTORY.md` へ うつします。おわった 設計書・使いおわった プロンプトも `_archive/` へ うつし、まだ 守る 決まりだけ `docs/PROJECT.md` に 短く のこします（`_archive/README.md`）。
    方針、見た目と操作の基準、越えない線が変わったときは、3つの基準書も同じコミットで直します。
@@ -85,7 +86,7 @@
 | --- | --- | --- |
 | `CLAUDE.md` | 15,000字 | 毎回は要らない細かい注意を `docs/notes/` へ |
 | `docs/HANDOFF.md` | 8,000字 | 終わった話を `_archive/` へ。**足すのではなく、いまの状況に書きなおす** |
-| `docs/notes/` の1つ | 25,000字（1回で読みきれる大きさ） | 終わった記録を `_archive/` へ。それでもこえるなら分ける |
+| `docs/notes/` の1つ | 22,000字（Read 1回で読みきれる大きさ） | 終わった記録を `_archive/` へ。それでもこえるなら分ける |
 | `docs/PROJECT.md` の8章（更新履歴） | 15,000字 | 古いほうを `_archive/HISTORY.md` へ |
 
 - 新しく分かったファイルごとの注意は、`CLAUDE.md` ではなく `docs/notes/` の当てはまるところに書きます。`CLAUDE.md` に足すのは、どの作業でも毎回守ることだけです。
