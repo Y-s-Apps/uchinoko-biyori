@@ -8,7 +8,7 @@ import { makeCamera, FOV, PET_H } from './camera.js';
 import { makeDirector, supports, PET } from './director.js';
 import { RAD, clamp } from './util.js';
 
-export const VERSION = 'r8';   // r8＝多頭飼い：おせわして いない うちのこ（2ひきめ・3びきめ。setMate・mateTo・swapMate。おせわして いる 子の 形と うごきは r7 の まま）と おきもの 8こ（oki.js）・r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
+export const VERSION = 'r9';   // r9＝ボールの 道すじ（toy の 'roll'。2027-01-01。うちのこの 形は r8 の まま）・r8＝多頭飼い：おせわして いない うちのこ（2ひきめ・3びきめ。setMate・mateTo・swapMate。おせわして いる 子の 形と うごきは r7 の まま）と おきもの 8こ（oki.js）・r2＝きせかえ（あたま・かお・くび）・r3＝げい・しぐさ・ごろん・しょんぼりの うごき・r4＝季節の かざりを 立体に・r5＝41種（ねこも）の うちのこ・r6＝ポメラニアンは みための 値に かかわらず r4 の 形（r5 で 立ち耳の ポメラニアン〈だいず〉の 形が かわって いたのを もどした）・r7＝くびに なにも つけて いない ときの えりの 毛を 頭の 下まで もり上げた（2026-12-11。きせかえを つけた ときの 形は r6 の まま）
 export { supports };
 
 /* opts：{ canvas, onLost() }。WebGL 2 が つかえなければ 例外を 出す（アプリは 2D の まま）。
@@ -86,13 +86,14 @@ export function create(opts){
   api.setPet = (look, wear) => { P.mount(look, wear); R.dirty = true; };
   api.moveTo = (u, v, ms) => P.moveTo(u, v, ms);
   api.event = (name, arg) => P.event(name, arg);
-  api.toy = (op, u, v, cat) => P.toy(op, u, v, cat);
+  api.toy = (op, a, b, cat) => P.toy(op, a, b, cat);   // 'add', u, v, cat ／ 'roll', 道すじ, ms ／ 'remove'
   api.setLean = k => P.setLean(k);
   api.orbit = (dAz, dEl) => C.orbit(dAz, dEl);
   api.turn = d => C.turn(d);
   api.setZoom = z => { C.z = clamp(+z || 0, 0, 1); };
   api.setView = (az, el) => C.setView(az, el);
   api.setQuarter = r => C.setQuarter(r);   // 2D の おへやの 向き（Room.r）と 同じ 向きに
+  api.camAt = (u, v) => C.camAt(u, v);   // うちのこが そこに いる ときの カメラの 場所 { u, v, h }
   api.view = () => ({ az:C.az, el:C.el, z:C.z, quarter:C.quarter(), turned:C.turned() });
   api.snap = () => { fresh = true; };
   api.pet = () => ({ u:P.u, v:P.v, yaw:P.yaw, moving:!!P.move });

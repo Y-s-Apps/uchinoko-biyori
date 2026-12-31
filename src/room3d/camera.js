@@ -47,13 +47,17 @@ export function makeCamera(room){
     return C.fit;
   }
   const wantC = new T.Vector3();
+  /* ちかく：うちのこの 高さが 画面の はばの 54% くらい（顔の つくりまで 見える 近さ）。z の ときの きょり */
+  const distAt = z => Math.exp(lerp(Math.log(C.fit.d), Math.log(Math.min(C.fit.d, PET_H * 1.05 / (2 * tan * (C.W / C.H) * .54))), z));
+  /* うちのこが (u, v) に いる ときに おちつく カメラの 場所（ボールが 家具に かくれないかを アプリが 計算する。src/js_ball.js） */
+  C.camAt = (u, v) => {
+    const z = clamp(C.z, 0, 1), c = C.fit.c, d = distAt(z), h = Math.cos(C.el) * d;
+    return { u:lerp(c.x, u, z) + Math.sin(C.az) * h, v:lerp(c.z, v, z) + Math.cos(C.az) * h, h:lerp(c.y, PET_H * LOOK_H, z) + Math.sin(C.el) * d };
+  };
   /* こまごと：pet＝{ u, v, y }（うちのこの 足もと。y は ベッドの 上の ぶん）。うごいたら true */
   C.update = (dt, pet, calm) => {
     const fit = fitView(C.az, C.el);
-    // ちかく：うちのこの 高さが 画面の はばの 54% くらい（顔の つくりまで 見える 近さ）
-    const close = Math.min(fit.d, PET_H * 1.05 / (2 * tan * (C.W / C.H) * .54));
-    const z = clamp(C.z, 0, 1), cur = C.cur;
-    const wd = Math.exp(lerp(Math.log(fit.d), Math.log(close), z));
+    const z = clamp(C.z, 0, 1), cur = C.cur, wd = distAt(z);
     // ちかくでは うちのこの 少し 上（高さの 7わり）を 見る＝頭の 上に ふきだし・おやつが 入る すき間を あける
     wantC.copy(fit.c).lerp(v3.set(pet.u, PET_H * LOOK_H + (pet.y || 0), pet.v), z);
     const k = cur.ready && !calm ? ease(dt, 9) : 1;

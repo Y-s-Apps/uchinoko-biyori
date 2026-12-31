@@ -14,6 +14,7 @@ const BACK = { bsit:1, bup:1, bdown:1 }, FRONT = { sit:1, down:1, sleep:1, side:
 const MOUTH0 = [0, -.14, .42];   // 口の 場所（頭の 入れものの 中。みじかい 口もとの 犬）
 const BODY_R = .5;          // うちのこの からだの 半径（家具を よける）
 const WALL_PAD = .62;       // かべから あける
+const BALL_R = .19;         // ボールの 半径（道すじを きめる src/js_ball.js の R と 同じ）
 const TURN_UP = .6;          // その場で これより 大きく むきを かえる ときは 立ちあがる（ラジアン）
 /* しぐさ・げいの 長さ（秒。アプリの GESTURE・CSS の 長さと 同じ くらい。おわりは アプリの クラスが きえた とき） */
 const TRICK_MS = { sit:1.1, paw:1.6, down:1.5, spin:1, bigjump:.9, high:1.6, roll:1.3, bow:1.4, dance:1.8, bang:2.2, stretch:1.6, punch:1.5 };
@@ -108,7 +109,7 @@ export function makeDirector(scene, room, cam){
 
   /* ----- ボール（あそぶ） ----- */
   function makeBall(cat){
-    const r = .19, geo = new T.IcosahedronGeometry(r, 3), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new T.Color();
+    const geo = new T.IcosahedronGeometry(BALL_R, 3), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new T.Color();
     const ico = new T.IcosahedronGeometry(1, 0), spots = ico.attributes.position, a = cat ? '#F497B0' : '#FFFFFF', b = cat ? '#B5577A' : '#2E2A33';
     for (let i = 0; i < pos.count; i++){
       v3.fromBufferAttribute(pos, i).normalize(); let near = 0;
@@ -120,37 +121,48 @@ export function makeDirector(scene, room, cam){
     const m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors:true, roughness:.6 })); m.castShadow = true; m.receiveShadow = false;
     return m;
   }
-  /* アプリから：'add'（うちのこの 手前に おちてくる）・'to'（行き先の マスへ はずんで いく）・'remove' */
-  P.toy = (op, u, v, cat) => {
-    const n = room.n;
+  /* アプリから：'add'（(u, v) の マスに 上から おちてくる）・'roll'（道すじ path＝マスの 点を はずんで いく。ms の 長さ。はねかえった ところで まがる）・'remove'。
+     道すじは アプリの src/js_ball.js が きめる（家具に かさならない・かべで はねかえる・うちのこの むいて いる ほうへ。2027-01-01） */
+  P.toy = (op, a, b, c) => {
+    const n = room.n, pad = x => clamp(+x || 0, BALL_R, n - BALL_R);
     if (op === 'add'){
-      if (P.ball) P.toy('remove');
-      const m = makeBall(!!cat), a = cam.yawFrom(P.u, P.v), x = clamp(P.u + Math.sin(a) * 1.1, .3, n - .3), z = clamp(P.v + Math.cos(a) * 1.1, .3, n - .3);
+      if (P.ball) P.toy('remove', true);
+      const m = makeBall(!!c), x = pad(a), z = pad(b);
       scene.add(m); m.position.set(x, 2.4, z);
-      P.ball = { m, fx:x, fz:z, tx:x, tz:z, fy:2.4, t:0, dur:.55, out:-1, roll:0 };
-    } else if (op === 'to' && P.ball){
-      // うちのこが 着く マスの 手前（カメラの がわ）に とまる＝うちのこの かげに かくれない（2D も 行き先の 少し 手前）
-      const B = P.ball, a = cam.yawFrom(u, v);
-      B.fx = B.m.position.x; B.fz = B.m.position.z; B.fy = B.m.position.y;
-      B.tx = clamp(u + Math.sin(a) * .66, .3, n - .3); B.tz = clamp(v + Math.cos(a) * .66, .3, n - .3); B.t = 0; B.dur = .8;
-    } else if (op === 'remove' && P.ball && P.ball.out < 0) P.ball.out = 0;
+      P.ball = { m, at:[[x, z], [x, z]], len:[0, 0], i:1, fy:2.4, t:0, dur:.55, out:-1 };
+    } else if (op === 'roll' && P.ball && Array.isArray(a) && a.length > 1){
+      const B = P.ball, p = B.m.position, at = [[p.x, p.z]].concat(a.slice(1).map(q => [pad(q[0]), pad(q[1])])), len = [0];
+      for (let i = 1; i < at.length; i++) len.push(len[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
+      B.at = at; B.len = len; B.i = 1; B.fy = p.y; B.t = 0; B.dur = clamp((+b || 800) / 1000, .1, 5);
+    } else if (op === 'remove' && P.ball){ if (a) dropBall(); else if (P.ball.out < 0) P.ball.out = 0; }   // a＝すぐ けす（なければ 小さく なって きえる）
   };
+  function dropBall(){ const B = P.ball; if (!B) return; scene.remove(B.m); B.m.geometry.dispose(); B.m.material.dispose(); P.ball = null; }
   function updateBall(dt){
     const B = P.ball; if (!B) return false;
     if (B.out >= 0){
       B.out += dt / .3; B.m.scale.setScalar(Math.max(.001, 1 - B.out));
-      if (B.out >= 1){ scene.remove(B.m); B.m.geometry.dispose(); B.m.material.dispose(); P.ball = null; }
+      if (B.out >= 1) dropBall();
       return true;
     }
     if (B.t >= B.dur) return false;
     B.t = Math.min(B.dur, B.t + dt);
-    const k = B.t / B.dur, e = 1 - Math.pow(1 - k, 2.4), x = lerp(B.fx, B.tx, e), z = lerp(B.fz, B.tz, e);
+    const k = B.t / B.dur, L = B.len, all = L[L.length - 1], s = all * (1 - Math.pow(1 - k, 2.4)), p = B.m.position;
     const hop = Math.abs(Math.sin(k * Math.PI * 2.5)) * .75 * (1 - k) * (1 - k);
-    const dist = Math.hypot(x - B.m.position.x, z - B.m.position.z);
-    B.m.position.set(x, .19 + lerp(Math.max(0, B.fy - .19), 0, Math.min(1, k * 3)) + hop, z);
-    // ころがる：すすむ むきに 直角な 軸で、すすんだ きょりの ぶん まわす
-    if (dist > 1e-4 && Math.hypot(B.tx - B.fx, B.tz - B.fz) > 1e-3) B.m.rotateOnWorldAxis(v3.set(B.tz - B.fz, 0, -(B.tx - B.fx)).normalize(), dist / .19);
+    // 道すじの s マス めへ。まがりかどを こえる こまは、かどまで → その先 と わけて ころがす
+    for (;;){
+      const i = B.i, l = L[i] - L[i - 1], q = l > 0 ? clamp01((s - L[i - 1]) / l) : 1;
+      rollTo(B.m, lerp(B.at[i - 1][0], B.at[i][0], q), lerp(B.at[i - 1][1], B.at[i][1], q));
+      if (q < 1 || i === L.length - 1) break;
+      B.i++;
+    }
+    p.y = BALL_R + lerp(Math.max(0, B.fy - BALL_R), 0, Math.min(1, k * 3)) + hop;
     return true;
+  }
+  // ころがる：すすむ むきに 直角な 軸で、すすんだ きょりの ぶん まわす
+  function rollTo(m, x, z){
+    const dx = x - m.position.x, dz = z - m.position.z, d = Math.hypot(dx, dz);
+    if (d > 1e-4) m.rotateOnWorldAxis(v3.set(dz / d, 0, -dx / d), d / BALL_R);
+    m.position.x = x; m.position.z = z;
   }
 
   /* こまごと。inp：{ pose, expr, sleeping, gest, wag }。うごいて いたら true（こまを へらさない） */
@@ -190,7 +202,7 @@ export function makeDirector(scene, room, cam){
     if (isHappy && !P.wasHappy && !inp.busy) P.faceCam = P.faceCam || 1;
     if (!P.move){
       if (atBowl) P.want = Math.atan2(bowl.u - P.u, bowl.v - P.v);
-      else if (P.ball && (pose === 'bow' || pose === 'stand') && inp.busy) P.want = Math.atan2(P.ball.tx - P.u, P.ball.tz - P.v);
+      else if (P.ball && (pose === 'bow' || pose === 'stand') && inp.busy) P.want = Math.atan2(P.ball.m.position.x - P.u, P.ball.m.position.z - P.v);
       else if (!BACK[pose] && (P.sleep < .5 || P.faceCam === 2)){
         // おせわの あいだ（ごはん・おやつ・あそぶ・げい・きせかえ）は こちらを むく（2D は いつも 正面）：はじまった とき・着いた とき・体勢が かわった とき・
         // カメラが 大きく まわりこんだ とき（少しの ときは 頭だけで おう＝からだは くるくる まわさない）
@@ -380,7 +392,7 @@ export function makeDirector(scene, room, cam){
   P.petScene = P.g;
   P.dispose = () => {
     if (P.m){ D3.disposePet3D(P.m); P.g.remove(P.m); P.m = null; }
-    if (P.ball){ scene.remove(P.ball.m); P.ball.m.geometry.dispose(); P.ball.m.material.dispose(); P.ball = null; }
+    dropBall();
     scene.remove(P.g);
   };
   return P;
