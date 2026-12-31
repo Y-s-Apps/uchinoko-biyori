@@ -21,6 +21,7 @@
 | `tools/webfonts.py`・`tools/fonts/` | 確認用に Google Fonts と同じフォント（@fontsource）を手元から出す（はじめに `cd tools/fonts && npm install`。`linebreak.py` が使う） |
 | `tools/line_e2e.py` | LINE版のルール・サーバー・画面の通し確認（**日付で 結果が かわる ためしを 書かない**＝イベントの 期間に 入ると 失敗する。2026-12-01 診断 D-1。`tools/rules_test.mjs` も動かす。`tools/server/` の Deno と PGlite を使う。はじめに `cd tools/server && npm install`。耳・しっぽを えらぶと `/save` で サーバーの セーブに 入り、えらびなおすと もどる ことも＝24。2026-12-05。**3D の おへやを 3ページ とも 入れた 形〈`ROOM3D_LINE=1 sh src/build.sh`〉でも 通る**＝よるの おしらせの スイッチ〈21〉は、ボタンとの あいだに「3D の おへや」の スイッチが 入る 形も みとめる。2026-12-05） |
 | `tools/rules_test.mjs` | ルール（`js_rules.js`）を時計を動かして確かめる（れんぞく・おたすけ・日本時間の0時・おみやげ・げい・イベント・記念日・パズル）。家具を マスに おく（`place`・`ensureState`・引っこしコード。2026-12-03）も |
+| `tools/ball_test.mjs` | ボールの 道すじ（`js_ball.js`）を 数える（`node tools/ball_test.mjs [回数] [-v]`。書かなければ 600回＝20秒ほど）。はじめの 置き方・でたらめな 置き方・ものだらけ の 3つで、前の やり方と くらべて 出す。家具に かさなる・通りぬける・52°より それる・ゆかの 外・数で ない は 0件、見えない ところに とまる・すぐ うしろへ もどる などは わりあいの 上限で 合格。**ものさし（大きさ・角）は 直す ところの 数から とらない**＝家具を 足したら `REAL` にも 足す。アプリに つないだ あとは `smoke.py` の `ball_checks`（2D は どの 版も・3D は `--line`。おきものも 出して 300かい けり、ほんとうに 1かい あそんで、見えて いる ボールと うちのこの 場所で 見る） |
 | `tools/compare_home.py` | ホーム画面版の動きが前の版と同じかをくらべる（`python3 tools/compare_home.py [コミット]`、既定は HEAD） |
 
 ## 動かすときの注意

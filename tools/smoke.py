@@ -327,6 +327,7 @@ async def main(args):
         await pose_checks(page, snap, errors)
         await stage3_checks(page, snap, errors)
         await stage4_checks(page, snap, errors)
+        await ball_checks(page, errors, '2D')
         await view_checks(page, snap, errors)
         await room_checks(page, snap, errors)
         await kid_checks(page, snap, errors, close_popups)   # 多頭飼い：タップした 子の おせわに なる・えらぶ 丸は 出さない（2026-12-14）
@@ -805,6 +806,81 @@ async def pose_checks(page, snap, errors):
     await page.evaluate("() => { Pet.setPose('sit'); Pet.face(false); window.idleTick = window.__idle; Pet.el.style.transition = 'none'; Pet.x = OUTFIT_SPOT.x; Pet.y = OUTFIT_SPOT.y; Pet.apply(); }")
     if bad:
         errors.append('体勢が ちがいます：' + ' / '.join(bad))
+
+
+# ボール（あそぶ。2027-01-01。道すじの きまりは src/js_ball.js・数の 確かめは tools/ball_test.mjs）：ここでは アプリに つないだ あとを 見る。
+# (1) おへやに 出て いる 家具・おきもの・置きもの・ほかの 子の 絵の 場所（DOM の left・top）と くらべて、300かい けって 1かいも かさならない・ゆかの 中（2D は おへやの 4つの 向きで。半分は おきものを 3こ 出して）。
+#     大きさは アプリの Ball.SHAPE から とらず ここに 書く。見て いる むき（Ball.eye）が 画面の 手前・3D の カメラの ほうを さして いるか も
+# (2) ほんとうに 1かい あそんで、毎こま ボールと うちのこの 場所を とる：とまった ところが 家具に かさならない・けった むきが うちのこ → ボール の むきから 大きく それない・さいごに かたづく
+BALL_JS = r'''async () => {
+  const d3 = typeof Room3D !== 'undefined' && Room3D.on, keep = JSON.stringify(S), n = Room.n, bad = [];
+  const spot = () => { const L = [], add = (q, r) => document.querySelectorAll('#world ' + q).forEach(e => { const c = Room.cell(parseFloat(e.style.left), parseFloat(e.style.top)); L.push([c.u, c.v, r, q]); });
+    add('.cushion', .85); add('.bowl', .37); add('.plant', .2); add('.lamp', .2);
+    for (const [id, q] of Object.entries({ bear:.25, toybox:.4, table:.41, shelf:.5, tower:.48, sofa:.89, house:.54, bigplant:.36 })) add(`.oki[data-oki="${id}"]`, q);
+    if (document.querySelector('#evDeco').firstElementChild) add('#evDeco', .36);
+    (d3 && Room3D.on ? Room3D.api.mates().filter(Boolean) : Mates.cells()).forEach(c => L.push([c.u, c.v, .4, 'ほかの 子'])); return L; };
+  const okis = k => { for (const o of OKI.slice().sort(() => Math.random() - .5)){ if (Rules.okis(S).length >= k) break; const at = Rules.okiSpot(o, Rules.where(S), n); if (at) S.room.oki = Rules.okis(S).concat([{ id:o.id, at }]); } Room.place(); };
+  const over = (u, v, r) => spot().filter(o => Math.hypot(u - o[0], v - o[1]) < o[2] + r).map(o => o[3]);
+  const r0 = Room.r, px = Pet.x, py = Pet.y; let kicks = 0;
+  for (const r of d3 ? [r0] : [0, 1, 2, 3]){
+    Room.r = r; Room.place();
+    if (!d3){ const e = Ball.eye(), a = Room.pt(2, 2), b = Room.pt(2 + e.u * .5, 2 + e.v * .5); if (!(Math.abs(a.x - b.x) < .01 && b.y > a.y + 1 && Math.abs(e.t - .577) < .01)) bad.push(['見て いる むき', r, e]); }
+    for (let i = 0; i < (d3 ? 100 : 25); i++){
+      if (i === (d3 ? 50 : 12)) okis(3);
+      const pet = { u:.5 + Math.random() * (n - 1), v:.5 + Math.random() * (n - 1) };
+      let from = pet, ball = Ball.drop(pet, Math.random(), Math.random());
+      for (let j = 0; j < 3; j++){
+        const k = Ball.kick(from, ball, Math.random(), Math.random()); kicks++;
+        const o = over(k.to.u, k.to.v, .19); if (o.length) bad.push(['かさなる', r, o, k.to]);
+        if (!(k.to.u > .19 && k.to.v > .19 && k.to.u < n - .19 && k.to.v < n - .19)) bad.push(['ゆかの 外', r, k.to]);
+        from = k.stand; ball = k.to;
+      }
+    }
+  }
+  Room.r = r0; const okiN = document.querySelectorAll('#world .oki').length; S = JSON.parse(keep); Room.place();
+  /* ほんとうに 1かい。けった しゅんかん（Ball.roll）ごとに くぎって、けった ときの うちのこ・ボールの 場所と、そのあと 見えて いる ボールの 動きを くらべる（こまが おちても はかれる） */
+  clearTimeout(idleT); await poll0(() => !Pet.busy, 8000); S.stats.full = 60;
+  const D = () => Room.n * Room.cw, at2 = e => { const c = Room.cell(e.offsetLeft / D() * 100, e.offsetTop / D() * 100); return [c.u, c.v]; };
+  const seen = () => { const P = d3 && Room3D.on ? Room3D.api._.P : null, el = document.querySelector('#world .toy');
+    return { b: P ? (P.ball && P.ball.out < 0 ? [P.ball.m.position.x, P.ball.m.position.z] : null) : el && el.style.opacity !== '0' ? at2(el) : null, p: P ? [P.u, P.v] : at2(Pet.el) }; };
+  const turn = (p, b, q) => { const g = [b[0] - p[0], b[1] - p[1]], m = [q[0] - b[0], q[1] - b[1]];
+    return Math.round(Math.acos(Math.max(-1, Math.min(1, (g[0] * m[0] + g[1] * m[1]) / (Math.hypot(...g) * Math.hypot(...m) || 1)))) * 180 / Math.PI); };
+  const rolls = [], roll0 = Ball.roll; let live = true, frames = 0;
+  Ball.roll = function(el, at){ const s = seen(); rolls.push({ p:s.p, b:s.b, at, f:[] }); return roll0.call(this, el, at); };
+  const step = () => { if (!live) return; const s = seen(); frames++; if (rolls.length && s.b) rolls[rolls.length - 1].f.push(s.b); requestAnimationFrame(step); };
+  const plays = S.counts.plays; play(); step();
+  await poll0(() => !Pet.busy && !document.querySelector('#world .toy'), 40000); await sleep(400); live = false; Ball.roll = roll0;
+  const path = [], look = [], rest = [];
+  for (const k of rolls){
+    const a = k.at[0], e = k.at[k.at.length - 1], end = k.f[k.f.length - 1], go = k.f.find(q => Math.hypot(q[0] - k.b[0], q[1] - k.b[1]) > .12);
+    path.push(turn(k.p, k.b, k.at[1])); look.push(go ? turn(k.p, k.b, go) : null); rest.push(end ? end.map(x => +x.toFixed(2)) : null);
+    if (Math.hypot(a[0] - k.b[0], a[1] - k.b[1]) > .1) bad.push(['見えて いる ボールと 道すじの はじめが ちがう', k.b, a]);
+    if (!end || Math.hypot(end[0] - e[0], end[1] - e[1]) > .1) bad.push(['道すじの おわりに とまらない', end, e]);
+    else { const o = over(end[0], end[1], .17); if (o.length) bad.push(['あそんだ とき かさなる', o, end]); }
+  }
+  if (d3 && Room3D.on){   /* 3D：うちのこの いる マスを 見て いる むきが、ほんとうの カメラの ほうか（4°まで） */
+    const c = Room3D.api._.C.cam.position, P = Room3D.api._.P, e = Ball.eye(), q = e.at && e.at(P.u, P.v, { u:P.u, v:P.v }), x = c.x - P.u, y = c.z - P.v, l = Math.hypot(x, y);
+    if (!q || (q.u * x + q.v * y) / l < .9975 || Math.abs(Math.atan(q.t) - Math.atan((c.y - .19) / l)) > .07) bad.push(['3D の 見て いる むき', q, [x / l, y / l, (c.y - .19) / l]]);
+  }
+  const left = document.querySelectorAll('#world .toy').length + (d3 && Room3D.on && Room3D.api._.P.ball ? 1 : 0), counted = S.counts.plays - plays;
+  S = JSON.parse(keep); Pet.x = px; Pet.y = py; Pet.apply(); renderStats(); clearTimeout(idleT);
+  return { d3, kicks, bad: bad.slice(0, 5), nbad: bad.length, rest, path, look, left, counted, frames, okis: okiN };
+}'''.replace('async () => {', "async () => { const poll0 = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 60) await sleep(60); };", 1)
+
+
+async def ball_checks(page, errors, label):
+    """ボール：家具・お皿に かさならない・うちのこの むいて いる ほうへ とぶ（2D・3D）"""
+    b = await page.evaluate(BALL_JS)
+    for _ in range(4):   # 「おねがい」などの ポップアップが 出たら とじる
+        if not await page.evaluate("!!document.querySelector('.levelup')"): break
+        await page.keyboard.press('Escape'); await page.wait_for_timeout(300)
+    # けった むき：道すじ（path）は 3かい とも 52°まで（src/js_ball.js の TURN。うちのこの 絵の 場所の まるめで 4°まで ゆるす）。
+    # 見えて いる 動き（look）は、1こまの あいだに かべで はねかえると 大きく 出る ことが あるので、3かいの うち 2かいが 60°まで なら よい
+    near = [a for a in b['look'] if a is not None and a <= 60]
+    ok = b['nbad'] == 0 and len(b['path']) == 3 and max(b['path']) <= 56 and len(near) >= 2 and b['left'] == 0 and b['counted'] == 1 and b['okis'] >= 2
+    print(f"ボール（{label}）：{b['kicks']}かい けって（おきもの {b['okis']}こも）だめ {b['nbad']}・あそんだ とき とまった ところ {b['rest']}・けった むき {b['path']}°（見えて いる 動き {b['look']}°）")
+    if not ok:
+        errors.append(f'ボール（{label}）が ちがいます：{b}')
 
 
 async def stage4_checks(page, snap, errors):
@@ -2033,6 +2109,9 @@ async def room3d_checks(browser, port, args, errors, shots):
     c = await state(page)
     if not (fed and f['on'] and f['bowl'] <= 1.4 and f['d'] <= 1.5 and not f['moving'] and near(c)):
         bad.append(f'ごはん {f} {c}')
+    # 3b. 3D の まま ボール（2027-01-01）
+    await ball_checks(page, errors, '3D')
+    c = await state(page)
     # 4. 虫めがね（だんかいは 2D と 同じ 3つ）・回転ボタン（3D の カメラが 90°。2D の 向きは かえない）
     await page.click('#zoomBtn'); await page.wait_for_timeout(500)
     z1 = await state(page)

@@ -1385,40 +1385,89 @@ function openPlay(){
     sh.querySelector('[data-play="puzzle"]').addEventListener('click', () => PuzzleUI.open());
   });
 }
+/* ----- ボール（あそぶ）-----
+   道すじ（けった むき・はねかえり・とまる ところ・うちのこが 立つ ところ）は src/js_ball.js の BallPath が ゆかの マスで きめる（2027-01-01 オーナーの 声：
+   お椀に かさなる・クッションに うもれる・むいて いる ほうと ちがう ほうへ とぶ）。ここは おへやに ある もの・見て いる むきを わたして、2D の 絵を ころがす。
+   3D の おへやは js_room3d.js が eye・mates・at・pet・roll を 包んで、同じ 道すじを 3D の 玉に つかう */
+const Ball = {
+  MS:800,   /* ころがる 長さ */
+  /* よける ものの 形（マス。BallPath の things の r・h・hr・y0・body・bed。3D の 形〈src/room3d/room.js・oki.js・decor.js〉と 2D の 絵の 大きさに 合わせた 数） */
+  SHAPE:{
+    bed:[{ r:.87, h:.45, bed:true }],
+    bowl:[{ r:.39, h:.3, body:.42 }],
+    plant:[{ r:.23, h:1.5, hr:.42, body:.3 }],
+    lamp:[{ r:.22, h:.1, body:.26 }, { r:0, h:1.65, hr:.25, y0:1.2 }],   /* 足もとと、かさ（かくす だけ） */
+    deco:[{ r:.5, h:1.5, body:.5 }],                                       /* 季節の 置きもの */
+    mate:[{ r:.45, h:1.6 }],                                               /* ほかの うちのこ（うちのこが 来ると よける） */
+    /* おきもの（w＝2D の 絵の はば〈--cw の 倍〉・tall＝絵の たて÷よこ）。かくす 大きさは 2D の 絵で：画面の --cw は、ゆかの よこ 1.41マス・たての 高さ 1.63マス（よはくの ぶん 少し 小さく） */
+    oki:(o, tall) => [{ r:Math.max(o.d / 2, o.w * .6), hr:o.w * .68, h:o.w * tall * 1.5, body:o.d / 2 * .85 }],
+  },
+  /* いま おへやに ある もの */
+  things(){
+    const T = [], F = Room.furn(), put = (list, p) => list.forEach(o => T.push(Object.assign({ u:p[0], v:p[1] }, o)));
+    ['bed', 'plant', 'lamp'].forEach(k => put(this.SHAPE[k], F[k]));
+    const bowls = Bowls.cells(); Object.keys(bowls).forEach(no => put(this.SHAPE.bowl, bowls[no]));
+    for (const x of S ? Rules.okis(S) : []){ const vb = OKI_ART[x.id][0].split(' '); put(this.SHAPE.oki(OKI_BY_ID[x.id], vb[3] / vb[2]), x.at); }
+    if ($('#evDeco').firstElementChild) put(this.SHAPE.deco, Room.decoSpot(Room.where()));
+    this.mates().forEach(c => put(this.SHAPE.mate, [c.u, c.v]));
+    return T;
+  },
+  mates(){ return Mates.cells(); },   /* ほかの 子の いる マス */
+  /* 見て いる 人の ほう（ゆかの 上の むき）と 見おろす 角の tan。ななめの おへやは 手前の かどから 30°（よこ 2 に たて 1） */
+  eye(){ const d = Room.dir(Math.SQRT1_2, Math.SQRT1_2); return { u:d[0], v:d[1], t:Math.tan(Math.PI / 6) }; },
+  /* うちのこが いま いる マス。ひまな ときの さんぽの とちゅうなら その場で とまる（ボールは うちのこの すぐ 近くに 出すので） */
+  at(){ const D = Room.n * Room.cw, x = Pet.el.offsetLeft / D * 100, y = Pet.el.offsetTop / D * 100; return Math.hypot(x - Pet.x, y - Pet.y) > .6 ? Room.cell(x, y) : null; },
+  pet(){
+    const c = this.at();
+    if (!c) return Room.cell(Pet.x, Pet.y);
+    const p = Room.pt(c.u, c.v);
+    Pet.tok++; Pet.el.style.transition = ''; Pet.x = p.x; Pet.y = p.y; Pet.apply(200);
+    return c;
+  },
+  drop(pet, a, b){ return BallPath.drop(Room.n, this.things(), this.eye(), pet, a, b); },
+  kick(pet, ball, a, b){ return BallPath.kick(Room.n, this.things(), this.eye(), pet, ball, a, b); },
+  put(el, u, v){ const p = Room.pt(u, v); el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; el.style.zIndex = String(Room.zi(p.y) + 2); return p; },
+  /* 道すじ at（マスの 点）に そって ころがす。さきに とまる ところへ 置いて、うごきは 上から かさねる（とちゅうで 切れても とまる ところに ある）。
+     点の あいだは きょりの わりあい、ぜんたいは だんだん ゆっくり。うごきを へらす 設定では すぐ */
+  roll(el, at){
+    const D = [0]; for (let i = 1; i < at.length; i++) D.push(D[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
+    const all = D[D.length - 1], end = at[at.length - 1];
+    this.put(el, end[0], end[1]);
+    if (!(all > 0) || calmMotion() || !el.animate) return;
+    el.animate(at.map((c, i) => { const p = Room.pt(c[0], c[1]); return { left:p.x.toFixed(3) + '%', top:p.y.toFixed(3) + '%', zIndex:Room.zi(p.y) + 2, offset:D[i] / all }; }),
+      { duration:this.MS, easing:'cubic-bezier(.3,.7,.4,1)' });
+  },
+};
 async function play(){
   if (Pet.busy || !S || Act.waiting()) return;
   decay();
   if (me().stats.full < 12){ Pet.wake(); Pet.flash('sad', 2200); Pet.say('おなかがすいて動けない…'); return; }
   begin();
   const job = Act.run('play');
+  /* 乱数は 1かい けるごとに 2つ（むき・強さ）。はじめの ボールは うちのこの 近く（1つめの 乱数で 左右も）。数と 順は 前と 同じ */
+  let a = Math.random(), b = Math.random(), from = Ball.pet(), ball = Ball.drop(from, a, b);
   const toy = document.createElement('div');
   toy.className = 'toy';
   toy.innerHTML = TOY[me().pet.species] || TOY.dog;
-  toy.style.left = Pet.x + '%'; toy.style.top = (Room.Y0 + 52) + '%'; toy.style.zIndex = '399';
+  Ball.put(toy, ball.u, ball.v);
   world.appendChild(toy);
+  const faceBall = turn => Pet.face(Room.pt(ball.u, ball.v).x < Pet.x, turn);
   Pet.setExpr('happy'); Pet.wag(9000);
-  /* はじめに「あそぼ！」の ポーズ（前足を のばして おしりを 上げる。1つめの ボールの ほうを むく）。おいかけて 着いたら よこむきの まま
-     前足で とびつく（前は 着く たびに 正面で すわって はねた）。さいごに すわる（だんかい 3。0.6秒 ながく なる。乱数を つかう 順と 数は 前と 同じ） */
-  /* ボールの 行き先（ゆかの ひし形の 中。乱数は 前と 同じ よこ → たて の 順に 2つ）。うちのこから よこに はなす */
-  const aim = () => {
-    const a = Math.random(), ty = Room.Y0 + 25 + (Math.random() - .45) * 26;
-    const w = Room.half(ty, Room.len(9));
-    let tx = 50 + (a * 2 - 1) * w;
-    if (Math.abs(tx - Pet.x) < Room.len(18)) tx = Pet.x > 50 ? tx - Room.len(28) : tx + Room.len(28);
-    return [clamp(tx, 50 - w, 50 + w), ty];
-  };
-  let next = aim();
-  Pet.face(next[0] < Pet.x, false); Pet.setPose('bow', true);
+  /* はじめに「あそぼ！」の ポーズ（前足を のばして おしりを 上げる。ボールの ほうを むく）。けった ボールを おいかけて、着いたら よこむきの まま
+     前足で とびつく（前は 着く たびに 正面で すわって はねた）。さいごに すわる（だんかい 3。0.6秒 ながく なる） */
+  faceBall(false); Pet.setPose('bow', true);
   Pet.say('あそぼ！', 1100);
   await sleep(600);
   for (let i = 0; i < 3; i++){
-    const [tx, ty] = i ? aim() : next;
-    toy.style.transition = 'left .8s cubic-bezier(.3,.7,.4,1), top .8s cubic-bezier(.3,.7,.4,1)';
+    if (i){ a = Math.random(); b = Math.random(); }
+    const k = Ball.kick(from, ball, a, b);
     await sleep(30);
-    toy.style.left = tx + '%'; toy.style.top = (ty + Room.len(1)) + '%';
-    toy.style.zIndex = String(Room.zi(ty + Room.len(1)) + 2);
+    Ball.roll(toy, k.at);
     await sleep(220);
-    await Pet.moveTo(tx, ty, 2.2, 'stand');
+    const p = Room.pt(k.stand.u, k.stand.v);
+    from = k.stand; ball = k.to;
+    await Pet.moveTo(p.x, p.y, 2.2, 'stand');
+    faceBall(true);
     Pet.cls('g-pounce', 420);
     hearts(1);
     await sleep(420);

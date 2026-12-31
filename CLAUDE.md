@@ -27,6 +27,7 @@
 | `src/head.html`・`body.html`・`home_head.html` | 画面の HTML と、すべての CSS。ホーム画面版だけの `<head>` | `docs/notes/pages.md` |
 | `src/js_data.js`・`js_data2.js`・`js_data3.js` | 種類、おやつ、きせかえ、げい、季節イベント、家具、おきもののデータ（サーバーでも使う） | `pages.md`、`line.md`。きせかえ、おきもの、季節、げいを足すときは `room3d.md` も（3D の形も要る） |
 | `src/js_rules.js` | おせわのルール `Rules` と時計 `Clock`（サーバーでも使う） | `pages.md`、`line.md` |
+| `src/js_ball.js` | ボールの道すじ `BallPath`（計算だけ。2D と 3D で同じ） | `pages.md`。3D の玉は `room3d.md` も |
 | `src/js_app.js`・`js_features.js`・`js_onboard.js`・`js_home.js` | おへや、保存、おせわの画面、シート、パズル、迎える流れ。セーブの移行 `ensureState` | `pages.md`。**サーバーでも使う関数**（`ensureState`・`carryExtras`・`cleanText`・`fixPet`・`fixKid`・`buildPrompt`・`parseAI`・`safePhoto`・引っこしコードの読みとり。正しい一覧は `tools/build_server.py` の `PICK`）は `line.md` も。`Title`・`Room`・`Pet`・プロフィールのシート・おきものと季節の絵は `room3d.md` も（3D が外から包み、同じ形を持っている） |
 | `src/build.sh`・`sw.js`・`src/icons/`・`manifest.webmanifest`、ルートの公開ファイル | 組み立てと公開。**ルートの `index.html`・`sw.js`・`run-*.js` はビルド結果なので手で直さない** | `pages.md` |
 | `src/js_pet.js`・`js_wear.js`、うちのこの動きと体勢（`js_app.js` の `Pet`、`head.html` の CSS） | うちのこの絵（2D） | `pet.md`。きせかえの形、みための値（`ENUMS`）、げいとしぐさの長さは `room3d.md` も |
@@ -35,7 +36,7 @@
 | `games/pome/`・`src/js_pome.js`・`js_pome_claude.js`・`pome.css`・`tools/pome/`・`tools/pome_check.py`、`_ref/pome-kit/` | ぼうけん（ポメと風の帰り道） | `pome.md` |
 | `src/line_head.html`・`js_line.js`・`src/legal/`・`supabase/`・`tools/build_server.py`・`.github/workflows/` | LINE版の画面とサーバー、規約とポリシー | `line.md` |
 | `src/claude_head.html`、Claude版を出しなおすとき | 予備の Claude版 | `claude-artifact.md` |
-| `tools/smoke.py`・`linebreak.py`・`line_e2e.py`・`rules_test.mjs`・`compare_home.py`・`room_try.py`・`tatou_try.py`・`tools/server/` など | 確かめの道具、見本、ためし版 | `check.md`。`line_e2e.py`・`tools/server/` は `line.md` も、`poses.py`・`looks_same.mjs` は `pet.md` |
+| `tools/smoke.py`・`linebreak.py`・`line_e2e.py`・`rules_test.mjs`・`ball_test.mjs`・`compare_home.py`・`room_try.py`・`tatou_try.py`・`tools/server/` など | 確かめの道具、見本、ためし版 | `check.md`。`line_e2e.py`・`tools/server/` は `line.md` も、`poses.py`・`looks_same.mjs` は `pet.md` |
 | `docs/`・`_archive/` | 書類。3つの基準書は方針と線だけを書き、仕様と数値は `PROJECT.md`、いまの状況は `HANDOFF.md`。作業中の設計書とレビューのプロンプト（`docs/REVIEW_PROMPT.md`）は `docs/` に作り、終わったら `_archive/` へ移す。コードのコメントにある `docs/RUN_DESIGN.md` などは `_archive/` の同じ名前のファイル | `_archive/README.md` |
 
 - まとめたファイル `src/run_bundle.js`・`src/room3d_bundle.js` と、サーバーの `supabase/functions/api/game.js` も生成物です。手で直さず、もとを直して作りなおします。
@@ -60,6 +61,7 @@
    | うちのこの絵にかかわるもの（`js_pet.js`・`js_wear.js`・`js_data*.js`・`src/room3d/`） | ＋ `node tools/looks_same.mjs --ref origin/main`（2D）と `python3 tools/room3d/same.py --ref origin/main --breeds --looks`（3D）。**ちがいが出たら push しない**（下の「守ること」） |
    | うちのこの動きと体勢の CSS | ＋ `python3 tools/poses.py`（見本の41種だけを見る）と、手でのくらべ |
    | 3D の形 | ＋ `tools/room3d/` の、うちのこは `breed_test.mjs` と `wear_test.mjs --breeds`、きせかえは `wear_test.mjs`、季節のかざりは `decor_test.mjs`、おきものは `oki_test.mjs`。ためし版を出す前に `try_check.py`（`room3d.md`） |
+   | ボール（`js_ball.js`、`js_app.js` の `Ball`・`play`）、家具・おきものの大きさ | ＋ `node tools/ball_test.mjs` |
    | ぼうけん | ＋ `python3 tools/pome_check.py`（`pome.md`） |
    | LINE版だけ、Claude版だけの直し | ＋ ビルドの前後で、ほかの版の出力（`index.html`・`sw.js`・`src/out/`）が同じか |
    | サーバー、またはサーバーでも使う関数とデータ | 下の「サーバーを変えるとき」 |

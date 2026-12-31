@@ -14,7 +14,7 @@
 #    POME_LINE=1 なら LINE版に、POME_CLAUDE=1 なら Claude版に その 入口。LINE版は out/line/games/pome/ に、Claude版は out/claude/games/pome/ に 写す）
 set -e
 cd "$(dirname "$0")"
-JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_app.js js_features.js js_onboard.js"
+JS="js_data.js js_data2.js js_data3.js js_pet.js js_wear.js js_rules.js js_ball.js js_app.js js_features.js js_onboard.js"
 # スクリプトの SHA-256（base64）。openssl がない環境（Cloudflare のビルドなど）では python3 で同じ値を出す
 sha256b64(){
   if command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -binary "$1" | base64 | tr -d '\n'

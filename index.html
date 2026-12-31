@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GyMn/ZyoTcULyxAIE5+D5xNM1+dDkT/H2vOeLwKQxA0=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hfJAhF7T/NbIPiKZbDHNV1XIu/COgVDphneOdrVMRH0=' https://y-s-apps.github.io/uchinoko-biyori/run-d92dc9775d54.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://y-s-apps.github.io/uchinoko-biyori/games/pome/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="写真の犬や猫をそっくりなペットにして、ごはん・おやつ・なでなででのんびり育てるアプリ">
@@ -4007,6 +4007,157 @@ const HomeRescue = {
   const open = Rules.open;
   Rules.open = function(st, away, ev){ HomeRescue.fix(st); return open.call(this, st, away, ev); };
 }
+/* ===== ボールの 道すじ（あそぶ → ボール・毛糸玉。2027-01-01） =====
+ * オーナーの 声：「お椀に重なったり、クッションに埋もれて隠れる」「蹴ったボールが向いてる方向からしてあり得ない方に飛んでいく。壁に反射させるなど」。
+ * 前は 行き先を おへやの でたらめな 点に して いたので、家具の 上・うしろに とまる ことも、うちのこの うしろへ とぶ ことも あった。
+ *
+ * ここは 計算だけ（画面・セーブ・乱数に さわらない。乱数は a・b で うけとる）。2D と 3D の どちらも 同じ 道すじを つかう（js_app.js の Ball が わたす）。
+ * 場所は ぜんぶ ゆかの マス [u, v]。きまり：
+ *   - ける むきは、うちのこ → ボール の むき（＝うちのこが むいて いる ほう）から TURN 度まで。かべに あたれば はねかえる
+ *   - とまる ところは、家具・お皿・おきもの・ほかの 子に かさならない・その うしろに かくれない（eye＝見て いる むき で はかる）
+ *   - うちのこは ボールの GAP 手前に 立って ボールを むく。ボールを からだで かくさない ほうを えらぶ
+ * things＝よける もの：{ u, v, r, h, hr, y0, body, bed }
+ *   r＝ゆかの 上の 半径（0＝あたらない）・h＝高さ・hr＝かくす 半径（なければ r）・y0＝かくす ところの 下の はし・body＝うちのこが よける 半径・bed＝うちのこが のれる
+ * eye＝ゆかの 上の「見て いる 人の ほう」{ u, v }（長さ 1）と t＝見おろす 角の tan。場所で かわる とき（3D の カメラは 近い）は at(u, v, pet)＝うちのこが pet に いる とき、その マスから 見た { u, v, t } も
+ * かえたら：node tools/ball_test.mjs */
+const BallPath = {
+  R:.19,        /* ボールの 半径（3D の 玉と 同じ。2D の 絵は これより 少し 小さい） */
+  AIR:.05,      /* かべ・ものから あける すき間 */
+  GAP:.66,      /* うちのこの まんなか から ボールまで */
+  BODY:.5, PAD:.62,   /* うちのこが 家具・かべから はなれる きょり（src/room3d/director.js の BODY_R・WALL_PAD と 同じ） */
+  WIDE:30,      /* ける むきの ばらつき（度。左右に） */
+  TURN:52,      /* よける ときに まげて よい 角（度。左右に） */
+  NEAR:.36, FAR:.66,  /* ころがる きょり（おへやの はばの 何倍か） */
+  RUN:.42,            /* うちのこが おいかけて 走る きょりの めやす（おなじく）。前の「でたらめな 行き先」の ころと 同じ くらい */
+  LOSE:.8,      /* はねかえる たびに のこりの きょりが 何倍に なるか */
+
+  /* (u, v) から (du, dv)〈長さ 1〉へ len マス ころがす。{ at:[[u, v]…]（はじめ・はねかえった ところ・とまった ところ）, wall・hit＝かべ・ものに あたった 数 } */
+  trace(n, things, u, v, du, dv, len){
+    const lo = this.R + this.AIR, hi = n - lo, at = [[u, v]];
+    let wall = 0, hit = 0;
+    for (let i = 0; i < 9 && len > 1e-3; i++){
+      let t = len, side = 0, th = null;
+      const tu = du > 1e-9 ? (hi - u) / du : du < -1e-9 ? (lo - u) / du : Infinity, tv = dv > 1e-9 ? (hi - v) / dv : dv < -1e-9 ? (lo - v) / dv : Infinity;
+      if (tu < t){ t = Math.max(0, tu); side = 1; }
+      if (tv < t){ t = Math.max(0, tv); side = 2; }
+      for (const o of things){
+        if (!(o.r > 0)) continue;
+        const R = o.r + this.R + this.AIR, x = u - o.u, y = v - o.v, b = x * du + y * dv, c = x * x + y * y - R * R;
+        if (b >= 0 || c < -1e-6) continue;   /* はなれて いく・はじめから 中（ほかの 子が 上に 来た とき）：そのまま 出す */
+        const q = b * b - c;
+        if (q <= 0) continue;
+        const s = Math.max(0, -b - Math.sqrt(q));
+        if (s < t){ t = s; th = o; }
+      }
+      u += du * t; v += dv * t; len -= t;
+      at.push([u, v]);
+      if (th){
+        const x = u - th.u, y = v - th.v, l = Math.hypot(x, y) || 1, k = 2 * (du * x + dv * y) / (l * l);
+        du -= k * x; dv -= k * y;
+        const m = Math.hypot(du, dv) || 1; du /= m; dv /= m;
+        hit++;
+      } else if (side){ if (side === 1) du = -du; else dv = -dv; wall++; }
+      else break;
+      len *= this.LOSE;
+    }
+    return { at, wall, hit };
+  },
+  /* そこに ボールを おけるか（かべの 中・ものに かさならない） */
+  open(n, things, u, v){
+    const lo = this.R + this.AIR - 1e-6;
+    return u >= lo && v >= lo && u <= n - lo && v <= n - lo && things.every(o => !(o.r > 0) || Math.hypot(u - o.u, v - o.v) >= o.r + this.R + this.AIR - 1e-6);
+  },
+  /* ものの うしろに かくれて 見えないか：ボールから 見て いる 人の ほうへ のばした 線が、ものの 高さより 下を とおる */
+  hidden(things, eye, u, v, pet){
+    const e = eye.at ? eye.at(u, v, pet || { u, v }) : eye;
+    return things.some(o => {
+      const r = o.hr || o.r, x = o.u - u, y = o.v - v, s = x * e.u + y * e.v, p = Math.abs(x * e.v - y * e.u);
+      if (p >= r + this.R * .5 || s + r <= 0) return false;
+      return this.R + Math.max(0, s - r) * e.t < o.h && this.R + (s + r) * e.t > (o.y0 || 0);
+    });
+  },
+  /* ボール (u, v) を おいかけて 立つ ところ：まわりを 15° ずつ 見て、来た むきの まま・ボールを かくさない・よこから 見える・つぎに ける 先が あいて いる ところ。{ u, v, cost } か null */
+  stand(n, things, eye, from, u, v){
+    let best = null;
+    const l = Math.hypot(u - from.u, v - from.v) || 1, au = (u - from.u) / l, av = (v - from.v) / l;
+    for (let i = 0; i < 24; i++){
+      const w = i * Math.PI / 12, fu = Math.sin(w), fv = Math.cos(w), pu = u - fu * this.GAP, pv = v - fv * this.GAP;   /* f＝うちのこ → ボール */
+      if (pu < this.PAD || pv < this.PAD || pu > n - this.PAD || pv > n - this.PAD) continue;
+      if (things.some(o => o.body > 0 && Math.hypot(pu - o.u, pv - o.v) < o.body + this.BODY)) continue;
+      let cost = this.see(eye, fu, fv) + 2.4 * (1 - (fu * au + fv * av)) + (things.some(o => o.bed && Math.hypot(pu - o.u, pv - o.v) < o.r + .3) ? 1.5 : 0);
+      if (best && cost >= best.cost) continue;
+      cost += this.tight(n, things, u, v, fu, fv);
+      if (!best || cost < best.cost) best = { u:pu, v:pv, cost };
+    }
+    return best;
+  },
+  /* (u, v) から f の ほうへ けった ときの せまさ：なにかに あたるまで 2.2マス より 短い ぶん。すぐ（.8マスまでで）あたる ところは とくに 大きく＝けった とたんに うしろへ もどって くる */
+  tight(n, things, u, v, fu, fv){ const p = this.trace(n, things, u, v, fu, fv, 2.2).at, d = Math.hypot(p[1][0] - u, p[1][1] - v); return Math.max(0, 2.2 - d) * 2.6 + Math.max(0, .8 - d) * 12; },
+  /* うちのこが f を むいて ボールの 手前に いる ときの 見え方：からだが ボールを かくす（うしろむき）ほど 大きく、まよこ・こちらむきは 小さく */
+  see(eye, fu, fv){
+    const to = fu * eye.u + fv * eye.v, side = Math.abs(fu * eye.v - fv * eye.u);
+    return Math.max(0, -.15 - to) * 14 + Math.max(0, .55 - side) * 3;
+  },
+  /* はじめの ボールを おく ところ（うちのこの 近く・見える ところ）。a・b＝1つめの ける むき と 強さの 乱数（左右も a で きめる） */
+  drop(n, things, eye, pet, a, b){
+    const list = [], hu = eye.v, hv = -eye.u, want = a < .5 ? -1 : 1;
+    for (const d of [1, .82, 1.2, 1.5, 1.9]) for (let i = 0; i < 24; i++){
+      const w = i * Math.PI / 12, fu = Math.sin(w), fv = Math.cos(w), u = pet.u + fu * d, v = pet.v + fv * d;
+      if (!this.open(n, things, u, v)) continue;
+      list.push({ u, v, cost:this.see(eye, fu, fv) + Math.abs(d - 1) * 3 + ((fu * hu + fv * hv) * want < 0 ? 1 : 0) + (this.hidden(things, eye, u, v, pet) ? 20 : 0) + this.tight(n, things, u, v, fu, fv) });
+    }
+    list.sort((p, q) => p.cost - q.cost);
+    let best = null;
+    for (const p of list.slice(0, 8)){ const c = p.cost + .5 * this.kick(n, things, eye, pet, p, a, b).cost; if (!best || c < best.cost) best = { u:p.u, v:p.v, cost:c }; }
+    if (best) return best;
+    /* まわりが ものだらけ：ゆかの あいて いる ところの うち いちばん ちかい マス */
+    for (let i = 0; i <= n * 4; i++) for (let j = 0; j <= n * 4; j++){
+      const u = i / 4, v = j / 4, c = Math.abs(Math.hypot(u - pet.u, v - pet.v) - 1);
+      if (this.open(n, things, u, v) && (!best || c < best.cost)) best = { u, v, cost:c };
+    }
+    return best || { u:clamp(pet.u, this.R, n - this.R), v:clamp(pet.v, this.R, n - this.R), cost:99 };
+  },
+  /* ける：pet＝うちのこ・ball＝ボールの マス、a・b＝乱数（0〜1。むき・強さ）。
+     { at＝道すじの 点, to＝とまる マス, stand＝うちのこが つぎに 立つ マス, turn＝むいて いる ほうから 何度 か, wall, hit, cost } */
+  kick(n, things, eye, pet, ball, a, b){
+    let fu = ball.u - pet.u, fv = ball.v - pet.v;
+    const l = Math.hypot(fu, fv);
+    if (l > 1e-6){ fu /= l; fv /= l; } else { fu = eye.v; fv = -eye.u; }
+    const hu = eye.v, hv = -eye.u, side = fu * hu + fv * hv, RAD = Math.PI / 180;
+    const base = (a * 2 - 1) * this.WIDE, len = n * (this.NEAR + b * (this.FAR - this.NEAR)), run = n * this.RUN;
+    let best = null;
+    for (let i = 0; i < 27; i++){
+      const turn = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 8;
+      if (Math.abs(turn) > this.TURN) continue;
+      const s = Math.sin(turn * RAD), c = Math.cos(turn * RAD), du = fu * c - fv * s, dv = fu * s + fv * c;
+      for (const k of [1, .8, 1.25, .62, 1.55]){
+        const p = this.trace(n, things, ball.u, ball.v, du, dv, len * k), e = p.at[p.at.length - 1];
+        let cost = Math.abs(turn - base) / 16 + Math.abs(k - 1) * 1.5 + p.hit * 8 + (p.wall ? .8 + (p.wall - 1) * 2 : 0);
+        if (p.at.length > 2){   /* けった とたんに はねかえらない・そのまま うしろへ もどらない（まえへ とんだ ように 見えない） */
+          const d = Math.hypot(p.at[1][0] - ball.u, p.at[1][1] - ball.v);
+          cost += Math.max(0, 1 - d) * 7 + (d < .05 ? 40 : 0) + (d < .5 && (e[0] - ball.u) * fu + (e[1] - ball.v) * fv < 0 ? 20 : 0);
+        }
+        if (!this.open(n, things, e[0], e[1])) cost += 60;
+        if (this.hidden(things, eye, e[0], e[1])) cost += 25;
+        for (const x of [e[0], n - e[0], e[1], n - e[1]]) cost += Math.max(0, 1.1 - x) * 3.5;   /* かべぎわ・すみに とまらない（つぎに ける 先が なくなる） */
+        if (side * (du * hu + dv * hv) < 0) cost += 3;   /* 2D の よこむきの 絵で、顔と ぎゃくの ほうへ とばない */
+        for (let j = 2; j < p.at.length; j++) if (segDist(pet.u, pet.v, p.at[j - 1], p.at[j]) < this.BODY + this.R) cost += 12;   /* はねかえって うちのこを とおりぬけない */
+        if (best && cost >= best.cost) continue;   /* 立つ ところを さがす 前に（こまかい 計算を へらす） */
+        const st = this.stand(n, things, eye, pet, e[0], e[1]);
+        if (st && eye.at && this.hidden(things, eye, e[0], e[1], st)) cost += 25;   /* うちのこが 着いて カメラが おちついた ときにも 見える */
+        cost += st ? st.cost + Math.max(0, run - Math.hypot(st.u - pet.u, st.v - pet.v)) * 4 : 40;   /* おいかけっこに なる だけ はなれる */
+        if (!best || cost < best.cost) best = { at:p.at, to:{ u:e[0], v:e[1] }, stand:st, turn, wall:p.wall, hit:p.hit, cost };
+      }
+    }
+    if (!best.stand) best.stand = this.stand(n, [], eye, pet, best.to.u, best.to.v) || { u:pet.u, v:pet.v, cost:0 };   /* 立つ ところが ない（ものだらけ）：かべだけ 見て えらぶ */
+    return best;
+  },
+};
+/* 点 (x, y) と 線分 p–q の きょり */
+function segDist(x, y, p, q){
+  const dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy, t = l > 0 ? clamp(((x - p[0]) * dx + (y - p[1]) * dy) / l, 0, 1) : 0;
+  return Math.hypot(x - p[0] - dx * t, y - p[1] - dy * t);
+}
 /* ===== app core ===== */
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -5394,40 +5545,89 @@ function openPlay(){
     sh.querySelector('[data-play="puzzle"]').addEventListener('click', () => PuzzleUI.open());
   });
 }
+/* ----- ボール（あそぶ）-----
+   道すじ（けった むき・はねかえり・とまる ところ・うちのこが 立つ ところ）は src/js_ball.js の BallPath が ゆかの マスで きめる（2027-01-01 オーナーの 声：
+   お椀に かさなる・クッションに うもれる・むいて いる ほうと ちがう ほうへ とぶ）。ここは おへやに ある もの・見て いる むきを わたして、2D の 絵を ころがす。
+   3D の おへやは js_room3d.js が eye・mates・at・pet・roll を 包んで、同じ 道すじを 3D の 玉に つかう */
+const Ball = {
+  MS:800,   /* ころがる 長さ */
+  /* よける ものの 形（マス。BallPath の things の r・h・hr・y0・body・bed。3D の 形〈src/room3d/room.js・oki.js・decor.js〉と 2D の 絵の 大きさに 合わせた 数） */
+  SHAPE:{
+    bed:[{ r:.87, h:.45, bed:true }],
+    bowl:[{ r:.39, h:.3, body:.42 }],
+    plant:[{ r:.23, h:1.5, hr:.42, body:.3 }],
+    lamp:[{ r:.22, h:.1, body:.26 }, { r:0, h:1.65, hr:.25, y0:1.2 }],   /* 足もとと、かさ（かくす だけ） */
+    deco:[{ r:.5, h:1.5, body:.5 }],                                       /* 季節の 置きもの */
+    mate:[{ r:.45, h:1.6 }],                                               /* ほかの うちのこ（うちのこが 来ると よける） */
+    /* おきもの（w＝2D の 絵の はば〈--cw の 倍〉・tall＝絵の たて÷よこ）。かくす 大きさは 2D の 絵で：画面の --cw は、ゆかの よこ 1.41マス・たての 高さ 1.63マス（よはくの ぶん 少し 小さく） */
+    oki:(o, tall) => [{ r:Math.max(o.d / 2, o.w * .6), hr:o.w * .68, h:o.w * tall * 1.5, body:o.d / 2 * .85 }],
+  },
+  /* いま おへやに ある もの */
+  things(){
+    const T = [], F = Room.furn(), put = (list, p) => list.forEach(o => T.push(Object.assign({ u:p[0], v:p[1] }, o)));
+    ['bed', 'plant', 'lamp'].forEach(k => put(this.SHAPE[k], F[k]));
+    const bowls = Bowls.cells(); Object.keys(bowls).forEach(no => put(this.SHAPE.bowl, bowls[no]));
+    for (const x of S ? Rules.okis(S) : []){ const vb = OKI_ART[x.id][0].split(' '); put(this.SHAPE.oki(OKI_BY_ID[x.id], vb[3] / vb[2]), x.at); }
+    if ($('#evDeco').firstElementChild) put(this.SHAPE.deco, Room.decoSpot(Room.where()));
+    this.mates().forEach(c => put(this.SHAPE.mate, [c.u, c.v]));
+    return T;
+  },
+  mates(){ return Mates.cells(); },   /* ほかの 子の いる マス */
+  /* 見て いる 人の ほう（ゆかの 上の むき）と 見おろす 角の tan。ななめの おへやは 手前の かどから 30°（よこ 2 に たて 1） */
+  eye(){ const d = Room.dir(Math.SQRT1_2, Math.SQRT1_2); return { u:d[0], v:d[1], t:Math.tan(Math.PI / 6) }; },
+  /* うちのこが いま いる マス。ひまな ときの さんぽの とちゅうなら その場で とまる（ボールは うちのこの すぐ 近くに 出すので） */
+  at(){ const D = Room.n * Room.cw, x = Pet.el.offsetLeft / D * 100, y = Pet.el.offsetTop / D * 100; return Math.hypot(x - Pet.x, y - Pet.y) > .6 ? Room.cell(x, y) : null; },
+  pet(){
+    const c = this.at();
+    if (!c) return Room.cell(Pet.x, Pet.y);
+    const p = Room.pt(c.u, c.v);
+    Pet.tok++; Pet.el.style.transition = ''; Pet.x = p.x; Pet.y = p.y; Pet.apply(200);
+    return c;
+  },
+  drop(pet, a, b){ return BallPath.drop(Room.n, this.things(), this.eye(), pet, a, b); },
+  kick(pet, ball, a, b){ return BallPath.kick(Room.n, this.things(), this.eye(), pet, ball, a, b); },
+  put(el, u, v){ const p = Room.pt(u, v); el.style.left = p.x.toFixed(3) + '%'; el.style.top = p.y.toFixed(3) + '%'; el.style.zIndex = String(Room.zi(p.y) + 2); return p; },
+  /* 道すじ at（マスの 点）に そって ころがす。さきに とまる ところへ 置いて、うごきは 上から かさねる（とちゅうで 切れても とまる ところに ある）。
+     点の あいだは きょりの わりあい、ぜんたいは だんだん ゆっくり。うごきを へらす 設定では すぐ */
+  roll(el, at){
+    const D = [0]; for (let i = 1; i < at.length; i++) D.push(D[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
+    const all = D[D.length - 1], end = at[at.length - 1];
+    this.put(el, end[0], end[1]);
+    if (!(all > 0) || calmMotion() || !el.animate) return;
+    el.animate(at.map((c, i) => { const p = Room.pt(c[0], c[1]); return { left:p.x.toFixed(3) + '%', top:p.y.toFixed(3) + '%', zIndex:Room.zi(p.y) + 2, offset:D[i] / all }; }),
+      { duration:this.MS, easing:'cubic-bezier(.3,.7,.4,1)' });
+  },
+};
 async function play(){
   if (Pet.busy || !S || Act.waiting()) return;
   decay();
   if (me().stats.full < 12){ Pet.wake(); Pet.flash('sad', 2200); Pet.say('おなかがすいて動けない…'); return; }
   begin();
   const job = Act.run('play');
+  /* 乱数は 1かい けるごとに 2つ（むき・強さ）。はじめの ボールは うちのこの 近く（1つめの 乱数で 左右も）。数と 順は 前と 同じ */
+  let a = Math.random(), b = Math.random(), from = Ball.pet(), ball = Ball.drop(from, a, b);
   const toy = document.createElement('div');
   toy.className = 'toy';
   toy.innerHTML = TOY[me().pet.species] || TOY.dog;
-  toy.style.left = Pet.x + '%'; toy.style.top = (Room.Y0 + 52) + '%'; toy.style.zIndex = '399';
+  Ball.put(toy, ball.u, ball.v);
   world.appendChild(toy);
+  const faceBall = turn => Pet.face(Room.pt(ball.u, ball.v).x < Pet.x, turn);
   Pet.setExpr('happy'); Pet.wag(9000);
-  /* はじめに「あそぼ！」の ポーズ（前足を のばして おしりを 上げる。1つめの ボールの ほうを むく）。おいかけて 着いたら よこむきの まま
-     前足で とびつく（前は 着く たびに 正面で すわって はねた）。さいごに すわる（だんかい 3。0.6秒 ながく なる。乱数を つかう 順と 数は 前と 同じ） */
-  /* ボールの 行き先（ゆかの ひし形の 中。乱数は 前と 同じ よこ → たて の 順に 2つ）。うちのこから よこに はなす */
-  const aim = () => {
-    const a = Math.random(), ty = Room.Y0 + 25 + (Math.random() - .45) * 26;
-    const w = Room.half(ty, Room.len(9));
-    let tx = 50 + (a * 2 - 1) * w;
-    if (Math.abs(tx - Pet.x) < Room.len(18)) tx = Pet.x > 50 ? tx - Room.len(28) : tx + Room.len(28);
-    return [clamp(tx, 50 - w, 50 + w), ty];
-  };
-  let next = aim();
-  Pet.face(next[0] < Pet.x, false); Pet.setPose('bow', true);
+  /* はじめに「あそぼ！」の ポーズ（前足を のばして おしりを 上げる。ボールの ほうを むく）。けった ボールを おいかけて、着いたら よこむきの まま
+     前足で とびつく（前は 着く たびに 正面で すわって はねた）。さいごに すわる（だんかい 3。0.6秒 ながく なる） */
+  faceBall(false); Pet.setPose('bow', true);
   Pet.say('あそぼ！', 1100);
   await sleep(600);
   for (let i = 0; i < 3; i++){
-    const [tx, ty] = i ? aim() : next;
-    toy.style.transition = 'left .8s cubic-bezier(.3,.7,.4,1), top .8s cubic-bezier(.3,.7,.4,1)';
+    if (i){ a = Math.random(); b = Math.random(); }
+    const k = Ball.kick(from, ball, a, b);
     await sleep(30);
-    toy.style.left = tx + '%'; toy.style.top = (ty + Room.len(1)) + '%';
-    toy.style.zIndex = String(Room.zi(ty + Room.len(1)) + 2);
+    Ball.roll(toy, k.at);
     await sleep(220);
-    await Pet.moveTo(tx, ty, 2.2, 'stand');
+    const p = Room.pt(k.stand.u, k.stand.v);
+    from = k.stand; ball = k.to;
+    await Pet.moveTo(p.x, p.y, 2.2, 'stand');
+    faceBall(true);
     Pet.cls('g-pounce', 420);
     hearts(1);
     await sleep(420);

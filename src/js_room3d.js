@@ -12,10 +12,11 @@
  * - 3D の あいだ：2D の 絵（かべ・ゆか・家具・うちのこの 絵・よるの くらさ）は かくし（room3d.css の .stage.r3d）、#world は「うちのこに はりついた 見えない 板」に する
  *   ＝こまごとに、うちのこの わく（#pet。2マス ぶんの ましかく）の まんなかを 3D の うちのこの まんなかへ 合わせる。だから なでる・タップ（#pet）・ふきだし・ハート・
  *   おやつ（stageXY・fx）は 2D の コードの まま うごく。
- * - 包む もの（3D で ない ときは もとの まま）：Room.camera・Room.turn・Room.midZ・Room.winSeen・Pet.apply・Pet.mount・Pet.say・Pet.headPoint・Pet.mouthPoint・Pet.lean・Game.start。
+ * - 包む もの（3D で ない ときは もとの まま）：Room.camera・Room.turn・Room.midZ・Room.winSeen・Pet.apply・Pet.mount・Pet.say・Pet.headPoint・Pet.mouthPoint・Pet.lean・Game.start・Ball.eye・mates・at・pet・roll。
  * - 多頭飼い（2026-12-14）：おせわして いない うちのこ（Mates）も 3D で 出す（setMates。その 2D の 絵は かくす）。行き先は PET_BASE.apply を 包んで、おせわする 子を かえる ときは
  *   Kids.pick を 包んで 3D の 子どうしを 入れかえる（作りなおさない）。3D の ほかの 子を タップすると その子の おせわに なる（api.mateAt）。
- * - うごきの 合図：#pet の クラス（jump・tilt・g-pounce・tr-*）と #world の .toy（ボール）・#bowl の filled を MutationObserver で 見て 3D へ。
+ * - うごきの 合図：#pet の クラス（jump・tilt・g-pounce・tr-*）と #world の .toy（ボール。出た・きえた）・#bowl の filled を MutationObserver で 見て 3D へ。
+ *   ボールが ころがる 道すじは Ball.roll を 包んで わたす（2D と 同じ 計算＝src/js_ball.js。2027-01-01）。
  * - 指：おへや（canvas）を 1本で なぞると カメラが まわる・2本で ひろげる／つまむと ズーム（虫めがね・回転ボタンは 2D と 同じ ボタン）。うちのこの 上は なでる・タップ。
  * - かるさ：うごいている あいだは 毎こま、とまっている あいだは 2こまに 1回。画面が かくれている・あそびの ページや タイトルの うしろでは 描かない。
  *   うちのこランの あいだは 3D の 入れもの（WebGL）を 手ばなす（2つ 同時に 持たない）。おそい 端末では きめ → かげ の じゅんに さげる。
@@ -40,7 +41,7 @@ const R3D_QUALITY = [[1, true], [.75, true], [.6, false]];   /* おそい 端末
 const Room3D = {
   on:false, busy:false, ok:false, note:'', api:null, cv:null, o:null, tok:0, raf:0, last:0, odd:false, hot:true, gl:null, glAt:0, probeT:0, shutT:0, loading:null, tickB:null, mq:null, tip:null,
   W:0, H:0, dpr:0, rkey:'', rkeyT:0, rn:0, pkey:'', tf:'', by:'', btext:null, bw:0, bh:0,
-  drag:null, pinch:null, toy:null, toyAt:'', mos:[], moToy:null, q:0, qAcc:0, qN:0, qSkip:0, lostN:0, enterT:0, viewAt:null, hintT:null,
+  drag:null, pinch:null, toy:null, mos:[], moToy:null, q:0, qAcc:0, qN:0, qSkip:0, lostN:0, enterT:0, viewAt:null, hintT:null,
   hold:null, after:'', late:[], lateT:0, quietT:0, greetDue:0,
   inp:{ pose:'sit', expr:null, sleeping:false, busy:false, gest:null, wag:false, calm:false, mates:[] },
   mkeys:[], mobs:null, picking:null, tap:null,   /* 多頭飼い（2026-12-14）：おせわして いない 子の 3D（作った みため・クラスを 見る しかけ・おせわする 子を かえて いる とちゅう・おへやの タップ） */
@@ -597,24 +598,15 @@ const Room3D = {
       this.kick();
     });
   },
-  /* ボール（.toy）：ふえたら 3D にも 出す。left・top（%）が かわったら その マスへ ころがす。うすく なった・きえたら かたづける */
+  /* ボール（.toy）：ふえたら 3D にも その マスに 出す。ころがす のは Ball.roll を 包んで（下。道すじは 2D と 同じ）。うすく なった・きえたら かたづける */
   toyOn(el){
     this.toyOff();
-    this.toy = el; this.toyAt = el.style.left + '|' + el.style.top;
-    this.safe(api => api.toy('add', 0, 0, !!S && me().pet.species === 'cat'));
-    this.moToy = new MutationObserver(() => this.toyMoved());
+    this.toy = el;
+    const c = Room.cell(parseFloat(el.style.left) || 50, parseFloat(el.style.top) || Room.Y0 + 25);
+    this.safe(api => api.toy('add', c.u, c.v, !!S && me().pet.species === 'cat'));
+    this.moToy = new MutationObserver(() => { if (this.on && el.style.opacity === '0') this.safe(api => api.toy('remove')); });
     this.moToy.observe(el, { attributes:true, attributeFilter:['style'] });
     this.kick();
-  },
-  toyMoved(){
-    const el = this.toy;
-    if (!el || !this.on) return;
-    if (el.style.opacity === '0'){ this.safe(api => api.toy('remove')); return; }
-    const at = el.style.left + '|' + el.style.top;
-    if (at === this.toyAt) return;
-    this.toyAt = at;
-    const x = parseFloat(el.style.left), y = parseFloat(el.style.top);
-    if (isFinite(x) && isFinite(y)){ const c = Room.cell(x, y); this.safe(api => api.toy('to', c.u, c.v)); this.kick(); }
   },
   toyOff(){
     if (this.moToy){ this.moToy.disconnect(); this.moToy = null; }
@@ -769,6 +761,28 @@ const Room3D = {
     const k = Mates.list.findIndex(m => m.no === no);
     R.picking = k >= 0 ? k : null;
     try { return kpick.call(this, no); } finally { R.picking = null; }
+  };
+  /* ボール（あそぶ。2027-01-01）：道すじは 2D と 同じ 計算（js_ball.js）。3D の あいだは、見て いる むきを 3D の カメラに・うちのこの マスを 3D の うちのこに して、
+     同じ 道すじを 3D の 玉にも わたす */
+  const eye = Ball.eye, mates = Ball.mates, bat = Ball.at, bpet = Ball.pet, roll = Ball.roll;
+  /* カメラは 近いので、マスごとに 見る むきが ちがう（at。ズームして いると カメラは うちのこを おいかける） */
+  Ball.eye = function(){
+    let v = null, cam = null; if (R.on) R.safe(api => { v = api.view(); cam = api.camAt; });
+    if (!v) return eye.call(this);
+    const e = { u:Math.sin(v.az), v:Math.cos(v.az), t:Math.tan(v.el) };
+    if (cam) e.at = (u, w, p) => { const c = cam(p.u, p.v), x = c.u - u, y = c.v - w, l = Math.hypot(x, y); return l > .5 ? { u:x / l, v:y / l, t:(c.h - BallPath.R) / l } : e; };
+    return e;
+  };
+  Ball.mates = function(){   /* 3D の ほかの 子も 家具を よけて 立つ＝ほんとうに いる マス */
+    let L = null; if (R.on) R.safe(api => { L = api.mates().filter(Boolean); });
+    return L && L.length === Mates.list.length ? L : mates.call(this);
+  };
+  const here = () => { let p = null; if (R.on) R.safe(api => { p = api.pet(); }); return p; };
+  Ball.at = function(){ const p = here(); return p ? (p.moving ? { u:p.u, v:p.v } : null) : bat.call(this); };
+  Ball.pet = function(){ const c = bpet.call(this), p = here(); return p ? { u:p.u, v:p.v } : c; };   /* 3D の うちのこは 家具を よけて 立つ＝ほんとうに いる マス */
+  Ball.roll = function(el, at){
+    roll.call(this, el, at);
+    if (R.on && R.toy === el){ R.safe(api => api.toy('roll', at, this.MS)); R.kick(); }
   };
   /* ひらいた ときの あいさつの ジャンプ・しっぽ：タイトル画面を 長く のこした ときは きえて から（R.defer）。ふだんは もとの まま */
   const jump = Pet.jump, wag = Pet.wag;
